@@ -66,6 +66,7 @@ under "Allow the device to perform Home Assistant actions". No token or password
 - Settings > Wake word picks up to three words that make the device listen. It finds them by itself and sends no sound
   anywhere until then. Add your own on the memory card, in `wakewords`: a
   [microWakeWord](https://github.com/kahrendt/microWakeWord) model (`.tflite`) and its `.json` with the same name.
+  Or send it from a computer: `tools/bonobos.py wakeword <file.tflite>`.
 - On the Waveshare board, with the USB-C plug turned the other way, Settings > Storage shows the memory card on a computer.
 
 ## License

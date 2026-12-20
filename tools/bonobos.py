@@ -4,8 +4,9 @@
     tools/bonobos.py install          send what changed since the last time: files, apps and firmware
     tools/bonobos.py status           what the device runs, and what would change
     tools/bonobos.py app <folder>     send apps of a store, made by sdk/store.py build
-    tools/bonobos.py log           what the device logged, also over Wi-Fi
-    tools/bonobos.py store <repo>  let the device install apps of a store by itself
+    tools/bonobos.py wakeword <file>  add a microWakeWord model (.tflite, with its .json next to it)
+    tools/bonobos.py log              what the device logged, also over Wi-Fi
+    tools/bonobos.py store <repo>     let the device install apps of a store by itself
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
@@ -345,13 +346,29 @@ def changes(device):
             if path.is_file() and not path.name.startswith("."):
                 here[path.relative_to(FILES).as_posix()] = path.read_bytes()
     changed = {name: data for name, data in here.items() if there.get(name) != [len(data), zlib.crc32(data)]}
-    extra = sorted(set(there) - set(here))
+    # Wake words that someone added stay
+    extra = sorted(name for name in set(there) - set(here) if not name.startswith("wakewords/"))
     apps = [package for package in sorted(APPS.glob("*/package")) if apps_there.get(package.parent.name) != digest(package)]
     return changed, extra, apps, None if build_id(firmware) == device.about["build"] else firmware
 
 
 def version_of(firmware):
     return firmware[48:80].split(b"\0")[0].decode(errors="replace")
+
+
+def wakeword(args):
+    model = Path(args.model)
+    about = model.with_suffix(".json")
+    if model.suffix != ".tflite" or not model.is_file():
+        raise DeviceError("This needs the .tflite file of a microWakeWord model.")
+    if not about.is_file():
+        raise DeviceError(f"{about.name} is missing. It says how sure the device has to be.")
+    with connect(args) as device:
+        for number, path in enumerate((about, model)):      # The model last, as it is what counts
+            device.show("Adding a wake word", model.stem, number * 50)
+            device.transfer("put", path.read_bytes(), number * 50, number * 50 + 50, path=f"wakewords/{path.name}")
+        device.close("Done", "Pick it in Settings > Wake word.")
+    say(f"Added {model.stem}. Pick it in Settings > Wake word.")
 
 
 def log(args):
@@ -562,6 +579,9 @@ def main():
     command.add_argument("--key", required=True, help="the digest of its key")
     command.set_defaults(run=store)
     commands.add_parser("status").set_defaults(run=status)
+    command = commands.add_parser("wakeword")
+    command.add_argument("model", help="the .tflite file")
+    command.set_defaults(run=wakeword)
     command = commands.add_parser("log")
     command.add_argument("--follow", action="store_true", help="keep showing what is added")
     command.set_defaults(run=log)
