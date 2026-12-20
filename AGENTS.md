@@ -109,6 +109,10 @@ An unexplained freeze looks like a broken device. Before you use it:
 - **Wi-Fi has good and bad spells.** In a bad one a 75 KB picture stalled for up to 18 seconds, an hour later
   400 in a row took under 2. Changing the TCP window made no difference. Compare settings by alternating them
   in one run, not in two, and give up on a stalled transfer instead of waiting (`pictures.cpp`).
+- **A weak signal looks like a bug elsewhere**: choppy speech, lost connections, slow installs. Look for `dBm` in the log
+  first. Below about -75 it hardly works. Three feet and another USB port once made 20 dB of difference.
+- It looks for a stronger access point when below -67 dBm and idle (`wifi_service.c`). Changing takes about 5 s, and Home
+  Assistant comes back some seconds later.
 - **Wi-Fi power saving can't be turned off** while Bluetooth is on, so answers take up to 200 ms.
 - **One good run proves little over Wi-Fi.** The stall came in about one of four. Repeat it.
 
