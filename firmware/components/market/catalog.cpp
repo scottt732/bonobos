@@ -29,7 +29,7 @@ namespace catalog {
 
 static const char *TAG = "market";
 // A GitHub App that only reads the repositories someone picks for it. Not a secret. Without it, no private stores.
-static constexpr const char *CLIENT_ID = "";
+static constexpr const char *CLIENT_ID = "Iv23liyMq4KgS4qoWqDP";
 static constexpr const char *AUTOMATIC = "update_apps";
 static constexpr const char *NVS_SPACE = "market";
 static constexpr uint32_t STACK = 12 * 1024;                // TLS needs most of it, and flash needs it in internal RAM
