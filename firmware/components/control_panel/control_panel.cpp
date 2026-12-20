@@ -513,4 +513,9 @@ void close_menu()
     }
 }
 
+bool is_shown()
+{
+    return !lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
 } // namespace control_panel

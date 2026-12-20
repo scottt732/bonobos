@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include "lvgl.h"
 #include "systems/base/esp_brookesia_base_manager.hpp"
@@ -47,6 +48,11 @@ public:
     Manager(base::Context &core_in, Display &display_in, const Data &data_in);
     ~Manager();
 
+    /** For what lies over the screens: while it returns true, a swipe is not for the launcher or for leaving an app */
+    void setGestureBlocker(std::function<bool()> blocker)
+    {
+        _gesture_blocker = std::move(blocker);
+    }
     bool checkInitialized(void) const
     {
         return _flags.is_initialized;
@@ -127,6 +133,8 @@ private:
     Gesture::Direction _navigation_bar_gesture_dir = Gesture::DIR_NONE;
     // Gesture
     std::unique_ptr<Gesture> _gesture;
+    std::function<bool()> _gesture_blocker;
+    bool _is_gesture_blocked = false;
     // RecentsScreen
     float _recents_screen_drag_tan_threshold = 0;
     lv_point_t _recents_screen_start_point = {};

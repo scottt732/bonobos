@@ -201,6 +201,7 @@ extern "C" void app_main(void)
         home_screen::start(*phone);
         ESP_ERROR_CHECK(dial_service_attach(launcher_dial_cb, phone));
         control_panel::start(app_host::busy);
+        phone->getManager().setGestureBlocker(control_panel::is_shown);
         voice::create_ui();
         voice::set_busy_check(app_host::busy);
         wake_word::start();

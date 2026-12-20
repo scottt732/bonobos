@@ -13,6 +13,9 @@ void start(const char *(*busy)());
 // For screens where a tap anywhere must reach the app. Closes the panel too.
 void set_hidden(bool hidden);
 
+// Also while it moves
+bool is_shown();
+
 struct Menu {
     void (*fill)(lv_obj_t *page) = nullptr;     // Each time it is pulled down. Null for no menu.
     void (*turn)(int steps) = nullptr;          // The dial, while the menu shows. May be null.

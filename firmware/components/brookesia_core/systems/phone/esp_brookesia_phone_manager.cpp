@@ -89,6 +89,11 @@ bool Manager::begin(void)
         );
 
         _flags.enable_gesture_navigation = true;
+        // Decided when the finger comes down, because what it does can end the reason before it is lifted
+        lv_obj_add_event_cb(gesture->getEventObj(), [](lv_event_t *event) {
+            Manager *manager = static_cast<Manager *>(lv_event_get_user_data(event));
+            manager->_is_gesture_blocked = manager->_gesture_blocker && manager->_gesture_blocker();
+        }, gesture->getPressEventCode(), this);
         // Navigation events
         lv_obj_add_event_cb(gesture->getEventObj(), onGestureNavigationPressingEventCallback,
                             gesture->getPressingEventCode(), this);
@@ -317,7 +322,6 @@ bool Manager::processNavigationBarScreenChange(Screen screen, void *param)
 
 bool Manager::processGestureScreenChange(Screen screen, void *param)
 {
-    NavigationBar *navigation_bar = display._navigation_bar.get();
     NavigationBar::VisualMode navigation_bar_visual_mode = NavigationBar::VisualMode::HIDE;
     const App::Config *app_data = nullptr;
 
@@ -326,19 +330,6 @@ bool Manager::processGestureScreenChange(Screen screen, void *param)
     ESP_UTILS_CHECK_FALSE_RETURN(screen < Screen::MAX, false, "Invalid screen");
 
     switch (screen) {
-    case Screen::MAIN:
-        navigation_bar_visual_mode = display.getData().navigation_bar.visual_mode;
-        _flags.enable_gesture_navigation = ((navigation_bar == nullptr) ||
-                                            (navigation_bar_visual_mode == NavigationBar::VisualMode::HIDE));
-        _flags.enable_gesture_navigation_back = false;
-        _flags.enable_gesture_navigation_home = false;
-        _flags.enable_gesture_navigation_recents_app = _flags.enable_gesture_navigation;
-        _flags.enable_gesture_show_mask_left_right_edge = false;
-        _flags.enable_gesture_show_mask_bottom_edge = (_flags.enable_gesture_navigation ||
-                (navigation_bar_visual_mode == NavigationBar::VisualMode::SHOW_FLEX));
-        _flags.enable_gesture_show_left_right_indicator_bar = false;
-        _flags.enable_gesture_show_bottom_indicator_bar = _flags.enable_gesture_show_mask_bottom_edge;
-        break;
     case Screen::APP:
         ESP_UTILS_CHECK_NULL_RETURN(param, false, "Invalid param");
         app_data = &((App *)param)->getActiveConfig();
@@ -357,6 +348,7 @@ bool Manager::processGestureScreenChange(Screen screen, void *param)
         _flags.enable_gesture_show_left_right_indicator_bar = _flags.enable_gesture_show_mask_left_right_edge;
         _flags.enable_gesture_show_bottom_indicator_bar = _flags.enable_gesture_show_mask_bottom_edge;
         break;
+    case Screen::MAIN:          // There is nowhere to go from here
     case Screen::RECENTS_SCREEN:
         _flags.enable_gesture_navigation = false;
         _flags.enable_gesture_navigation_back = false;
@@ -468,7 +460,7 @@ void Manager::onAppLauncherGestureEventCallback(lv_event_t *event)
     }
 
     // Check if the app launcher and recents_screen are visible
-    if (!app_launcher->checkVisible() || app_launcher->checkHoldingIcon() || manager->_flags.is_app_launcher_gesture_disabled ||
+    if (!app_launcher->checkVisible() || app_launcher->checkHoldingIcon() || manager->_flags.is_app_launcher_gesture_disabled || manager->_is_gesture_blocked ||
             ((recents_screen != nullptr) && recents_screen->checkVisible())) {
         return;
     }
@@ -663,7 +655,8 @@ void Manager::onGestureNavigationPressingEventCallback(lv_event_t *event)
     manager = static_cast<Manager *>(lv_event_get_user_data(event));
     ESP_UTILS_CHECK_NULL_EXIT(manager, "Invalid manager");
     // Check if the gesture is released and enabled
-    if (!manager->_flags.enable_gesture_navigation || manager->_flags.is_gesture_navigation_disabled) {
+    if (!manager->_flags.enable_gesture_navigation || manager->_flags.is_gesture_navigation_disabled ||
+            manager->_is_gesture_blocked) {
         return;
     }
 
@@ -704,7 +697,7 @@ void Manager::onGestureNavigationReleaseEventCallback(lv_event_t *event)
     ESP_UTILS_CHECK_NULL_EXIT(manager, "Invalid manager");
     manager->_flags.is_gesture_navigation_disabled = false;
     // Check if the gesture is released and enabled
-    if (!manager->_flags.enable_gesture_navigation) {
+    if (!manager->_flags.enable_gesture_navigation || manager->_is_gesture_blocked) {
         return;
     }
 
@@ -748,7 +741,7 @@ void Manager::onGestureMaskIndicatorPressingEventCallback(lv_event_t *event)
     navigation_bar = manager->display.getNavigationBar();
 
     // Just return if the navigation bar is visible or the gesture duration is less than the trigger time
-    if (((navigation_bar != nullptr) && navigation_bar->checkVisible()) ||
+    if (manager->_is_gesture_blocked || ((navigation_bar != nullptr) && navigation_bar->checkVisible()) ||
             (gesture_info->duration_ms < manager->data.gesture_mask_indicator_trigger_time_ms)) {
         return;
     }
