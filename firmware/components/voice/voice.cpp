@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <vector>
 #include "audio_service.h"
 #include "esp_check.h"
@@ -16,6 +17,7 @@
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 #include "ha_link.hpp"
+#include "neighbors.hpp"
 #include "speech_end.hpp"
 #include "wake_word.hpp"
 
@@ -45,6 +47,8 @@ static std::atomic<bool> s_asked;                       // To listen now
 static std::atomic<Ear> s_ear = Ear::Off;
 static std::atomic<const char *(*)()> s_busy = nullptr;
 static float s_room = 0;                                // Loudness before a wake word, or 0
+static std::vector<int16_t> s_early;                    // Said while other devices were asked who is closer
+static std::optional<Claim> s_claim;                    // When this device was the closest, until that is certain
 
 // What Home Assistant has told us about the current request
 static std::atomic<bool> s_ready, s_refused, s_speech_ended, s_run_ended, s_reply_coming, s_reply_ended, s_failed;
@@ -156,19 +160,27 @@ static bool stopped()
     return s_cancel || s_failed;
 }
 
-// The microphones as one channel, plus how loud it is in decibels
+// In decibels, 0 to 90
+static float loudness_of(const int16_t *mono)
+{
+    float sum = 0;
+    for (size_t i = 0; i < FRAME; i++) {
+        sum += static_cast<float>(mono[i]) * mono[i];
+    }
+    return 10 * std::log10(sum / FRAME + 1);
+}
+
+// The microphones as one channel, plus how loud it is
 static bool read_sound(int16_t *mono, float &db)
 {
     static int16_t stereo[FRAME * 2];
     if (audio_client_read(s_audio, stereo, sizeof(stereo)) != ESP_OK) {
         return false;
     }
-    float sum = 0;
     for (size_t i = 0; i < FRAME; i++) {
         mono[i] = static_cast<int16_t>((stereo[2 * i] + stereo[2 * i + 1]) / 2);
-        sum += static_cast<float>(mono[i]) * mono[i];
     }
-    db = 10 * std::log10(sum / FRAME + 1);      // 0 to 90
+    db = loudness_of(mono);
     return true;
 }
 
@@ -186,15 +198,25 @@ static bool read_microphone(int16_t *mono, float &db)
 static void listen()
 {
     static int16_t mono[FRAME];
-    std::vector<int16_t> early;     // Said before Home Assistant was ready
+    std::vector<int16_t> early = std::move(s_early);    // Said before Home Assistant was ready
+    s_early = {};
     const int64_t started = now_ms();
     bool sending = false;
     float db = 0;
     SpeechEnd speech = s_room > 0 ? SpeechEnd(s_room) : SpeechEnd();
     s_room = 0;         // It only counts for what follows the wake word
+    for (size_t i = 0; i < early.size(); i += FRAME) {
+        speech.add(loudness_of(early.data() + i));
+    }
     const char *why = "Home Assistant heard the end";
     while (!stopped() && !s_speech_ended) {
         if (!read_microphone(mono, db)) {
+            return;
+        }
+        if (s_claim && now_ms() - s_claim->at_ms > 2 * Claims::WINDOW_MS) {
+            s_claim.reset();
+        } else if (s_claim && neighbors::overtaken(*s_claim)) {
+            s_cancel = true;
             return;
         }
         const bool ended = speech.add(db);
@@ -331,6 +353,35 @@ static void converse()
     set_state(State::Idle);
 }
 
+// After a wake word. Whether this device is the one to answer, as far as it can tell by now.
+static bool is_closest(const std::string &word, const Loudness &loudness)
+{
+    static int16_t mono[FRAME];
+    const auto tenths = loudness.tenths();
+    if (!tenths) {
+        return true;
+    }
+    const Claim mine = neighbors::claim(word, *tenths);
+    if (neighbors::count() == 0) {
+        return true;            // Nobody to wait for
+    }
+    float db = 0;
+    int frames = 0;
+    s_early.clear();
+    while (!s_asked && now_ms() - mine.at_ms < Claims::WINDOW_MS && read_sound(mono, db)) {
+        s_early.insert(s_early.end(), mono, mono + FRAME);
+        if (++frames <= 2) {
+            neighbors::repeat(mine);
+        }
+    }
+    if (!s_asked && !neighbors::won(mine)) {
+        s_early.clear();
+        return false;
+    }
+    s_claim = mine;
+    return true;
+}
+
 // Returns when someone asked to listen, with a wake word or otherwise, or when it can't hear for now
 static void wait_for_word(wake_word::Ears &ears)
 {
@@ -345,10 +396,12 @@ static void wait_for_word(wake_word::Ears &ears)
     s_ear = Ear::Listening;
     ears.forget();
     float db = 0, room = 0;
+    Loudness loudness;
     int64_t busy_us = 0, longest_us = 0;
     int frames = 0;
     while (!s_asked && s_enabled && wake_word::ears().get() == &ears && read_sound(mono, db)) {
         room = room == 0 ? db : room + (db - room) * (db < room ? ROOM_FALL : ROOM_RISE);
+        loudness.add(db);
         const int64_t before = esp_timer_get_time();
         const std::string word = ears.hear(mono, FRAME);
         const int64_t took = esp_timer_get_time() - before;
@@ -368,6 +421,11 @@ static void wait_for_word(wake_word::Ears &ears)
             continue;
         }
         ESP_LOGI(TAG, "Heard \"%s\"", word.c_str());
+        if (!is_closest(word, loudness)) {
+            ears.forget();
+            loudness.clear();
+            continue;
+        }
         s_room = room;
         s_asked = true;
     }
@@ -395,6 +453,8 @@ static void voice_task(void *)
         s_cancel = false;
         converse();
         s_asked = false;                // Forget taps made meanwhile
+        s_claim.reset();
+        s_early = {};
         ulTaskNotifyTake(pdTRUE, 0);
     }
 }
@@ -427,6 +487,16 @@ void start()
         s_asked = true;
         xTaskNotifyGive(s_task);
     }
+}
+
+void find_neighbors()
+{
+    neighbors::start();
+}
+
+int neighbors_count()
+{
+    return neighbors::count();
 }
 
 Ear ear()

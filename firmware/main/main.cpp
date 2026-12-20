@@ -117,8 +117,11 @@ extern "C" void app_main(void)
         /* Joins the saved network again when Wi-Fi was left on */
         if ((err = wifi_service_init()) != ESP_OK) {
             ESP_LOGE(ESP_UTILS_LOG_TAG, "Wi-Fi init failed: %s", esp_err_to_name(err));
-        } else if ((err = ha_link::start("BonobOS", BOARD_MODEL)) != ESP_OK) {
-            ESP_LOGE(ESP_UTILS_LOG_TAG, "Home Assistant link failed: %s", esp_err_to_name(err));
+        } else {
+            if ((err = ha_link::start("BonobOS", BOARD_MODEL)) != ESP_OK) {
+                ESP_LOGE(ESP_UTILS_LOG_TAG, "Home Assistant link failed: %s", esp_err_to_name(err));
+            }
+            voice::find_neighbors();
         }
     }
 

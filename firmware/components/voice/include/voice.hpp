@@ -40,6 +40,9 @@ enum class Ear {
     Listening,
 };
 Ear ear();
+// Other devices at home that listen for wake words. The one that heard a word best answers.
+int neighbors_count();
+void find_neighbors();      // Once the Wi-Fi service runs, as there are no sockets before
 void set_busy_check(const char *(*busy)());
 
 // The screen shown while talking. With the LVGL lock held.

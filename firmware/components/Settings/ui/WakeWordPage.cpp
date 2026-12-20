@@ -69,6 +69,10 @@ void WakeWordPage::refresh()
     case voice::Ear::Listening: {
         const int percent = static_cast<int>(wake_word::closeness() * 100);
         text = percent < WORTH_SHOWING ? "Listening. Say it to try." : "Sounded like it: " + std::to_string(percent) + "%";
+        if (const int others = voice::neighbors_count()) {
+            text += "\n" + std::to_string(others) + (others == 1 ? " other device listens" : " other devices listen") +
+                    " too. The closest one answers.";
+        }
         break;
     }
     }

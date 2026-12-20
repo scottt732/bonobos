@@ -67,6 +67,8 @@ under "Allow the device to perform Home Assistant actions". No token or password
   anywhere until then. Add your own on the memory card, in `wakewords`: a
   [microWakeWord](https://github.com/kahrendt/microWakeWord) model (`.tflite`) and its `.json` with the same name.
   Or send it from a computer: `tools/bonobos.py wakeword <file.tflite>`.
+  With [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) kiosks on the same network that have "wake word
+  arbitration" on, only the device that heard the word best answers. It needs the same wake word on all of them.
 - On the Waveshare board, with the USB-C plug turned the other way, Settings > Storage shows the memory card on a computer.
 
 ## License
