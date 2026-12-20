@@ -29,6 +29,7 @@ static constexpr int UART_FULL = 64;            // Of 128 bytes: leaves 0.3 ms t
 
 static Shared s_shared;
 static std::atomic<bool> s_pairing;
+static std::atomic<bool> s_network_in_use = false;
 
 namespace {
 
@@ -148,7 +149,9 @@ static void serve_network(void *)
             int client;
             while ((client = accept(server, nullptr, nullptr)) >= 0) {
                 Network network(client);
+                s_network_in_use = true;
                 serve(network, s_shared);
+                s_network_in_use = false;
             }
         }
         ESP_LOGW(TAG, "Cannot listen: errno %d", errno);
@@ -157,6 +160,11 @@ static void serve_network(void *)
         }
         vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
     }
+}
+
+bool network_in_use()
+{
+    return s_network_in_use;
 }
 
 void keep_log()

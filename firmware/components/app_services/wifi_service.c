@@ -23,6 +23,12 @@
 #define RETRY_PERIOD_US     (30 * 1000 * 1000)  // After the quick retries, a dropped network is tried this often
 #define RSSI_REFRESH_US     (10 * 1000 * 1000)
 #define SCAN_RECORDS_MAX    32
+/* Looking for a better access point of the same network, while the signal is weak and nothing needs it */
+#define ROAM_CHECK_US       (10 * 1000 * 1000)
+#define ROAM_BELOW          (-67)               // dBm. Better than this is good enough to stay.
+#define ROAM_GAIN           8                   // dB. Less is not worth the seconds without a connection.
+#define ROAM_WAIT_MIN_US    (60LL * 1000 * 1000)        // Between looks: doubles while there is nothing better
+#define ROAM_WAIT_MAX_US    (16LL * 60 * 1000 * 1000)
 
 static const char *TAG = "wifi";
 
@@ -42,6 +48,13 @@ static wifi_service_ap_t s_aps[WIFI_SERVICE_SCAN_MAX];
 static int s_ap_count;
 static uint32_t s_scan_generation;
 static esp_timer_handle_t s_retry_timer;
+static esp_timer_handle_t s_roam_timer;
+static bool (*volatile s_may_roam)(void);
+static volatile bool s_looking;         // The scan that runs is for roaming
+static int s_signal;                    // Smoothed, in dBm. 0 for not measured.
+static int s_looked_at_signal;
+static int64_t s_next_look;
+static int64_t s_look_wait = ROAM_WAIT_MIN_US;
 
 static bool load_enabled(void)
 {
@@ -96,6 +109,8 @@ static void apply_join_options(wifi_config_t *config)
     // Of several access points with this name, the strongest. Otherwise it is the first one found.
     config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    // When that one refuses, the next one
+    config->sta.failure_retry_cnt = 1;
 }
 
 static void connect_saved(void)
@@ -108,7 +123,7 @@ static void connect_saved(void)
     wifi_config_t config = {};
     if (esp_wifi_get_config(WIFI_IF_STA, &config) == ESP_OK && (config.sta.threshold.authmode != WIFI_AUTH_OPEN ||
             config.sta.sae_pwe_h2e != WPA3_SAE_PWE_BOTH || !config.sta.pmf_cfg.capable ||
-            config.sta.scan_method != WIFI_ALL_CHANNEL_SCAN)) {
+            config.sta.scan_method != WIFI_ALL_CHANNEL_SCAN || config.sta.failure_retry_cnt != 1)) {
         apply_join_options(&config);
         esp_wifi_set_config(WIFI_IF_STA, &config);
     }
@@ -151,6 +166,83 @@ static wifi_service_fail_t fail_from_reason(uint8_t reason)
     default:
         return WIFI_SERVICE_FAIL_OTHER;
     }
+}
+
+static void roam_check_cb(void *arg)
+{
+    (void)arg;
+    wifi_ap_record_t ap = {};
+    if (s_state != WIFI_SERVICE_CONNECTED || s_scanning || esp_wifi_sta_get_ap_info(&ap) != ESP_OK) {
+        return;
+    }
+    s_signal = s_signal ? (s_signal * 3 + ap.rssi) / 4 : ap.rssi;
+    const int64_t now = esp_timer_get_time();
+    if (s_signal > ROAM_BELOW) {
+        return;
+    }
+    if (s_signal < s_looked_at_signal - ROAM_GAIN) {
+        s_look_wait = ROAM_WAIT_MIN_US;         // It got worse, perhaps because someone moved the device
+        s_next_look = 0;
+    }
+    if (now < s_next_look || !s_may_roam || !s_may_roam()) {
+        return;
+    }
+    uint8_t ssid[sizeof(ap.ssid)];
+    memcpy(ssid, ap.ssid, sizeof(ssid));
+    const wifi_scan_config_t scan = {
+        .ssid = ssid,
+        .scan_time.active = {.min = 30, .max = 70},
+        .home_chan_dwell_time = 100,            // So that what goes on meanwhile doesn't notice
+    };
+    s_looking = true;
+    s_scanning = true;
+    if (esp_wifi_scan_start(&scan, false) != ESP_OK) {
+        s_looking = s_scanning = false;
+        return;
+    }
+    s_looked_at_signal = s_signal;
+    s_next_look = now + s_look_wait;
+    s_look_wait = s_look_wait * 2 > ROAM_WAIT_MAX_US ? ROAM_WAIT_MAX_US : s_look_wait * 2;
+}
+
+/* After that scan */
+static void roam(void)
+{
+    uint16_t count = SCAN_RECORDS_MAX;
+    wifi_ap_record_t *records = calloc(count, sizeof(*records));
+    if (!records || esp_wifi_scan_get_ap_records(&count, records) != ESP_OK) {
+        count = 0;
+        esp_wifi_clear_ap_list();
+    }
+    s_looking = s_scanning = false;
+    wifi_ap_record_t ap = {};
+    const bool connected = s_state == WIFI_SERVICE_CONNECTED && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+    const wifi_ap_record_t *best = NULL;
+    for (int i = 0; connected && i < count; i++) {
+        if (memcmp(records[i].bssid, ap.bssid, sizeof(ap.bssid)) != 0 && strcmp((char *)records[i].ssid, (char *)ap.ssid) == 0 &&
+                (!best || records[i].rssi > best->rssi)) {
+            best = &records[i];
+        }
+    }
+    if (connected) {
+        ESP_LOGI(TAG, "Signal %d dBm on channel %u. The best other access point: %d dBm on channel %u", s_signal, ap.primary,
+                 best ? best->rssi : 0, best ? best->primary : 0);
+    }
+    if (best && best->rssi >= s_signal + ROAM_GAIN && s_may_roam()) {
+        ESP_LOGI(TAG, "Changing to that one");
+        s_signal = 0;
+        s_retries = 0;
+        set_state(WIFI_SERVICE_CONNECTING, WIFI_SERVICE_FAIL_NONE);
+        esp_wifi_disconnect();
+        const esp_err_t ret = esp_wifi_connect();       // Takes the strongest
+        if (ret != ESP_OK) {
+            ESP_LOGW(TAG, "Changing failed: %s", esp_err_to_name(ret));
+            set_state(WIFI_SERVICE_IDLE, WIFI_SERVICE_FAIL_OTHER);
+            esp_timer_stop(s_retry_timer);
+            esp_timer_start_once(s_retry_timer, RETRY_PERIOD_US);
+        }
+    }
+    free(records);
 }
 
 static int compare_rssi(const void *a, const void *b)
@@ -231,12 +323,16 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             if (fail != WIFI_SERVICE_FAIL_PASSWORD) {
                 esp_timer_stop(s_retry_timer);
                 esp_timer_start_once(s_retry_timer, RETRY_PERIOD_US);
-                esp_wifi_scan_start(NULL, false);       // So that the log says what there is to join
+                s_scanning = esp_wifi_scan_start(NULL, false) == ESP_OK;    // So that the log says what there is to join
             }
             break;
         }
         case WIFI_EVENT_SCAN_DONE:
-            collect_scan();
+            if (s_looking) {
+                roam();
+            } else {
+                collect_scan();
+            }
             break;
         default:
             break;
@@ -255,6 +351,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         }
         s_rssi_at = esp_timer_get_time();
         taskEXIT_CRITICAL(&s_lock);
+        s_signal = 0;
         s_retries = 0;
         ESP_LOGI(TAG, "Connected to %s, channel %u, %d dBm, " IPSTR, s_ssid, ap.primary, ap.rssi, IP2STR(&event->ip_info.ip));
         time_service_start_sync();
@@ -287,6 +384,13 @@ esp_err_t wifi_service_init(void)
         .name = "wifi_retry",
     };
     ESP_RETURN_ON_ERROR(esp_timer_create(&retry_args, &s_retry_timer), TAG, "Create retry timer failed");
+    const esp_timer_create_args_t roam_args = {
+        .callback = roam_check_cb,
+        .name = "wifi_roam",
+        .skip_unhandled_events = true,
+    };
+    ESP_RETURN_ON_ERROR(esp_timer_create(&roam_args, &s_roam_timer), TAG, "Create roam timer failed");
+    ESP_RETURN_ON_ERROR(esp_timer_start_periodic(s_roam_timer, ROAM_CHECK_US), TAG, "Start roam timer failed");
     s_initialized = true;
 
     get_saved_ssid(s_ssid);
@@ -315,6 +419,7 @@ esp_err_t wifi_service_set_enabled(bool enabled)
         esp_wifi_disconnect();
         esp_wifi_stop();
         s_started = false;
+        s_looking = false;
         taskENTER_CRITICAL(&s_lock);
         s_scanning = false;
         taskEXIT_CRITICAL(&s_lock);
@@ -350,6 +455,11 @@ void wifi_service_get_info(wifi_service_info_t *info)
     strlcpy(info->ssid, s_ssid, sizeof(info->ssid));
     strlcpy(info->ip, s_ip, sizeof(info->ip));
     taskEXIT_CRITICAL(&s_lock);
+}
+
+void wifi_service_set_roaming(bool (*allowed)(void))
+{
+    s_may_roam = allowed;
 }
 
 esp_err_t wifi_service_scan(void)

@@ -63,6 +63,13 @@ esp_err_t wifi_service_set_enabled(bool enabled);
 void wifi_service_get_info(wifi_service_info_t *info);
 
 /**
+ * @brief  Change to a clearly stronger access point of the same network, when the signal is weak
+ *
+ * @param  allowed  Whether the connection may be gone for a few seconds now. Called from other tasks.
+ */
+void wifi_service_set_roaming(bool (*allowed)(void));
+
+/**
  * @brief  Look for networks in the background; wifi_service_get_scan() has them when done
  */
 esp_err_t wifi_service_scan(void);

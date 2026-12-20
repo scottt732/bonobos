@@ -20,6 +20,9 @@ void keep_log();
  */
 void start(std::function<const char *()> busy);
 
+/** Whether a computer is connected over Wi-Fi now */
+bool network_in_use();
+
 /** New computers can ask to connect over Wi-Fi only while this is on */
 void set_pairing(bool on);
 

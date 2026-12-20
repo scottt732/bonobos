@@ -248,6 +248,10 @@ extern "C" void app_main(void)
     /* Last, as it can cover the screen at any time, unless an app objects */
     host_link::start(app_host::busy);
 
+    wifi_service_set_roaming([] {
+        return voice::status().state == voice::State::Idle && !host_link::network_in_use() && !app_host::busy();
+    });
+
     if constexpr (EXAMPLE_SHOW_MEM_INFO) {
         esp_utils::thread_config_guard thread_config({
             .name = "mem_info",
