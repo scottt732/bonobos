@@ -98,34 +98,44 @@ void WakeWordPage::show(std::vector<wake_word::Word> words)
     lv_label_set_text(_words, "There are no wake words on this device.");
     int place = lv_obj_get_index(_words) + 1;
     for (wake_word::Word &word : words) {
-        _choices.push_back(std::make_unique<Choice>(Choice{this, std::move(word)}));
+        _choices.push_back(std::make_unique<Choice>(Choice{.page = this, .word = std::move(word)}));
         Choice *choice = _choices.back().get();
         const round_ui::Row row = round_ui::create_switch_row(_column, nullptr, choice->word.name.c_str(), [](lv_event_t *e) {
-            const auto *choice = static_cast<Choice *>(lv_event_get_user_data(e));
-            choice->page->changed(*choice, lv_obj_has_state(lv_event_get_target_obj(e), LV_STATE_CHECKED));
+            auto *choice = static_cast<Choice *>(lv_event_get_user_data(e));
+            choice->wanted = lv_obj_has_state(choice->control, LV_STATE_CHECKED);
+            lv_obj_add_flag(choice->page->_error, LV_OBJ_FLAG_HIDDEN);
+            choice->page->apply(*choice);
         }, choice);
-        round_ui::set_switch(row.control, choice->word.in_use);
+        choice->control = row.control;
+        choice->wanted = choice->word.in_use;
+        round_ui::set_switch(row.control, choice->wanted);
         lv_obj_move_to_index(row.obj, place++);
         _rows.push_back(row.obj);
     }
 }
 
-void WakeWordPage::changed(const Choice &choice, bool on)
+// The switch answers at once. What it stands for takes a second, and it can be changed again meanwhile.
+void WakeWordPage::apply(Choice &choice)
 {
-    for (lv_obj_t *row : _rows) {
-        lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        round_ui::set_enabled(row, false);
+    if (choice.busy || choice.wanted == choice.word.in_use) {
+        return;
     }
-    lv_obj_add_flag(_error, LV_OBJ_FLAG_HIDDEN);
-    wake_word::use(choice.word, on, [this, request = std::weak_ptr<int>(_request)](const char *error) {
+    choice.busy = true;
+    const bool on = choice.wanted;
+    wake_word::use(choice.word, on, [this, &choice, on, request = std::weak_ptr<int>(_request)](const char *error) {
         if (!request.lock()) {
             return;
         }
+        choice.busy = false;
         if (error) {
+            choice.wanted = choice.word.in_use;
+            round_ui::set_switch(choice.control, choice.wanted);
             lv_label_set_text(_error, error);
             lv_obj_remove_flag(_error, LV_OBJ_FLAG_HIDDEN);
+            return;
         }
-        this->request();
+        choice.word.in_use = on;
+        apply(choice);
     });
 }
 

@@ -27,6 +27,9 @@ private:
     struct Choice {
         WakeWordPage *page;
         wake_word::Word word;
+        lv_obj_t *control = nullptr;
+        bool wanted = false;                    // What the switch shows. The device may still be getting there.
+        bool busy = false;
     };
 
     lv_obj_t *_column = nullptr;
@@ -41,7 +44,7 @@ private:
     void request();
     void show(std::vector<wake_word::Word> words);
     void refresh();
-    void changed(const Choice &choice, bool on);
+    void apply(Choice &choice);
 };
 
 } // namespace esp_brookesia::apps

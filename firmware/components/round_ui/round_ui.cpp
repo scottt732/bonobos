@@ -149,11 +149,21 @@ Row create_switch_row(lv_obj_t *column, const void *icon, const char *title, lv_
 {
     Row row = create_row(column, icon, title, nullptr, false);
     row.control = lv_switch_create(row.obj);
-    lv_obj_set_size(row.control, 64, 34);
+    lv_obj_set_size(row.control, 84, 46);
     lv_obj_set_style_bg_color(row.control, lv_color_hex(0x3A3B47), LV_PART_MAIN);
     lv_obj_set_style_bg_color(row.control, lv_color_hex(COLOR_ACCENT),
                               static_cast<lv_style_selector_t>(LV_PART_INDICATOR) | LV_STATE_CHECKED);
     lv_obj_add_event_cb(row.control, cb, LV_EVENT_VALUE_CHANGED, user_data);
+    // The whole row is the switch, as the switch alone is easy to miss with a finger
+    lv_obj_remove_flag(row.control, LV_OBJ_FLAG_CLICKABLE);
+    style_pressable(row.obj, COLOR_CARD, COLOR_CARD_PRESSED);
+    lv_obj_add_event_cb(row.obj, [](lv_event_t *e) {
+        auto *sw = static_cast<lv_obj_t *>(lv_event_get_user_data(e));
+        if (!lv_obj_has_state(sw, LV_STATE_DISABLED)) {
+            set_switch(sw, !lv_obj_has_state(sw, LV_STATE_CHECKED));
+            lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, nullptr);
+        }
+    }, LV_EVENT_CLICKED, row.control);
     return row;
 }
 
