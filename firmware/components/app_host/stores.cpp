@@ -1,8 +1,11 @@
 #include "stores.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
+#include <utility>
 #include <unistd.h>
 
 #include "cJSON.h"
@@ -136,6 +139,31 @@ bool remove(const std::string &key)
         return false;
     }
     return true;
+}
+
+bool set_repository(const std::string &key, const std::string &repository)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    for (Store &store : s_added) {
+        if (store.key == key) {
+            const std::string before = std::exchange(store.repository, repository);
+            if (before != repository && !save()) {
+                store.repository = before;
+                return false;
+            }
+            return true;
+        }
+    }
+    return key == OFFICIAL.key && repository == OFFICIAL.repository;
+}
+
+bool valid(const Store &store)
+{
+    const auto all = [](const std::string &text, auto allowed) { return std::all_of(text.begin(), text.end(), allowed); };
+    return store.key.size() == KEY_SIZE && all(store.key, [](unsigned char c) { return isdigit(c) || (c >= 'a' && c <= 'f'); }) &&
+           store.repository.size() <= 140 &&
+           (store.repository.empty() || std::count(store.repository.begin(), store.repository.end(), '/') == 1) &&
+           all(store.repository, [](unsigned char c) { return isalnum(c) || strchr("-_./", c); });
 }
 
 std::string code(const std::string &key)

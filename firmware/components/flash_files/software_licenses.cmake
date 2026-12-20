@@ -31,6 +31,7 @@ set(software_licenses
     "Picolibc|esp_libc|COPYING.picolibc"
     "QOI|espressif__qoi|qoi/LICENSE"
     "Screen driver|espressif__esp_lcd_co5300|license.txt"
+    "QR codes|lvgl__lvgl|src/libs/qrcode/LICENSE.txt"
     "SPIFFS|spiffs|spiffs/LICENSE"
     "TinyUSB|espressif__tinyusb|LICENSE"
     "Touch|espressif__esp_lcd_touch|license.txt"

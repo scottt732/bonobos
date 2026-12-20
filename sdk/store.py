@@ -11,6 +11,7 @@
     store.py build [app...]   build and sign into dist/apps
     store.py install [app...] build, and send to a device that trusts this store
     store.py pair <address>   let a device accept apps from this computer over Wi-Fi
+    store.py add              show this store in Market on a device, which asks first
     store.py pages            also make what devices download, in dist/store
 """
 
@@ -225,6 +226,13 @@ def check(root, sources, api):
     print(f"{len(sources)} apps look right")
 
 
+def repository(root):
+    """owner/name if the store is on GitHub, or empty"""
+    url = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True).stdout.strip()
+    found = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?", url)
+    return found[1] if found else ""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="the store's folder")
@@ -232,6 +240,9 @@ def main():
     commands.add_parser("key")
     commands.add_parser("test")
     commands.add_parser("check")
+    command = commands.add_parser("add")
+    command.add_argument("--key", type=Path, help=f"{KEY} if not given")
+    command.add_argument("--address", help="the device's address, for Wi-Fi")
     commands.add_parser("pair").add_argument("address")
     for name in ("build", "install", "pages"):
         command = commands.add_parser(name)
@@ -266,6 +277,13 @@ def main():
     if args.command == "check":
         check(root, sources, sdk["api"])
         return
+    if args.command == "add":
+        if not repository(root):
+            raise StoreError("This store is not on GitHub yet")
+        command = [sys.executable, SDK / "bonobos.py", *(["--address", args.address] if args.address else []), "store",
+                   repository(root), "--store", json.loads((root / "store.json").read_text())["name"],
+                   "--key", key_code(args.key or root / KEY)]
+        sys.exit(subprocess.run([str(part) for part in command]).returncode)
     if args.command == "pair":
         sys.exit(subprocess.run([sys.executable, str(SDK / "bonobos.py"), "pair", args.address]).returncode)
 
@@ -289,7 +307,7 @@ def main():
         pages(root, root / "dist" / "store", built)
     elif args.command == "install":
         command = [sys.executable, SDK / "bonobos.py", *(["--address", args.address] if args.address else []), "app",
-                   "--store", json.loads((root / "store.json").read_text())["name"], *built]
+                   "--store", json.loads((root / "store.json").read_text())["name"], "--repository", repository(root), *built]
         sys.exit(subprocess.run([str(part) for part in command]).returncode)
 
 

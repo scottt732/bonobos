@@ -31,8 +31,27 @@ std::map<std::string, std::string> installed();
  */
 const char *install(const std::string &id);
 
+struct Installed {
+    std::string name, version;
+    std::string signer;         // See stores.hpp
+};
+
+/** What is installed, by id. Reads flash. */
+std::map<std::string, Installed> apps();
+
+/** Removes an app but not its settings. Says why not, or null. Needs a stack in internal RAM. */
+const char *remove(const std::string &id);
+
+/** Makes room for a new version in apps/.new-<id>, and says where that is */
+std::string make_incoming(const std::string &id);
+
+/** Who signed what was received, or empty. Only needs the file `signature`. */
+std::string incoming_signer(const std::string &id);
+
 /** Who signed what was received, when it is someone this device doesn't know yet (see stores.hpp). Or empty. */
 std::string stranger(const std::string &id);
+
+std::string sha256_hex(const std::string &data);
 
 bool valid_id(const std::string &id);
 

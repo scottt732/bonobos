@@ -4,6 +4,7 @@
 #include <cstring>
 #include <dirent.h>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -95,6 +96,7 @@ class HostedApp;
 
 // With the LVGL lock
 Phone *s_phone;
+std::mutex s_changing;                  // One app is installed or removed at a time
 std::vector<HostedApp *> s_apps;        // Stay until the device restarts
 
 // One installed app on the home screen. Its code is in memory only while it is used.
@@ -111,6 +113,7 @@ public:
     void leave();
     void updated() { _updated = _program != nullptr; }
     void start_again();                         // After a restart, if it stayed
+    bool unload();                              // False while it is open
 
 protected:
     bool run() override;
@@ -326,6 +329,22 @@ void HostedApp::start_again()
     }
 }
 
+bool HostedApp::unload()
+{
+    if (!_program) {
+        return true;
+    }
+    if (_open || _screens > 0 || busy()) {
+        return false;
+    }
+    stay(false);
+    lv_timer_delete(_timer);
+    _timer = nullptr;
+    _program.reset();
+    _self.reset();
+    return true;
+}
+
 bool HostedApp::show()
 {
     if (_front) {
@@ -500,6 +519,55 @@ std::map<std::string, std::string> installed()
     return found;
 }
 
+std::map<std::string, Installed> apps()
+{
+    std::map<std::string, Installed> found;
+    const char *error;
+    for (const std::string &id : folders()) {
+        if (const auto package = valid_id(id) ? Package::open(apps_folder() + "/" + id, id, error) : std::nullopt) {
+            found[id] = {.name = package->name, .version = package->version, .signer = package->signer};
+        }
+    }
+    return found;
+}
+
+const char *remove(const std::string &id)
+{
+    std::lock_guard<std::mutex> changing(s_changing);
+    board_display_lock(-1);
+    const auto found = std::find_if(s_apps.begin(), s_apps.end(), [&](const HostedApp *hosted) { return hosted->id() == id; });
+    HostedApp *hosted = found != s_apps.end() ? *found : nullptr;
+    if (hosted && !hosted->unload()) {
+        board_display_unlock();
+        return "It is still open. Open it and go back with a swipe or its title, then try again.";
+    }
+    if (hosted) {
+        s_apps.erase(found);
+        s_phone->uninstallApp(hosted);
+        delete hosted;
+    }
+    board_display_unlock();
+    remove_folder(apps_folder() + "/" + id);
+    const std::string data = std::string(flash_files::ROOT) + "/data/" + id;
+    unlink((data + STAYS).c_str());
+    ESP_LOGI(TAG, "Removed %s", id.c_str());
+    return nullptr;
+}
+
+std::string make_incoming(const std::string &id)
+{
+    const std::string folder = apps_folder() + "/" + INCOMING + id;
+    remove_folder(folder);
+    mkdir(apps_folder().c_str(), 0775);
+    mkdir(folder.c_str(), 0775);
+    return folder;
+}
+
+std::string incoming_signer(const std::string &id)
+{
+    return Package::signer_of(apps_folder() + "/" + INCOMING + id);
+}
+
 std::string stranger(const std::string &id)
 {
     const std::string signer = Package::signer_of(apps_folder() + "/" + INCOMING + id);
@@ -508,6 +576,7 @@ std::string stranger(const std::string &id)
 
 const char *install(const std::string &id)
 {
+    std::lock_guard<std::mutex> changing(s_changing);
     const char *error;
     const auto package = take_over(id, error);
     if (!package) {

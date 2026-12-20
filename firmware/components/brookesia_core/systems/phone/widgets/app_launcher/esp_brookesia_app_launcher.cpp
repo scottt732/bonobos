@@ -203,6 +203,11 @@ bool AppLauncher::removeIcon(int id)
 
     if ((_mix_objs[current_page_index].page_icon_count == 0) && (_mix_objs.size() > _data.table.default_num)) {
         ESP_UTILS_CHECK_FALSE_RETURN(destoryMixObject(current_page_index, _mix_objs), false, "Destroy mix object failed");
+        for (auto &[other, icon] : _id_mix_icon_map) {      // The pages after it moved up
+            if (icon.current_page_index > current_page_index) {
+                icon.current_page_index--;
+            }
+        }
     }
 
     return true;

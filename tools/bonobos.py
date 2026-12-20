@@ -4,6 +4,7 @@
     tools/bonobos.py install          send what changed since the last time: files, apps and firmware
     tools/bonobos.py status           what the device runs, and what would change
     tools/bonobos.py app <folder>     send apps of a store, made by sdk/store.py build
+    tools/bonobos.py store <repo>  let the device install apps of a store by itself
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
@@ -456,9 +457,18 @@ def app(args):
                               first + (last - first) * (i + 1) // len(files), path=f"apps/.new-{about['id']}/{name}")
             if at == 0:
                 say("If the device asks, compare the code and tap Allow")
-            device.request("app", id=about["id"], store=args.store, patience=70, tries=1)
+            device.request("app", id=about["id"], store=args.store, repository=args.repository, patience=70, tries=1)
         device.close("Done", "Everything is installed.")
         say("Installed")
+
+
+def store(args):
+    with connect(args) as device:
+        device.show("Adding a store", args.store, -1)
+        say("If the device asks, compare the code and tap Allow")
+        device.request("store", key=args.key, store=args.store, repository=args.repository, patience=70, tries=1)
+        device.close("Done", f"{args.store} is in Market.")
+        say("Added")
 
 
 def notice(args):
@@ -527,7 +537,13 @@ def main():
     command = commands.add_parser("app")
     command.add_argument("packages", nargs="+", help="folders made by store.py build")
     command.add_argument("--store", default="A computer's apps", help="what the device calls who signed them")
+    command.add_argument("--repository", default="", help="where the device finds updates: owner/name on GitHub")
     command.set_defaults(run=app)
+    command = commands.add_parser("store")
+    command.add_argument("repository", help="owner/name on GitHub")
+    command.add_argument("--store", required=True, help="its name")
+    command.add_argument("--key", required=True, help="the digest of its key")
+    command.set_defaults(run=store)
     commands.add_parser("status").set_defaults(run=status)
     command = commands.add_parser("say")
     command.add_argument("title")

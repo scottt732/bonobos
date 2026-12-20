@@ -29,6 +29,7 @@
 #include "wifi_service.h"
 
 #include "Settings.hpp"
+#include "Market.hpp"
 #include "app_host.hpp"
 #include "control_panel.hpp"
 #include "ha_link.hpp"
@@ -188,6 +189,9 @@ extern "C" void app_main(void)
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installAppFromRegistry(inited_apps), "Install app registry failed");
 
         app_host::start(*phone);
+        auto *market = new esp_brookesia::apps::Market();
+        ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(market) >= 0, "Start Market failed");
+        market->start();
         auto settings_app = esp_brookesia::apps::Settings::requestInstance();
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(settings_app), "Start Settings failed");
 

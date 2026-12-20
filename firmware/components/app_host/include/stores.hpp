@@ -26,6 +26,10 @@ std::vector<Store> list();
 /** Allow a store. One with the same key is replaced. Writes flash, as does remove(). */
 bool add(const Store &store);
 bool remove(const std::string &key);
+/** Where an allowed store is. True if it already was there. */
+bool set_repository(const std::string &key, const std::string &repository);
+/** Whether the key and repository look like ones */
+bool valid(const Store &store);
 
 /** The start of a key, for a person to compare: "1A2B 3C4D 5E6F 7081" */
 std::string code(const std::string &key);

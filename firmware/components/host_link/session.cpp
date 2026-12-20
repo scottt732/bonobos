@@ -101,6 +101,7 @@ private:
 
     const char *hello(const cJSON *in, cJSON *out);
     const char *pair(const cJSON *in, cJSON *out);
+    const char *allow_store(const std::string &key, const cJSON *in);
     const char *list(cJSON *out);
     const char *receive(const cJSON *in, bool firmware);
     const char *commit();
@@ -352,19 +353,13 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
         if (!app_host::valid_id(id)) {
             return "That app has no proper name.";
         }
-        const std::string key = app_host::stranger(id);
-        if (!key.empty()) {
-            const std::string name = text_of(in, "store", "another store").substr(0, MAX_NAME);
-            if (!ask("Allow " + name + "?", "Its apps can use everything on this device, also your Wi-Fi password and "
-                     "Home Assistant. Code: " + stores::code(key))) {
-                return "The store was not allowed on the device.";
-            }
-            if (!stores::add({.key = key, .name = name, .repository = {}})) {
-                return "The device could not remember this store.";
-            }
-            show(false);
+        if (const char *error = allow_store(app_host::stranger(id), in)) {
+            return error;
         }
         return app_host::install(id);
+    }
+    if (what == "store") {
+        return allow_store(text_of(in, "key"), in);
     }
     if (what == "service") {
         notice::show({.kind = notice::Kind::Service, .title = "In use by a computer",
@@ -402,6 +397,31 @@ const char *Session::hello(const cJSON *in, cJSON *out)
     cJSON_AddStringToObject(out, "version", app->version);
     const std::string sha(reinterpret_cast<const char *>(app->app_elf_sha256), sizeof(app->app_elf_sha256));
     cJSON_AddStringToObject(out, "build", keys::to_hex(sha).c_str());
+    return nullptr;
+}
+
+// Null when the key is empty or already allowed, or was now
+const char *Session::allow_store(const std::string &key, const cJSON *in)
+{
+    if (key.empty()) {
+        return nullptr;
+    }
+    const std::string name = text_of(in, "store", "another store").substr(0, MAX_NAME);
+    const std::string repository = text_of(in, "repository");
+    if (!stores::valid({.key = key, .name = name, .repository = repository})) {
+        return "That is not a store.";
+    }
+    if (stores::trusted(key)) {
+        return repository.empty() || stores::set_repository(key, repository) ? nullptr : "That store can't be changed.";
+    }
+    if (!ask("Allow " + name + "?", "Its apps can use everything on this device, also your Wi-Fi password and "
+             "Home Assistant. Code: " + stores::code(key))) {
+        return "The store was not allowed on the device.";
+    }
+    if (!stores::add({.key = key, .name = name, .repository = repository})) {
+        return "The device could not remember this store.";
+    }
+    show(false);
     return nullptr;
 }
 
