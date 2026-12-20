@@ -20,6 +20,7 @@
 #include "round_ui.hpp"
 #include "ui/AboutPage.hpp"
 #include "ui/AppearancePage.hpp"
+#include "ui/WakeWordPage.hpp"
 #include "ui/BluetoothPage.hpp"
 #include "ui/LevelPage.hpp"
 #include "ui/LicensesPage.hpp"
@@ -81,6 +82,7 @@ namespace esp_brookesia::apps
             .follow = false,
         }));
         _pages.emplace_back(new AppearancePage());
+        _pages.emplace_back(new WakeWordPage());
         _pages.emplace_back(new VibrationPage());
         _pages.emplace_back(new StoragePage());
         _pages.emplace_back(new UpdatePage());

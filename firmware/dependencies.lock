@@ -19,6 +19,16 @@ dependencies:
       path: components/brookesia_core
       type: local
     version: 0.6.0-beta2
+  esphome/esp-micro-speech-features:
+    component_hash: 2b720b4ed49fa9df14b24f35fd3ec8a012eddde1c8dd4709448e36a581eebd3e
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.2.3
   espressif/button:
     component_hash: 26345e8700d3c6435925f9a8f246d224f9c1b99f937c243fe400844eec514b4a
     dependencies:
@@ -96,6 +106,30 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 0.3.0
+  espressif/esp-nn:
+    component_hash: 8fbf80c68542745b9fe5b83f50f10c724b319fbb1e06becb78be7810ef54952a
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 1.6.0
+  espressif/esp-tflite-micro:
+    component_hash: 32d270adbc2b824c37c913e0ffc08f2ff965871cd403ab2be001e809e2069f41
+    dependencies:
+    - name: espressif/esp-nn
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1.5.0
+    - name: idf
+      require: private
+      version: '>=5.1'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.4.4
   espressif/esp_board_manager:
     component_hash: 4647f2848678afa1dcecfe9eda3375862bc543e5649f2e8d267a92549243e842
     dependencies:
@@ -530,12 +564,14 @@ dependencies:
     version: 0.2.0
 direct_dependencies:
 - 78/xiaozhi-fonts
+- esphome/esp-micro-speech-features
 - espressif/brookesia_core
 - espressif/cjson
 - espressif/cmake_utilities
 - espressif/elf_loader
 - espressif/esp-boost
 - espressif/esp-lib-utils
+- espressif/esp-tflite-micro
 - espressif/esp_board_manager
 - espressif/esp_codec_dev
 - espressif/esp_lcd_co5300
@@ -551,6 +587,6 @@ direct_dependencies:
 - lvgl/lvgl
 - waveshare/esp_lcd_touch_cst9217
 - waveshare/waveshare_boards
-manifest_hash: 3dd33ebc1f3a12938ed146349146c33589248bf99b77749dedb981229b4d87f5
+manifest_hash: a986b5af587b9accb7ee897c78f962dfcdcc034e6a86c9b833fb23b796b9d961
 target: esp32p4
 version: 3.0.0

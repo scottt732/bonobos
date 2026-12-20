@@ -42,6 +42,7 @@
 #include "os_config.hpp"
 #include "wallpaper.hpp"
 #include "voice.hpp"
+#include "wake_word.hpp"
 #include "esp_heap_caps.h"
 #include <algorithm>
 #include <memory>
@@ -200,6 +201,8 @@ extern "C" void app_main(void)
         ESP_ERROR_CHECK(dial_service_attach(launcher_dial_cb, phone));
         control_panel::start(app_host::busy);
         voice::create_ui();
+        voice::set_busy_check(app_host::busy);
+        wake_word::start();
         wallpaper::start(phone->getDisplay().getMainScreenObject());
 
         board_display_backlight_on();

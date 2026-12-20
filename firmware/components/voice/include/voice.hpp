@@ -31,6 +31,17 @@ Status status();
 void set_enabled(bool enabled);
 bool is_enabled();
 
+// Listening for a wake word. Only while nothing else uses the sound, and not while `busy` gives a reason:
+// the screen shown while talking would cover an app that needs to stay in sight.
+enum class Ear {
+    Off,            // No word is in use
+    Muted,
+    Waiting,        // For the sound
+    Listening,
+};
+Ear ear();
+void set_busy_check(const char *(*busy)());
+
 // The screen shown while talking. With the LVGL lock held.
 void create_ui();
 

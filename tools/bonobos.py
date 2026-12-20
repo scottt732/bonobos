@@ -40,7 +40,7 @@ FIRMWARE = BUILD / "bonobos.bin"
 FILES = BUILD / "apps_files"
 APPS = BUILD / "apps"                       # <id>/package, see sdk/sdk.cmake
 REMEMBERED = Path.home() / ".config" / "bonobos" / "computer.json"
-SYNCED = ("fonts", "licenses")              # Folders that end up the same as in the build
+SYNCED = ("fonts", "licenses", "wakewords") # Folders that end up the same as in the build
 KEPT = ("config.json", "stores.json", "apps", "data")      # What the device puts on the app flash itself
 OFFSET, SIZE, BLOCK = 0x1100000, 15 * 1024 * 1024, 4096
 
@@ -338,6 +338,8 @@ def changes(device):
     there, apps_there = reply["files"], reply.get("apps", {})
     here = {}
     for folder in SYNCED:
+        if folder not in reply.get("folders", ("fonts", "licenses")):
+            continue                            # Firmware that doesn't know it yet. `install` again after the update.
         for path in sorted((FILES / folder).rglob("*")):
             if path.is_file() and not path.name.startswith("."):
                 here[path.relative_to(FILES).as_posix()] = path.read_bytes()

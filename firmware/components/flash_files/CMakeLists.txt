@@ -11,6 +11,8 @@ configure_file("${fonts_dir}/cbin/font_noto_sans_common_20_4.bin" "${stage}/font
 file(GLOB ofl_fonts CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/fonts/*.ttf")
 file(COPY ${ofl_fonts} DESTINATION "${stage}/fonts")
 
+file(COPY "${CMAKE_CURRENT_LIST_DIR}/../wake_word/words/" DESTINATION "${stage}/wakewords")
+
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/licenses" DESTINATION "${stage}")
 idf_component_get_property(lvgl_dir lvgl__lvgl COMPONENT_DIR)
 configure_file("${lvgl_dir}/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt"

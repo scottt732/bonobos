@@ -82,7 +82,8 @@ bool allowed_path(const std::string &path)
         }
         checked++;
     }
-    if (path.size() > MAX_PATH || !(checked || path.starts_with("fonts/") || path.starts_with("licenses/"))) {
+    if (path.size() > MAX_PATH || !(checked || path.starts_with("fonts/") || path.starts_with("licenses/") ||
+                                                       path.starts_with("wakewords/"))) {
         return false;
     }
     for (size_t start = checked; start <= path.size();) {

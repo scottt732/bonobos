@@ -1,0 +1,47 @@
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "SettingsPage.hpp"
+#include "wake_word.hpp"
+
+namespace esp_brookesia::apps {
+
+/**
+ * @brief Which wake words make the device listen, with how well it just heard one
+ */
+class WakeWordPage: public SettingsPage {
+public:
+    const char *title() const override
+    {
+        return "Wake word";
+    }
+    const void *icon() const override;
+    std::string summary() const override;
+    void open(lv_obj_t *root) override;
+    void close() override;
+    void dial(int steps) override;
+
+private:
+    struct Choice {
+        WakeWordPage *page;
+        wake_word::Word word;
+    };
+
+    lv_obj_t *_column = nullptr;
+    lv_obj_t *_status = nullptr;
+    lv_obj_t *_words = nullptr;                 // Note shown before the words
+    lv_obj_t *_error = nullptr;
+    lv_timer_t *_timer = nullptr;
+    std::vector<lv_obj_t *> _rows;
+    std::vector<std::unique_ptr<Choice>> _choices;
+    std::shared_ptr<int> _request;              // Gone when the page closed
+
+    void request();
+    void show(std::vector<wake_word::Word> words);
+    void refresh();
+    void changed(const Choice &choice, bool on);
+};
+
+} // namespace esp_brookesia::apps

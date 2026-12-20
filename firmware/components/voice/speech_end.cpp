@@ -13,7 +13,7 @@ static constexpr float MAX_FADE_DB = 4;         // But never down to the level o
 bool SpeechEnd::add(float db)
 {
     _level = _frames == 0 ? db : _level + (db - _level) * 0.3f;
-    if (_frames == 0) {
+    if (_frames == 0 && !_room_known) {
         _room = db;
     }
     _frames++;

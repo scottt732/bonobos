@@ -17,6 +17,7 @@
 #include "freertos/task.h"
 #include "ha_link.hpp"
 #include "speech_end.hpp"
+#include "wake_word.hpp"
 
 namespace voice {
 
@@ -40,6 +41,10 @@ static std::atomic<bool> s_enabled = true;
 static std::atomic<bool> s_cancel;
 static std::atomic<bool> s_finish;
 static std::atomic<bool> s_accept_reply;
+static std::atomic<bool> s_asked;                       // To listen now
+static std::atomic<Ear> s_ear = Ear::Off;
+static std::atomic<const char *(*)()> s_busy = nullptr;
+static float s_room = 0;                                // Loudness before a wake word, or 0
 
 // What Home Assistant has told us about the current request
 static std::atomic<bool> s_ready, s_refused, s_speech_ended, s_run_ended, s_reply_coming, s_reply_ended, s_failed;
@@ -152,11 +157,10 @@ static bool stopped()
 }
 
 // The microphones as one channel, plus how loud it is in decibels
-static bool read_microphone(int16_t *mono, float &db)
+static bool read_sound(int16_t *mono, float &db)
 {
     static int16_t stereo[FRAME * 2];
     if (audio_client_read(s_audio, stereo, sizeof(stereo)) != ESP_OK) {
-        fail("Another app is using the microphone.");
         return false;
     }
     float sum = 0;
@@ -165,6 +169,15 @@ static bool read_microphone(int16_t *mono, float &db)
         sum += static_cast<float>(mono[i]) * mono[i];
     }
     db = 10 * std::log10(sum / FRAME + 1);      // 0 to 90
+    return true;
+}
+
+static bool read_microphone(int16_t *mono, float &db)
+{
+    if (!read_sound(mono, db)) {
+        fail("Another app is using the microphone.");
+        return false;
+    }
     std::lock_guard<std::mutex> lock(s_mutex);
     s_status.level = std::clamp((db - 30) / 40, 0.0f, 1.0f);
     return true;
@@ -177,7 +190,8 @@ static void listen()
     const int64_t started = now_ms();
     bool sending = false;
     float db = 0;
-    SpeechEnd speech;
+    SpeechEnd speech = s_room > 0 ? SpeechEnd(s_room) : SpeechEnd();
+    s_room = 0;         // It only counts for what follows the wake word
     const char *why = "Home Assistant heard the end";
     while (!stopped() && !s_speech_ended) {
         if (!read_microphone(mono, db)) {
@@ -306,13 +320,59 @@ static void converse()
     set_state(State::Idle);
 }
 
+// Returns when someone asked to listen, with a wake word or otherwise, or when it can't hear for now
+static void wait_for_word(wake_word::Ears &ears)
+{
+    static constexpr float ROOM_RISE = 0.005f, ROOM_FALL = 0.2f;        // So that the word itself doesn't count
+    static int16_t mono[FRAME];
+    // Music and calls go first. Taking the sound would stop them.
+    if (audio_service_owner_name() || audio_client_acquire(s_audio) != ESP_OK) {
+        s_ear = Ear::Waiting;
+        return;
+    }
+    s_ear = Ear::Listening;
+    ears.forget();
+    float db = 0, room = 0;
+    while (!s_asked && s_enabled && wake_word::ears().get() == &ears && read_sound(mono, db)) {
+        room = room == 0 ? db : room + (db - room) * (db < room ? ROOM_FALL : ROOM_RISE);
+        const std::string word = ears.hear(mono, FRAME);
+        if (word.empty()) {
+            continue;
+        }
+        const auto busy = s_busy.load();
+        if (const char *why = busy ? busy() : nullptr) {
+            ESP_LOGI(TAG, "Heard \"%s\", but: %s", word.c_str(), why);
+            continue;
+        }
+        ESP_LOGI(TAG, "Heard \"%s\"", word.c_str());
+        s_room = room;
+        s_asked = true;
+    }
+    if (!s_asked) {
+        audio_client_release(s_audio);
+    }
+}
+
 static void voice_task(void *)
 {
+    static constexpr int LOOK_AGAIN_MS = 500;
     while (true) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        while (!s_asked) {
+            if (const auto ears = wake_word::ears(); !ears) {
+                s_ear = Ear::Off;
+            } else if (!s_enabled) {
+                s_ear = Ear::Muted;
+            } else {
+                wait_for_word(*ears);
+            }
+            if (!s_asked) {
+                ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(LOOK_AGAIN_MS));
+            }
+        }
         s_cancel = false;
         converse();
-        ulTaskNotifyTake(pdTRUE, 0);    // Forget taps made meanwhile
+        s_asked = false;                // Forget taps made meanwhile
+        ulTaskNotifyTake(pdTRUE, 0);
     }
 }
 
@@ -322,7 +382,7 @@ esp_err_t init()
     ESP_RETURN_ON_ERROR(audio_client_register(&config, &s_audio), TAG, "Audio unavailable");
     s_reply = xStreamBufferCreateWithCaps(REPLY_BUFFER, 1, MALLOC_CAP_SPIRAM);
     ESP_RETURN_ON_FALSE(s_reply, ESP_ERR_NO_MEM, TAG, "No memory for replies");
-    ESP_RETURN_ON_FALSE(xTaskCreatePinnedToCore(voice_task, "voice", 6144, nullptr, 8, &s_task, 0) == pdPASS,
+    ESP_RETURN_ON_FALSE(xTaskCreatePinnedToCore(voice_task, "voice", 12 * 1024, nullptr, 8, &s_task, 0) == pdPASS,
                         ESP_ERR_NO_MEM, TAG, "No memory for the task");
     ha_link::set_voice_handler(&HANDLER);
     return ESP_OK;
@@ -341,8 +401,19 @@ bool is_enabled()
 void start()
 {
     if (s_task && s_enabled) {
+        s_asked = true;
         xTaskNotifyGive(s_task);
     }
+}
+
+Ear ear()
+{
+    return s_ear;
+}
+
+void set_busy_check(const char *(*busy)())
+{
+    s_busy = busy;
 }
 
 void tap()

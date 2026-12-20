@@ -56,6 +56,16 @@ An unexplained freeze looks like a broken device. Before you use it:
   10 seconds of starting also switches a picked font back to the built-in one. Any crash does that, so
   **a crashing test build loses the person's font**. Note it first and put it back.
 
+## Wake words
+
+- `wake_word` runs microWakeWord models with TensorFlow Lite Micro, on the voice task. It needs a 12 KB stack: the fast
+  kernels for this chip use far more than the usual ones.
+- The sound goes to one program at a time. The voice task only listens for a word while nobody else has it, so there is
+  no wake word while Bluetooth or USB sound plays.
+- Words in use are in `/flash/data/.wakewords`. If the device crashes within 10 seconds of loading them, the next start
+  deletes them.
+- The numbers in `Features` are those the models were trained with. Changing any of them makes every model deaf.
+
 ## Apps
 
 - The home screen is one ordered list (`AppLauncher::_order`); `arrange()` places every icon from it. Don't put an

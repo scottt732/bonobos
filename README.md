@@ -63,6 +63,9 @@ under "Allow the device to perform Home Assistant actions". No token or password
 - Swipe down from the top edge, over any app, for Wi-Fi, Bluetooth, the microphone and **Ask**.
 - Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
   (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
+- Settings > Wake word picks up to three words that make the device listen. It finds them by itself and sends no sound
+  anywhere until then. Add your own on the memory card, in `wakewords`: a
+  [microWakeWord](https://github.com/kahrendt/microWakeWord) model (`.tflite`) and its `.json` with the same name.
 - On the Waveshare board, with the USB-C plug turned the other way, Settings > Storage shows the memory card on a computer.
 
 ## License

@@ -500,7 +500,9 @@ const char *Session::list(cJSON *out)
     static constexpr size_t READ = 16 * 1024;
     auto buffer = std::make_unique<char[]>(READ);
     cJSON *files = cJSON_AddObjectToObject(out, "files");
-    for (const char *folder : {"fonts", "licenses"}) {
+    cJSON *folders = cJSON_AddArrayToObject(out, "folders");
+    for (const char *folder : {"fonts", "licenses", "wakewords"}) {
+        cJSON_AddItemToArray(folders, cJSON_CreateString(folder));
         add_files(files, folder, buffer.get(), READ);
     }
     cJSON *apps = cJSON_AddObjectToObject(out, "apps");
