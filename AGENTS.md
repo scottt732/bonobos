@@ -45,6 +45,7 @@ An unexplained freeze looks like a broken device. Before you use it:
   back. Delete the file that starts the test before running it.
 - **Renaming what isn't ours.** Names such as `gpio_knob_cw` come from the board definition in `managed_components`. A wrong one
   builds fine and stops the start.
+- **Sockets before Wi-Fi.** `socket()` aborts until `wifi_service_init` has run, so start network tasks after it in `main.cpp`.
 - **LVGL without its lock.** From any other task, hold `board_display_lock(-1)`. Don't hold it while
   waiting for something or reading files: the screen stops.
 - **Objects on top swallow touches.** The status bar is on the system layer, above the top layer, and LVGL objects
@@ -93,6 +94,8 @@ An unexplained freeze looks like a broken device. Before you use it:
 
 ## What fails quietly
 
+- **Wake word arbitration** (`voice/neighbors.cpp`) uses broadcasts, which don't leave a network. Without a "listens for wake
+  words too" in the log, no other device was heard, and this one answers right away.
 - **Flash above 16 MB can't be mapped.** Both firmware slots must end below `0x1000000`, or every update
   is refused. Files above it are read into memory.
 - **Updates roll back by themselves.** New firmware is kept after 20 seconds with Wi-Fi, or 3 minutes
