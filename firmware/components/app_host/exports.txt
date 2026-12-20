@@ -297,6 +297,9 @@ lv_image_set_rotation
 lv_image_set_scale
 lv_image_set_src
 lv_image_src_get_type
+lv_indev_active
+lv_indev_get_point
+lv_indev_get_vect
 lv_keyboard_class
 lv_keyboard_def_event_cb
 lv_label_class
