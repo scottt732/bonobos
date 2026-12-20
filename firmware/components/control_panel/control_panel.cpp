@@ -1,11 +1,14 @@
 #include "control_panel.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include "app_fonts.hpp"
 #include "bt_service.h"
+#include "glass.hpp"
 #include "haptic_service.h"
 #include "dial_service.h"
+#include "level_ring.hpp"
 #include "os_config.hpp"
 #include "round_ui.hpp"
 #include "voice.hpp"
@@ -23,7 +26,9 @@ static constexpr int DRAG = 12;                             // Less is a tap
 static constexpr int FLICK = 5;                             // Pixels since the last reading
 static constexpr uint32_t SLIDE_MS = 180, REFRESH_MS = 250;
 static constexpr int TILE = 92;
-static constexpr uint32_t COLOR_BACK = 0x0E0F14, COLOR_OFF = 0x2A2C36;
+static constexpr uint32_t COLOR_BACK = 0x0E0F14, COLOR_STATE = 0xC4C8D2;
+static constexpr int PIXELS_PER_PERCENT = 3;                // Swiping over the volume or brightness
+static constexpr int HANDLE_HEIGHT = 56;
 static constexpr const char *MICROPHONE = "microphone";     // In os_config
 
 struct Tile {
@@ -31,8 +36,14 @@ struct Tile {
 };
 
 static const char *(*s_busy)();
-static lv_obj_t *s_edge, *s_panel, *s_ask;
-static Tile s_wifi, s_bluetooth, s_microphone;
+static lv_obj_t *s_edge, *s_panel, *s_glass;
+// Only one of these shows
+static lv_obj_t *s_device, *s_level, *s_app;
+static Tile s_wifi, s_bluetooth, s_wake_word;
+static lv_obj_t *s_volume, *s_brightness;       // Their labels
+static lv_draw_buf_t *s_picture;
+static LevelRing s_ring;
+static Menu s_menu;
 static lv_obj_t *s_under;           // The screen it was opened over
 static bool s_open, s_pulling, s_dragged;
 static int s_pressed_y;
@@ -66,7 +77,8 @@ static void set_text(lv_obj_t *label, const char *text)
 
 static void show(const Tile &tile, bool on, uint32_t color, const char *state)
 {
-    lv_obj_set_style_bg_color(tile.button, lv_color_hex(on ? color : COLOR_OFF), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(tile.button, on ? lv_color_hex(color) : lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(tile.button, on ? LV_OPA_COVER : LV_OPA_20, LV_PART_MAIN);
     set_text(tile.state, state);
 }
 
@@ -80,13 +92,78 @@ static void refresh()
     const bool bluetooth = bt_service_is_enabled();
     show(s_bluetooth, bluetooth, 0x2F7BFF, bluetooth ? "On" : "Off");
     const bool microphone = voice::is_enabled();
-    show(s_microphone, microphone, 0xFF9F2E, microphone ? "On" : "Off");
-    lv_obj_set_style_opa(s_ask, microphone ? LV_OPA_COVER : LV_OPA_40, LV_PART_MAIN);
+    show(s_wake_word, microphone, 0xFF9F2E, microphone ? "On" : "Off");
+    char text[8];
+    snprintf(text, sizeof(text), "%d%%", LevelRing::VOLUME.get());
+    set_text(s_volume, text);
+    snprintf(text, sizeof(text), "%d%%", LevelRing::BRIGHTNESS.get());
+    set_text(s_brightness, text);
 }
 
-static void dial_cb(int, void *)
+static void dial_cb(int steps, void *)
 {
-    // The dial does nothing here, rather than something in the app below
+    // On the page with the buttons it does nothing, rather than something in the app below
+    if (!lv_obj_has_flag(s_level, LV_OBJ_FLAG_HIDDEN)) {
+        s_ring.turn(steps);
+    } else if (!lv_obj_has_flag(s_app, LV_OBJ_FLAG_HIDDEN) && s_menu.turn) {
+        s_menu.turn(steps);
+    }
+}
+
+static void show_page(lv_obj_t *page)
+{
+    for (lv_obj_t *other : {s_device, s_level, s_app}) {
+        lv_obj_set_flag(other, LV_OBJ_FLAG_HIDDEN, other != page);
+    }
+}
+
+// The glass stays where the screen is while the panel moves over it
+static void move_to(int y)
+{
+    lv_obj_set_y(s_panel, y);
+    lv_obj_set_y(s_glass, -y);
+}
+
+static void hide()
+{
+    lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    s_ring.remove();
+    lv_obj_clean(s_level);
+    lv_obj_clean(s_app);
+    lv_image_set_src(s_glass, nullptr);
+    lv_obj_add_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
+    if (s_picture) {
+        glass::free(s_picture);
+        s_picture = nullptr;
+    }
+}
+
+static void show_app_menu()
+{
+    lv_obj_t *page = round_ui::create_plain(s_app);
+    lv_obj_set_size(page, SCREEN, SCREEN);
+    s_menu.fill(page);
+    round_ui::create_title(s_app, "Device", [](lv_event_t *) {
+        buzz();
+        show_page(s_device);
+    }, nullptr);
+    show_page(s_app);
+}
+
+static void prepare()
+{
+    s_picture = glass::take(lv_screen_active());
+    if (s_picture) {
+        lv_image_set_src(s_glass, s_picture);
+        lv_obj_remove_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
+    }
+    refresh();
+    if (s_menu.fill) {
+        show_app_menu();
+    } else {
+        show_page(s_device);
+    }
+    lv_obj_remove_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
 }
 
 static void slide(int to)
@@ -94,13 +171,13 @@ static void slide(int to)
     lv_anim_t anim;
     lv_anim_init(&anim);
     lv_anim_set_var(&anim, s_panel);
-    lv_anim_set_exec_cb(&anim, [](void *panel, int32_t y) { lv_obj_set_y(static_cast<lv_obj_t *>(panel), y); });
+    lv_anim_set_exec_cb(&anim, [](void *, int32_t y) { move_to(y); });
     lv_anim_set_values(&anim, lv_obj_get_y(s_panel), to);
     lv_anim_set_duration(&anim, SLIDE_MS);
     lv_anim_set_path_cb(&anim, lv_anim_path_ease_out);
     lv_anim_set_completed_cb(&anim, [](lv_anim_t *) {
         if (!s_open) {
-            lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+            hide();
         }
     });
     lv_anim_start(&anim);
@@ -125,8 +202,8 @@ static void close(bool at_once = false)
     s_pulling = false;
     if (at_once) {
         lv_anim_delete(s_panel, nullptr);
-        lv_obj_set_y(s_panel, -SCREEN);
-        lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+        move_to(-SCREEN);
+        hide();
     } else {
         slide(-SCREEN);
     }
@@ -142,11 +219,10 @@ static void edge_cb(lv_event_t *e)
     case LV_EVENT_PRESSING:
         if (s_pulling && finger_y() - s_pressed_y > DRAG) {
             if (lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN)) {
-                refresh();
-                lv_obj_remove_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+                prepare();
             }
             lv_anim_delete(s_panel, nullptr);
-            lv_obj_set_y(s_panel, std::min(finger_y() - SCREEN, 0));
+            move_to(std::min(finger_y() - SCREEN, 0));
         }
         break;
     case LV_EVENT_RELEASED:
@@ -173,7 +249,7 @@ static void panel_cb(lv_event_t *e)
         if (s_open && (s_dragged || s_pressed_y - finger_y() > DRAG)) {
             s_dragged = true;
             lv_anim_delete(s_panel, nullptr);
-            lv_obj_set_y(s_panel, std::min(finger_y() - s_pressed_y, 0));
+            move_to(std::min(finger_y() - s_pressed_y, 0));
         }
         break;
     case LV_EVENT_RELEASED:
@@ -183,7 +259,7 @@ static void panel_cb(lv_event_t *e)
         }
         break;
     case LV_EVENT_CLICKED:
-        if (!s_dragged && lv_event_get_target(e) == s_panel) {
+        if (!s_dragged && (lv_event_get_target(e) == s_panel || lv_event_get_current_target(e) != s_panel)) {
             close();
         }
         break;
@@ -215,30 +291,53 @@ static void toggle_bluetooth()
     refresh();
 }
 
-static void toggle_microphone()
+static void toggle_wake_word()
 {
     voice::set_enabled(!voice::is_enabled());
     os_config::set(MICROPHONE, voice::is_enabled() ? "on" : "off");
     refresh();
 }
 
-static void ask()
+// A swipe anywhere on the page: up or to the right is more
+static void level_cb(lv_event_t *e)
 {
-    if (!voice::is_enabled()) {
-        return;
+    static int s_moved;
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        s_moved = 0;
+    } else if (lv_event_get_code(e) == LV_EVENT_PRESSING) {
+        lv_point_t moved = {};
+        lv_indev_get_vect(lv_indev_active(), &moved);
+        s_moved += moved.x - moved.y;
+        if (const int percent = s_moved / PIXELS_PER_PERCENT) {
+            s_moved -= percent * PIXELS_PER_PERCENT;
+            s_ring.change(percent);
+        }
     }
-    close(true);
-    voice::start();
+}
+
+template <const LevelRing::Config &CONFIG>
+static void open_level()
+{
+    s_ring.remove();
+    lv_obj_clean(s_level);
+    s_ring.create(s_level, CONFIG);
+    round_ui::create_title(s_level, CONFIG.caption, [](lv_event_t *) {
+        buzz();
+        refresh();
+        show_page(s_device);
+    }, nullptr);
+    show_page(s_level);
 }
 
 static lv_obj_t *create_button(int width, int height, int x, int y, lv_event_cb_t cb)
 {
-    lv_obj_t *button = lv_button_create(s_panel);
+    lv_obj_t *button = lv_button_create(s_device);
     lv_obj_set_size(button, width, height);
     lv_obj_align(button, LV_ALIGN_TOP_MID, x, y);
     lv_obj_set_style_radius(button, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_shadow_width(button, 0, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(button, lv_color_hex(COLOR_OFF), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(button, LV_OPA_20, LV_PART_MAIN);
     lv_obj_add_flag(button, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(button, cb, LV_EVENT_CLICKED, nullptr);
     return button;
@@ -246,7 +345,7 @@ static lv_obj_t *create_button(int width, int height, int x, int y, lv_event_cb_
 
 static lv_obj_t *create_text(const lv_font_t *font, uint32_t color, int width, int x, int y)
 {
-    lv_obj_t *label = round_ui::create_label(s_panel, font, color);
+    lv_obj_t *label = round_ui::create_label(s_device, font, color);
     lv_obj_set_size(label, width, lv_font_get_line_height(font));
     lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
@@ -271,7 +370,7 @@ static void draw_microphone(lv_obj_t *parent, int x)
 
 static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb_t cb)
 {
-    static constexpr int Y = 122;
+    static constexpr int Y = 104;
     Tile tile;
     tile.button = create_button(TILE, TILE, x, Y, cb);
     if (symbol) {
@@ -282,8 +381,29 @@ static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb
         draw_microphone(tile.button, 0);
     }
     lv_label_set_text(create_text(app_fonts::text(), round_ui::COLOR_TEXT, 116, x, Y + TILE + 8), name);
-    tile.state = create_text(app_fonts::get(16), round_ui::COLOR_HINT, 112, x, Y + TILE + 34);
+    tile.state = create_text(app_fonts::get(16), COLOR_STATE, 112, x, Y + TILE + 34);
     return tile;
+}
+
+// Returns the label for its value
+static lv_obj_t *create_level(const char *symbol, int x, lv_event_cb_t cb)
+{
+    lv_obj_t *button = create_button(138, 64, x, 302, cb);
+    lv_obj_t *icon = round_ui::create_label(button, app_fonts::built_in(26), round_ui::COLOR_TEXT);
+    lv_label_set_text(icon, symbol);
+    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 2, 0);
+    lv_obj_t *value = round_ui::create_label(button, app_fonts::get(22), round_ui::COLOR_TEXT);
+    lv_label_set_text(value, "");
+    lv_obj_align(value, LV_ALIGN_RIGHT_MID, -2, 0);
+    return value;
+}
+
+static lv_obj_t *create_page()
+{
+    lv_obj_t *page = round_ui::create_plain(s_panel);
+    lv_obj_set_size(page, SCREEN, SCREEN);
+    lv_obj_remove_flag(page, LV_OBJ_FLAG_CLICKABLE);
+    return page;
 }
 
 void start(const char *(*busy)())
@@ -306,20 +426,33 @@ void start(const char *(*busy)())
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_panel, panel_cb, LV_EVENT_ALL, nullptr);
 
+    s_glass = lv_image_create(s_panel);
+    lv_obj_set_pos(s_glass, 0, 0);
+    lv_obj_remove_flag(s_glass, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
+    s_device = create_page();
+    s_level = create_page();
+    lv_obj_add_flag(s_level, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_level, level_cb, LV_EVENT_ALL, nullptr);
+    s_app = create_page();
+
     s_wifi = create_tile("Wi-Fi", LV_SYMBOL_WIFI, -126, tapped<toggle_wifi>);
     s_bluetooth = create_tile("Bluetooth", LV_SYMBOL_BLUETOOTH, 0, tapped<toggle_bluetooth>);
-    s_microphone = create_tile("Mic", nullptr, 126, tapped<toggle_microphone>);
+    s_wake_word = create_tile("Wakeword", nullptr, 126, tapped<toggle_wake_word>);
 
-    s_ask = create_button(190, 64, 0, 306, tapped<ask>);
-    draw_microphone(s_ask, -34);
-    lv_obj_t *label = round_ui::create_label(s_ask, app_fonts::get(24), round_ui::COLOR_TEXT);
-    lv_label_set_text(label, "Ask");
-    lv_obj_align(label, LV_ALIGN_CENTER, 14, 0);
+    s_volume = create_level(LevelRing::VOLUME.symbol, -78, tapped<open_level<LevelRing::VOLUME>>);
+    s_brightness = create_level(LevelRing::BRIGHTNESS.symbol, 78, tapped<open_level<LevelRing::BRIGHTNESS>>);
 
-    lv_obj_t *handle = round_ui::create_plain(s_panel);
+    // Above the pages: a push up from here closes the panel even where a page has other uses for swiping
+    lv_obj_t *grip = round_ui::create_plain(s_panel);
+    lv_obj_set_size(grip, 200, HANDLE_HEIGHT);
+    lv_obj_align(grip, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_add_flag(grip, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(grip, panel_cb, LV_EVENT_ALL, nullptr);
+    lv_obj_t *handle = round_ui::create_plain(grip);
     lv_obj_set_size(handle, 60, 5);
     lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(handle, lv_color_hex(0x5A5E6B), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(handle, lv_color_hex(COLOR_STATE), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_align(handle, LV_ALIGN_BOTTOM_MID, 0, -26);
 
@@ -343,6 +476,21 @@ void set_hidden(bool hidden)
     lv_obj_set_flag(s_edge, LV_OBJ_FLAG_HIDDEN, hidden);
     if (hidden) {
         close(true);
+    }
+}
+
+void set_menu(const Menu &menu)
+{
+    if (lv_obj_get_child_count(s_app) > 0) {
+        close(true);            // The program that made it may be about to leave memory
+    }
+    s_menu = menu;
+}
+
+void close_menu()
+{
+    if (s_open && !lv_obj_has_flag(s_app, LV_OBJ_FLAG_HIDDEN)) {
+        close();
     }
 }
 

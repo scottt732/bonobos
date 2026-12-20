@@ -133,6 +133,21 @@ void bos_hide_microphone(bool hidden)
     control_panel::set_hidden(hidden);
 }
 
+void bos_menu(bos_self_t *self, void (*fill)(lv_obj_t *page), void (*turn)(int steps))
+{
+    self->menu = {fill, turn};
+    if (self->in_front) {
+        control_panel::set_menu(self->menu);
+    }
+}
+
+void bos_menu_close(bos_self_t *self)
+{
+    if (self->in_front) {
+        control_panel::close_menu();
+    }
+}
+
 // Home Assistant
 
 int bos_ha_watch(const char *entity)

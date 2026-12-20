@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 3                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 4                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -153,6 +153,22 @@ bos_picture_state_t bos_picture_state(const bos_picture_t *picture);
 /* For lv_image_set_src(), or NULL while it isn't ready */
 const lv_image_dsc_t *bos_picture_image(const bos_picture_t *picture);
 void bos_picture_free(bos_picture_t *picture);
+
+/*
+ * Since version 4
+ */
+
+/* A menu of the app's own, for what doesn't belong on its main screen. It comes when someone pulls down
+ * from the top edge while the app is in front, and "< Device" on it leads to Wi-Fi, volume and the like.
+ * Without one, those come at once.
+ *
+ * `fill` is called each time, with an empty page the size of the screen. Keep clear of the top 104 pixels;
+ * bos_ui_column() does. The page is deleted when the menu closes, also while the app goes on: forget its
+ * objects at LV_EVENT_DELETE. `turn` gets the dial while the menu shows, and may be NULL. A NULL `fill` takes
+ * the menu away. */
+void bos_menu(bos_self_t *self, void (*fill)(lv_obj_t *page), void (*turn)(int steps));
+/* Closes the menu, if it is open */
+void bos_menu_close(bos_self_t *self);
 
 #ifdef __cplusplus
 }

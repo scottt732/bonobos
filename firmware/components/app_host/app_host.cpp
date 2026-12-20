@@ -212,6 +212,8 @@ void HostedApp::in_front(bool front)
         return;
     }
     _front = front;
+    _self->in_front = front;
+    control_panel::set_menu(front ? _self->menu : control_panel::Menu());
     if (front) {
         dial_service_attach(turn_cb, this);
     } else {

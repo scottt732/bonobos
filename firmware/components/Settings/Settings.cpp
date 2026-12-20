@@ -36,7 +36,6 @@ LV_IMG_DECLARE(img_app_settings);
 namespace esp_brookesia::apps
 {
     static constexpr uint32_t REFRESH_MS = 1000;
-    static constexpr int MIN_BRIGHTNESS = 20;   // Darker than this the panel is hard to find again
 
     static constexpr int WLAN_PAGE = 0;
     static constexpr int RETURN_DELAY_TICKS = 2;   // Refreshes to show "Connected" before going back
@@ -63,23 +62,12 @@ namespace esp_brookesia::apps
         _pages.emplace_back(new LevelPage({
             .title = "Sound",
             .list_icon = &sound,
-            .symbol = LV_SYMBOL_VOLUME_MAX,
-            .caption = "Volume",
-            .min = 0,
-            .get = audio_service_get_volume,
-            .set = [](int percent) { audio_service_set_volume(percent); },
-            // The music apps, the dial in them and a connected phone change it too
-            .follow = true,
+            .level = LevelRing::VOLUME,
         }));
         _pages.emplace_back(new LevelPage({
             .title = "Display",
             .list_icon = &backlights,
-            .symbol = LV_SYMBOL_IMAGE,
-            .caption = "Brightness",
-            .min = MIN_BRIGHTNESS,
-            .get = board_display_brightness_get,
-            .set = [](int percent) { board_display_brightness_set(percent); },
-            .follow = false,
+            .level = LevelRing::BRIGHTNESS,
         }));
         _pages.emplace_back(new AppearancePage());
         _pages.emplace_back(new WakeWordPage());

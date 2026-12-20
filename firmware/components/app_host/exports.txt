@@ -72,6 +72,8 @@ bos_ha_watch_attribute
 bos_hide_microphone
 bos_leave
 bos_log
+bos_menu
+bos_menu_close
 bos_picture_free
 bos_picture_image
 bos_picture_load
