@@ -170,6 +170,11 @@ static void collect_scan(void)
     qsort(records, count, sizeof(*records), compare_rssi);
     wifi_service_ap_t aps[WIFI_SERVICE_SCAN_MAX];
     int n = 0;
+    for (int i = 0; i < count; i++) {
+        ESP_LOGI(TAG, "Found %s at %02x:%02x:%02x, channel %u, %d dBm, auth %d", (const char *)records[i].ssid,
+                 records[i].bssid[3], records[i].bssid[4], records[i].bssid[5], records[i].primary, records[i].rssi,
+                 records[i].authmode);
+    }
     for (int i = 0; i < count && n < WIFI_SERVICE_SCAN_MAX; i++) {
         const char *ssid = (const char *)records[i].ssid;
         bool seen = ssid[0] == '\0';    // Hidden networks have no name to show
@@ -177,8 +182,6 @@ static void collect_scan(void)
             seen = strcmp(aps[j].ssid, ssid) == 0;
         }
         if (!seen) {
-            ESP_LOGI(TAG, "Found %s, channel %u, %d dBm, auth %d", ssid, records[i].primary, records[i].rssi,
-                     records[i].authmode);
             strlcpy(aps[n].ssid, ssid, sizeof(aps[n].ssid));
             aps[n].rssi = records[i].rssi;
             aps[n].secure = records[i].authmode != WIFI_AUTH_OPEN;
@@ -228,6 +231,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             if (fail != WIFI_SERVICE_FAIL_PASSWORD) {
                 esp_timer_stop(s_retry_timer);
                 esp_timer_start_once(s_retry_timer, RETRY_PERIOD_US);
+                esp_wifi_scan_start(NULL, false);       // So that the log says what there is to join
             }
             break;
         }
