@@ -93,6 +93,9 @@ static void apply_join_options(wifi_config_t *config)
     config->sta.threshold.authmode = WIFI_AUTH_OPEN;
     config->sta.pmf_cfg.capable = true;
     config->sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    // Of several access points with this name, the strongest. Otherwise it is the first one found.
+    config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
 }
 
 static void connect_saved(void)
@@ -104,7 +107,8 @@ static void connect_saved(void)
     }
     wifi_config_t config = {};
     if (esp_wifi_get_config(WIFI_IF_STA, &config) == ESP_OK && (config.sta.threshold.authmode != WIFI_AUTH_OPEN ||
-            config.sta.sae_pwe_h2e != WPA3_SAE_PWE_BOTH || !config.sta.pmf_cfg.capable)) {
+            config.sta.sae_pwe_h2e != WPA3_SAE_PWE_BOTH || !config.sta.pmf_cfg.capable ||
+            config.sta.scan_method != WIFI_ALL_CHANNEL_SCAN)) {
         apply_join_options(&config);
         esp_wifi_set_config(WIFI_IF_STA, &config);
     }
@@ -248,7 +252,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         s_rssi_at = esp_timer_get_time();
         taskEXIT_CRITICAL(&s_lock);
         s_retries = 0;
-        ESP_LOGI(TAG, "Connected to %s, " IPSTR, s_ssid, IP2STR(&event->ip_info.ip));
+        ESP_LOGI(TAG, "Connected to %s, channel %u, %d dBm, " IPSTR, s_ssid, ap.primary, ap.rssi, IP2STR(&event->ip_info.ip));
         time_service_start_sync();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
         if (s_state == WIFI_SERVICE_CONNECTED) {
