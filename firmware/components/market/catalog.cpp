@@ -422,7 +422,7 @@ static const char *read_index(const stores::Store &store, std::vector<Item> &ite
     const Reply reply = file_of(store.repository, "index.json", MAX_INDEX);
     if (reply.status == 404 || reply.status == 401 || reply.status == 403) {
         sign_in = !signed_in();
-        return sign_in ? "It is private, or has no apps yet." : "You have no access, or it has no apps yet.";
+        return sign_in ? "It is private, or has no apps yet." : "The BonobOS app on GitHub can't read it. Install it on this repository.";
     }
     if (reply.status != 200) {
         return "It can't be reached right now.";
