@@ -26,6 +26,7 @@ An unexplained freeze looks like a broken device. Before you use it:
 
 - Opening it normally restarts the device. Keep DTR and RTS both on and turn off `HUPCL`, as `Cable` in
   `tools/bonobos.py` does.
+- `tools/bonobos.py log` shows the log over Wi-Fi as well, from before you connected. Prefer it: it needs no cable.
 - The log is at 2,000,000 baud. It contains NUL bytes: use `tr -d '\000' | grep -a`.
 - macOS refuses to change settings of a port that is already at 2,000,000 baud: open at 115,200 and change that last.
 - The log is silent while a computer uses the link, so nothing in it then doesn't mean a crash.

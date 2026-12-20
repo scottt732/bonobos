@@ -26,8 +26,8 @@ using ha_link::VoiceEvent;
 static const char *TAG = "voice";
 static constexpr int RATE = 16000;
 static constexpr size_t FRAME = RATE / 50;              // 20 ms
-static constexpr size_t REPLY_BUFFER = RATE * 2 * 2;    // Two seconds; Home Assistant sends 0.4 s ahead
-static constexpr size_t REPLY_PREFILL = RATE * 2 / 5;   // 0.2 s, to ride out Wi-Fi hiccups
+static constexpr size_t REPLY_BUFFER = RATE * 2 * 4;    // Four seconds; Home Assistant sends 0.4 s ahead
+static constexpr size_t REPLY_PREFILL = RATE * 2 * 7 / 10;  // 0.7 s before it starts, and again after it ran out
 static constexpr int READY_TIMEOUT_MS = 5000;
 static constexpr int LISTEN_TIMEOUT_MS = 20000;
 static constexpr int THINK_TIMEOUT_MS = 45000;
@@ -251,11 +251,21 @@ static void answer()
     ESP_LOGI(TAG, "Answer after %d ms", static_cast<int>(now_ms() - asked));
     set_state(State::Speaking);
     int64_t last_sound = now_ms();
+    int gaps = 0;
+    bool refilling = false;
     while (!stopped()) {
-        const size_t got = xStreamBufferReceive(s_reply, mono, sizeof(mono), 0) / sizeof(mono[0]);
+        // One pause is easier to follow than many short ones
+        const size_t waiting = xStreamBufferBytesAvailable(s_reply);
+        if (!refilling && waiting < sizeof(mono) && !s_reply_ended) {
+            refilling = true;
+            gaps++;
+        } else if (refilling && (waiting >= REPLY_PREFILL || s_reply_ended)) {
+            refilling = false;
+        }
+        const size_t got = refilling ? 0 : xStreamBufferReceive(s_reply, mono, sizeof(mono), 0) / sizeof(mono[0]);
         if (got > 0) {
             last_sound = now_ms();
-        } else if (s_reply_ended || now_ms() - last_sound > REPLY_GAP_TIMEOUT_MS) {
+        } else if ((s_reply_ended && !refilling) || now_ms() - last_sound > REPLY_GAP_TIMEOUT_MS) {
             break;
         }
         std::fill(mono + got, mono + FRAME, 0);     // Silence through a gap
@@ -266,6 +276,7 @@ static void answer()
             return;
         }
     }
+    ESP_LOGI(TAG, "Reply played with %d gaps", gaps);
     // Push the last words out of the sound hardware's own buffer before it is closed
     std::fill(stereo, stereo + FRAME * 2, 0);
     for (int i = 0; i < 10 && !stopped(); i++) {
@@ -323,6 +334,7 @@ static void converse()
 // Returns when someone asked to listen, with a wake word or otherwise, or when it can't hear for now
 static void wait_for_word(wake_word::Ears &ears)
 {
+    static constexpr int REPORT_FRAMES = 60 * 50;       // A minute
     static constexpr float ROOM_RISE = 0.005f, ROOM_FALL = 0.2f;        // So that the word itself doesn't count
     static int16_t mono[FRAME];
     // Music and calls go first. Taking the sound would stop them.
@@ -333,9 +345,20 @@ static void wait_for_word(wake_word::Ears &ears)
     s_ear = Ear::Listening;
     ears.forget();
     float db = 0, room = 0;
+    int64_t busy_us = 0, longest_us = 0;
+    int frames = 0;
     while (!s_asked && s_enabled && wake_word::ears().get() == &ears && read_sound(mono, db)) {
         room = room == 0 ? db : room + (db - room) * (db < room ? ROOM_FALL : ROOM_RISE);
+        const int64_t before = esp_timer_get_time();
         const std::string word = ears.hear(mono, FRAME);
+        const int64_t took = esp_timer_get_time() - before;
+        busy_us += took;
+        longest_us = std::max(longest_us, took);
+        if (++frames == REPORT_FRAMES) {
+            ESP_LOGI(TAG, "Wake words take %d%% of a core, %d us at most", static_cast<int>(busy_us / (frames * 200LL)),
+                     static_cast<int>(longest_us));
+            busy_us = longest_us = frames = 0;
+        }
         if (word.empty()) {
             continue;
         }

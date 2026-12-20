@@ -4,6 +4,7 @@
     tools/bonobos.py install          send what changed since the last time: files, apps and firmware
     tools/bonobos.py status           what the device runs, and what would change
     tools/bonobos.py app <folder>     send apps of a store, made by sdk/store.py build
+    tools/bonobos.py log           what the device logged, also over Wi-Fi
     tools/bonobos.py store <repo>  let the device install apps of a store by itself
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
@@ -353,6 +354,20 @@ def version_of(firmware):
     return firmware[48:80].split(b"\0")[0].decode(errors="replace")
 
 
+def log(args):
+    """Over Wi-Fi this doesn't need the cable, and it shows what was logged before it was started"""
+    with connect(args) as device:
+        position = 0
+        while True:
+            reply = device.request("log", **{"from": position})
+            print(reply["text"], end="", flush=True)
+            position = reply["next"]
+            if not reply["text"]:
+                if not args.follow:
+                    return
+                time.sleep(1)
+
+
 def status(args):
     with connect(args) as device:
         changed, extra, apps, firmware = changes(device)
@@ -547,6 +562,9 @@ def main():
     command.add_argument("--key", required=True, help="the digest of its key")
     command.set_defaults(run=store)
     commands.add_parser("status").set_defaults(run=status)
+    command = commands.add_parser("log")
+    command.add_argument("--follow", action="store_true", help="keep showing what is added")
+    command.set_defaults(run=log)
     command = commands.add_parser("say")
     command.add_argument("title")
     command.add_argument("--text", default="")

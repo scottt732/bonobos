@@ -10,6 +10,9 @@
  */
 namespace host_link {
 
+/** Call first. Keeps the log for computers that connect later. */
+void keep_log();
+
 /**
  * Call last at startup, after Wi-Fi and the screen.
  *

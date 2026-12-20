@@ -23,6 +23,7 @@
 #include "freertos/task.h"
 #include "keys.hpp"
 #include "notice.hpp"
+#include "log_keeper.hpp"
 #include "stores.hpp"
 #include "updater.hpp"
 
@@ -301,6 +302,15 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
         return "This computer is not allowed yet.";
     }
     if (what == "ping") {
+        return nullptr;
+    }
+    if (what == "log") {
+        static constexpr size_t PART = 8 * 1024;
+        const cJSON *wanted = cJSON_GetObjectItem(in, "from");
+        uint32_t from = cJSON_IsNumber(wanted) ? static_cast<uint32_t>(wanted->valuedouble) : 0;
+        const std::string text = log_keeper::read(from, PART);
+        cJSON_AddStringToObject(out, "text", text.c_str());
+        cJSON_AddNumberToObject(out, "next", from);
         return nullptr;
     }
     if (what == "list") {

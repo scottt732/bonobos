@@ -135,7 +135,10 @@ static void update_connected(const std::vector<Client> &clients)
     }
 }
 
-static bool send_all(int fd, const std::string &data)
+static constexpr int SLOW_MS = 300;
+static constexpr int SEND_TIMEOUT_S = 10;       // Wi-Fi has bad moments of several seconds that it gets over
+
+static bool send_all_now(int fd, const std::string &data)
 {
     size_t sent = 0;
     while (sent < data.size()) {
@@ -146,6 +149,19 @@ static bool send_all(int fd, const std::string &data)
         sent += n;
     }
     return true;
+}
+
+static bool send_all(int fd, const std::string &data)
+{
+    const int64_t started = esp_timer_get_time();
+    const bool sent = send_all_now(fd, data);
+    const int took = static_cast<int>((esp_timer_get_time() - started) / 1000);
+    if (!sent) {
+        ESP_LOGW(TAG, "Sending %u bytes failed after %d ms: errno %d", static_cast<unsigned>(data.size()), took, errno);
+    } else if (took > SLOW_MS) {
+        ESP_LOGW(TAG, "Sending %u bytes took %d ms", static_cast<unsigned>(data.size()), took);
+    }
+    return sent;
 }
 
 static void close_client(std::vector<Client> &clients, size_t i)
@@ -247,6 +263,7 @@ static bool service(Client &c, bool readable)
         uint8_t buffer[1460];
         const ssize_t n = recv(c.fd, buffer, sizeof(buffer), 0);
         if (n <= 0) {
+            ESP_LOGW(TAG, "Connection ended: %s %d", n == 0 ? "closed there," : "errno", n == 0 ? 0 : errno);
             return false;
         }
         c.heard = now;
@@ -271,7 +288,7 @@ static void accept_client(int listener, std::vector<Client> &clients)
     if (clients.size() >= MAX_CLIENTS) {
         close_client(clients, 0);
     }
-    const timeval timeout = {.tv_sec = 3, .tv_usec = 0};
+    const timeval timeout = {.tv_sec = SEND_TIMEOUT_S, .tv_usec = 0};
     const int on = 1;
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));

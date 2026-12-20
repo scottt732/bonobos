@@ -71,6 +71,7 @@ static void launcher_dial_cb(int steps, void *user_ctx)
 
 extern "C" void app_main(void)
 {
+    host_link::keep_log();
     esp_log_level_set("rpc_rsp", ESP_LOG_ERROR);
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -275,7 +276,7 @@ extern "C" void app_main(void)
                 );
                 ESP_UTILS_LOGI("\n%s", buffer);
 
-                boost::this_thread::sleep_for(boost::chrono::seconds(5));
+                boost::this_thread::sleep_for(boost::chrono::seconds(60));
             }
         }).detach();
     }

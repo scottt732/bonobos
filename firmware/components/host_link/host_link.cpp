@@ -1,5 +1,7 @@
 #include "host_link.hpp"
 
+#include "log_keeper.hpp"
+
 #include <atomic>
 #include <cerrno>
 #include <cstdarg>
@@ -50,13 +52,10 @@ public:
     }
     void in_use(bool on) override
     {
-        static vprintf_like_t s_log;
         if (on) {
-            s_log = esp_log_set_vprintf([](const char *, va_list) {
-                return 0;
-            });
+            log_keeper::set_serial(false);
         } else {
-            esp_log_set_vprintf(s_log);
+            log_keeper::set_serial(true);
         }
     }
     bool is_cable() const override
@@ -158,6 +157,11 @@ static void serve_network(void *)
         }
         vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
     }
+}
+
+void keep_log()
+{
+    log_keeper::start();
 }
 
 void start(std::function<const char *()> busy)
