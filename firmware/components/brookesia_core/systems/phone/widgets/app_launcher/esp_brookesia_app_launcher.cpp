@@ -17,6 +17,7 @@
 #include "phone/private/esp_brookesia_phone_utils.hpp"
 #include "systems/base/esp_brookesia_base_context.hpp"
 #include "lvgl/esp_brookesia_lv_helper.hpp"
+#include <algorithm>
 #include "esp_brookesia_app_launcher.hpp"
 
 #define ESP_BROOKESIA_APP_LAUNCHER_SPOT_INACTIVE_STATE     LV_STATE_DEFAULT
@@ -87,6 +88,10 @@ bool AppLauncher::begin(lv_obj_t *parent)
     lv_obj_set_scroll_snap_x(table_obj.get(), LV_SCROLL_SNAP_CENTER);
     lv_obj_clear_flag(table_obj.get(), LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(table_obj.get(), onPageTouchEventCallback, LV_EVENT_RELEASED, this);
+    for (const lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST,
+                                       LV_EVENT_CLICKED}) {
+        lv_obj_add_event_cb(table_obj.get(), onEditTouchEventCallback, code, this);
+    }
     // Indicator
     lv_obj_add_style(indicator_obj.get(), _system_context.getDisplay().getCoreContainerStyle(), 0);
     lv_obj_set_flex_flow(indicator_obj.get(), LV_FLEX_FLOW_ROW);
@@ -131,6 +136,15 @@ bool AppLauncher::del(void)
         ret = false;
     }
 
+    if (_track_timer) {
+        lv_timer_delete(_track_timer);
+        _track_timer = nullptr;
+    }
+    _ghost = _done_button = nullptr;
+    _editing = _holding = false;
+    _held = -1;
+    _order.clear();
+
     _main_obj.reset();
     _table_obj.reset();
     _indicator_obj.reset();
@@ -142,98 +156,94 @@ bool AppLauncher::del(void)
 
 bool AppLauncher::addIcon(uint8_t page_index, const AppLauncherIcon::Info &info)
 {
-    int table_last_page_index = _table_current_page_index;
-    MixIcon mix_icon = {};
-
-    ESP_UTILS_LOGD("Add icon(%d) to table(%d)", info.id, page_index);
+    ESP_UTILS_LOGD("Add icon(%d)", info.id);
     ESP_UTILS_CHECK_FALSE_RETURN(checkInitialized(), false, "Not initialized");
     ESP_UTILS_CHECK_NULL_RETURN(info.name, false, "Invalid icon name");
-    ESP_UTILS_CHECK_FALSE_RETURN(page_index < _mix_objs.size(), false, "Table index out of range");
+    ESP_UTILS_CHECK_FALSE_RETURN(!_id_mix_icon_map.contains(info.id), false, "Icon exists");
 
-    mix_icon.target_page_index = page_index;
-    if (_mix_objs[page_index].page_icon_count >= _table_page_icon_count_max) {
-        for (size_t i = 0; i < _mix_objs.size(); i++) {
-            if (!checkTableFull(i)) {
-                page_index = i;
-                break;
-            }
-        }
-        if (_mix_objs[page_index].page_icon_count >= _table_page_icon_count_max) {
-            ESP_UTILS_LOGW("All table pages are full, create a new page");
-            page_index = _mix_objs.size();
-            ESP_UTILS_CHECK_FALSE_RETURN(createMixObject(_table_obj, _indicator_obj, _mix_objs), false,
-                                         "Create mix object failed");
-            ESP_UTILS_CHECK_FALSE_RETURN(updateMixByNewData(page_index, _mix_objs), false,
-                                         "Update mix object style failed");
-            _table_current_page_index = page_index;
-            ESP_UTILS_CHECK_FALSE_RETURN(scrollToPage(table_last_page_index), false, "Scroll to page failed");
-        }
-    }
-    mix_icon.current_page_index = page_index;
-
+    MixIcon mix_icon = {};
     mix_icon.icon = make_shared<AppLauncherIcon>(_system_context, info, _data.icon);
     ESP_UTILS_CHECK_NULL_RETURN(mix_icon.icon, false, "Create icon failed");
-
-    ESP_UTILS_CHECK_FALSE_RETURN(mix_icon.icon->begin(_mix_objs[page_index].page_obj.get()), false,
-                                 "Begin icon failed");
-
-    auto res = _id_mix_icon_map.insert(pair<int, MixIcon>(info.id, mix_icon));
-    ESP_UTILS_CHECK_FALSE_RETURN(res.second, false, "Insert icon failed");
-
-    _mix_objs[page_index].page_icon_count++;
+    ESP_UTILS_CHECK_FALSE_RETURN(mix_icon.icon->begin(_mix_objs[0].page_obj.get()), false, "Begin icon failed");
+    _id_mix_icon_map.emplace(info.id, mix_icon);
+    _order.push_back(info.id);
+    if (_editing) {
+        endEdit();
+    }
+    ESP_UTILS_CHECK_FALSE_RETURN(arrange(), false, "Arrange failed");
+    if (_hooks.changed) {
+        _hooks.changed();
+    }
 
     return true;
 }
 
 bool AppLauncher::removeIcon(int id)
 {
-    uint8_t current_page_index = 0;
-
     ESP_UTILS_LOGD("Remove icon(%d)", id);
     ESP_UTILS_CHECK_FALSE_RETURN(checkInitialized(), false, "Not initialized");
+    ESP_UTILS_CHECK_FALSE_RETURN(_id_mix_icon_map.contains(id), false, "Icon not found");
 
-    auto res = _id_mix_icon_map.find(id);
-    ESP_UTILS_CHECK_FALSE_RETURN(res != _id_mix_icon_map.end(), false, "Icon not found");
-    ESP_UTILS_CHECK_NULL_RETURN(res->second.icon, false, "Invalid icon");
-    current_page_index = res->second.current_page_index;
-    ESP_UTILS_CHECK_VALUE_RETURN(current_page_index, 0, (int)_mix_objs.size() - 1, false, "Table index out of range");
-
-    _mix_objs[current_page_index].page_icon_count--;
+    if (_held == id) {
+        letGo();
+    }
     _id_mix_icon_map.erase(id);
-
-    if ((_mix_objs[current_page_index].page_icon_count == 0) && (_mix_objs.size() > _data.table.default_num)) {
-        ESP_UTILS_CHECK_FALSE_RETURN(destoryMixObject(current_page_index, _mix_objs), false, "Destroy mix object failed");
-        for (auto &[other, icon] : _id_mix_icon_map) {      // The pages after it moved up
-            if (icon.current_page_index > current_page_index) {
-                icon.current_page_index--;
-            }
-        }
+    std::erase(_order, id);
+    ESP_UTILS_CHECK_FALSE_RETURN(arrange(), false, "Arrange failed");
+    if (_hooks.changed) {
+        _hooks.changed();
     }
 
     return true;
 }
 
-bool AppLauncher::changeIconTable(int id, uint8_t new_table_index)
+// Puts every icon where its place in the order says, with as many pages as that takes
+bool AppLauncher::arrange(void)
 {
-    ESP_UTILS_LOGD("Change icon(%d) table to %d", id, new_table_index);
-    ESP_UTILS_CHECK_VALUE_RETURN(new_table_index, 0, (int)_mix_objs.size(), false, "Table index out of range");
-    ESP_UTILS_CHECK_FALSE_RETURN(checkInitialized(), false, "Not initialized");
+    const size_t per_page = _table_page_icon_count_max;
+    ESP_UTILS_CHECK_FALSE_RETURN(per_page > 0, false, "No room for icons");
+    const size_t pages = max<size_t>(_data.table.default_num, (_order.size() + per_page - 1) / per_page);
 
-    auto res = _id_mix_icon_map.find(id);
-    ESP_UTILS_CHECK_FALSE_RETURN(res != _id_mix_icon_map.end(), false, "Icon not found");
-    ESP_UTILS_CHECK_NULL_RETURN(res->second.icon, false, "Invalid icon");
-
-    ESP_UTILS_CHECK_FALSE_RETURN(res->second.icon->del(), false, "Delete icon failed");
-    ESP_UTILS_CHECK_FALSE_RETURN(res->second.icon->begin(_mix_objs[new_table_index].page_obj.get()), false,
-                                 "Begin icon failed");
-
-    if (res->second.current_page_index < (int)_mix_objs.size()) {
-        _mix_objs[res->second.current_page_index].page_icon_count--;
+    while (_mix_objs.size() < pages) {
+        ESP_UTILS_CHECK_FALSE_RETURN(createMixObject(_table_obj, _indicator_obj, _mix_objs), false,
+                                     "Create mix object failed");
+        ESP_UTILS_CHECK_FALSE_RETURN(updateMixByNewData(_mix_objs.size() - 1, _mix_objs), false,
+                                     "Update mix object style failed");
     }
-    _mix_objs[new_table_index].page_icon_count++;
-    res->second.current_page_index = new_table_index;
+    for (size_t i = 0; i < _order.size(); i++) {
+        MixIcon &mix_icon = _id_mix_icon_map.at(_order[i]);
+        lv_obj_t *page = _mix_objs[i / per_page].page_obj.get();
+        lv_obj_t *icon = mix_icon.icon->getObject();
+        if (lv_obj_get_parent(icon) != page) {
+            lv_obj_set_parent(icon, page);
+        }
+        mix_icon.current_page_index = i / per_page;
+    }
+    for (size_t i = 0; i < _order.size(); i++) {        // Now that each page has its own
+        lv_obj_move_to_index(_id_mix_icon_map.at(_order[i]).icon->getObject(), i % per_page);
+    }
+    while (_mix_objs.size() > pages) {
+        ESP_UTILS_CHECK_FALSE_RETURN(destoryMixObject(_mix_objs.size() - 1, _mix_objs), false,
+                                     "Destroy mix object failed");
+    }
+    // Other pages move when one is added or removed
+    const int page = std::clamp(_table_current_page_index, 0, (int)_mix_objs.size() - 1);
+    _table_current_page_index = -1;
+    return scrollToPage(page);
+}
 
-    return true;
+void AppLauncher::setOrder(const std::vector<int> &order)
+{
+    std::vector<int> sorted;
+    for (const std::vector<int> *ids : std::initializer_list<const std::vector<int> *>{&order, &_order}) {
+        for (const int id : *ids) {
+            if (_id_mix_icon_map.contains(id) && std::find(sorted.begin(), sorted.end(), id) == sorted.end()) {
+                sorted.push_back(id);
+            }
+        }
+    }
+    _order = sorted;
+    arrange();
 }
 
 bool AppLauncher::scrollToPage(uint8_t index)
@@ -246,6 +256,7 @@ bool AppLauncher::scrollToPage(uint8_t index)
         return true;
     }
 
+    lv_obj_update_layout(_table_obj.get());
     lv_obj_add_flag(_table_obj.get(), LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_scroll_to_view_recursive(_mix_objs[index].page_obj.get(), _data.flags.enable_table_scroll_anim ?
                                     LV_ANIM_ON : LV_ANIM_OFF);
@@ -487,14 +498,6 @@ bool AppLauncher::toggleCurrentPageIconClickable(bool clickable)
     return togglePageIconClickable(_table_current_page_index, clickable);
 }
 
-bool AppLauncher::checkTableFull(uint8_t page_index) const
-{
-    ESP_UTILS_CHECK_FALSE_RETURN(checkInitialized(), false, "Not initialized");
-    ESP_UTILS_CHECK_VALUE_RETURN(page_index, 0, (int)_mix_objs.size() - 1, false, "Table index out of range");
-
-    return (_mix_objs[page_index].page_icon_count >= _table_page_icon_count_max);
-}
-
 bool AppLauncher::updateActiveSpot(void)
 {
     ESP_UTILS_LOGD("Update active spot");
@@ -519,10 +522,6 @@ bool AppLauncher::updateByNewData(void)
 {
     uint8_t app_num_hor = 0;
     uint8_t app_num_ver = 0;
-    uint8_t new_table_num = 0;
-    uint8_t old_table_num = 0;
-    uint8_t new_table_icon_count_max = 0;
-    uint8_t old_table_icon_count_max = 0;
 
     ESP_UTILS_LOGD("Update(0x%p)", this);
     ESP_UTILS_CHECK_FALSE_RETURN(checkInitialized(), false, "Not initialized");
@@ -531,67 +530,10 @@ bool AppLauncher::updateByNewData(void)
     app_num_hor = _data.table.size.width / _data.icon.main.size.width;
     app_num_ver = _data.table.size.height / _data.icon.main.size.height;
     ESP_UTILS_CHECK_FALSE_RETURN(app_num_hor > 0 && app_num_ver > 0, false, "Invalid app number");
-    new_table_icon_count_max = app_num_hor * app_num_ver;
-    new_table_num = max((int)_data.table.default_num, (int)(_id_mix_icon_map.size() + new_table_icon_count_max - 1) /
-                        new_table_icon_count_max);
-    old_table_num = _mix_objs.size();
-    old_table_icon_count_max = _table_page_icon_count_max;
-
     // Save the new table pad size and icon count max
     _table_page_pad_column = (_data.table.size.width - app_num_hor * _data.icon.main.size.width) / (app_num_hor + 1);
     _table_page_pad_row = (_data.table.size.height - app_num_ver * _data.icon.main.size.height) / (app_num_ver + 1);
-    _table_page_icon_count_max = new_table_icon_count_max;
-
-    // Check if the table number is changed
-    if (old_table_num > new_table_num) {
-        ESP_UTILS_LOGW("The table number is too large, change: %d->%d", old_table_num, new_table_num);
-        for (auto &id_icon : _id_mix_icon_map) {
-            // Check if the icons need to be moved to the new tables
-            if (id_icon.second.current_page_index >= new_table_num) {
-                // Process the icons which table index is out of range
-                for (int i = 0; i < new_table_num; i++) {
-                    if (!checkTableFull(i)) {
-                        ESP_UTILS_LOGD("Change icon(%d) table: %d->%d", id_icon.first, id_icon.second.current_page_index, i);
-                        ESP_UTILS_CHECK_FALSE_RETURN(changeIconTable(id_icon.first, i), false, "Change icon table failed");
-                        id_icon.second.current_page_index = i;
-                        break;
-                    }
-                }
-                ESP_UTILS_CHECK_FALSE_RETURN(id_icon.second.current_page_index < new_table_num, false,
-                                             "Change icon table failed");
-                continue;
-            }
-        }
-        // If the new table number is less than the old table number, remove the old tables
-        for (int i = new_table_num; i < old_table_num; i++) {
-            ESP_UTILS_CHECK_FALSE_RETURN(destoryMixObject(i, _mix_objs), false, "Destroy mix object(%d) failed", i);
-        }
-    } else if (old_table_num < new_table_num) {
-        ESP_UTILS_LOGW("The table number is insufficient, change: %d->%d", old_table_num, new_table_num);
-        // If the new table number is greater than the old table number, add the new tables
-        for (int i = old_table_num; i < new_table_num; i++) {
-            ESP_UTILS_CHECK_FALSE_RETURN(createMixObject(_table_obj, _indicator_obj, _mix_objs), false,
-                                         "Create mix object failed");
-        }
-    }
-    // Check if the icon table is full
-    if (old_table_icon_count_max > new_table_icon_count_max) {
-        for (auto it = _id_mix_icon_map.rbegin(); it != _id_mix_icon_map.rend(); it++) {
-            // Check if the icons need to be moved to the new tables
-            if (_mix_objs[it->second.current_page_index].page_icon_count > new_table_icon_count_max) {
-                // Move the redundant icons to other tables
-                for (int i = 0; i < new_table_num; i++) {
-                    if (!checkTableFull(i)) {
-                        ESP_UTILS_LOGD("Change icon(%d) table: %d->%d", it->first, it->second.current_page_index, i);
-                        ESP_UTILS_CHECK_FALSE_RETURN(changeIconTable(it->first, i), false, "Change icon table failed");
-                        it->second.current_page_index = i;
-                        break;
-                    }
-                    ESP_UTILS_CHECK_FALSE_RETURN(i < new_table_num - 1, false, "All tables are full");
-                }
-            }
-        }
-    }
+    _table_page_icon_count_max = app_num_hor * app_num_ver;
 
     /* Update object style */
     // Main
@@ -608,26 +550,11 @@ bool AppLauncher::updateByNewData(void)
         ESP_UTILS_CHECK_FALSE_RETURN(updateMixByNewData(i, _mix_objs), false, "Update mix object(%d) style failed",
                                      (int)i);
     }
-    ESP_UTILS_CHECK_FALSE_RETURN(updateActiveSpot(), false, "Update active spot failed");
     // Icon
     for (auto &id_icon : _id_mix_icon_map) {
-        // Process the icons which current table index is not equal to target table index
-        if (id_icon.second.target_page_index != id_icon.second.current_page_index) {
-            ESP_UTILS_LOGD("Try to change icon(%d) table: %d->%d", id_icon.first, id_icon.second.current_page_index,
-                           id_icon.second.target_page_index);
-            if (!checkTableFull(id_icon.second.target_page_index)) {
-                ESP_UTILS_CHECK_FALSE_RETURN(changeIconTable(id_icon.first, id_icon.second.target_page_index), false,
-                                             "Change icon table failed");
-                id_icon.second.current_page_index = id_icon.second.target_page_index;
-                ESP_UTILS_LOGD("Change success");
-                goto next;
-            } else {
-                ESP_UTILS_LOGD("Change icon table failed, table is full");
-            }
-        }
-next:
         ESP_UTILS_CHECK_FALSE_RETURN(id_icon.second.icon->updateByNewData(), false, "Update icon style failed");
     }
+    ESP_UTILS_CHECK_FALSE_RETURN(arrange(), false, "Arrange failed");
 
     return true;
 }
@@ -660,6 +587,206 @@ void AppLauncher::onPageTouchEventCallback(lv_event_t *event)
     ESP_UTILS_CHECK_FALSE_EXIT(
         app_launcher->toggleCurrentPageIconClickable(true), "Toggle current page icon clickable failed"
     );
+}
+
+// ---- Arranging ----
+
+static constexpr int MOVE_THRESHOLD = 12;           // A finger that stays within this isn't moving
+static constexpr int EDGE = 46;                     // Held this close to the side, the page turns
+static constexpr uint32_t EDGE_MS = 600, TRACK_MS = 20;
+
+int AppLauncher::iconAt(const lv_obj_t *image) const
+{
+    for (const auto &[id, mix_icon] : _id_mix_icon_map) {
+        if (mix_icon.icon->getImageObject() == image) {
+            return id;
+        }
+    }
+    return -1;
+}
+
+void AppLauncher::startEdit(void)
+{
+    if (!checkInitialized() || _editing) {
+        return;
+    }
+    _editing = true;
+    _just_started = true;
+    for (auto &[id, mix_icon] : _id_mix_icon_map) {
+        std::function<void()> remove;
+        if (_hooks.removable && _hooks.remove && _hooks.removable(id)) {
+            remove = [this, id = id]() {
+                _hooks.remove(id);
+            };
+        }
+        mix_icon.icon->setEditing(true, std::move(remove));
+    }
+    if (!_done_button) {
+        _done_button = lv_obj_create(_main_obj.get());
+        lv_obj_remove_style_all(_done_button);
+        lv_obj_set_size(_done_button, 120, 46);
+        lv_obj_align(_done_button, LV_ALIGN_BOTTOM_MID, 0, -14);
+        lv_obj_set_style_radius(_done_button, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(_done_button, lv_color_hex(0x3D9BFF), 0);
+        lv_obj_set_style_bg_opa(_done_button, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_opa(_done_button, LV_OPA_70, LV_STATE_PRESSED);
+        lv_obj_add_event_cb(_done_button, [](lv_event_t *event) {
+            static_cast<AppLauncher *>(lv_event_get_user_data(event))->endEdit();
+        }, LV_EVENT_CLICKED, this);
+        lv_obj_t *label = lv_label_create(_done_button);
+        lv_label_set_text_static(label, "Done");
+        lv_obj_set_style_text_font(label, (const lv_font_t *)_data.icon.label.text_font.font_resource, 0);
+        lv_obj_set_style_text_color(label, lv_color_white(), 0);
+        lv_obj_center(label);
+    }
+    lv_obj_remove_flag(_done_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(_indicator_obj.get(), LV_OBJ_FLAG_HIDDEN);
+}
+
+void AppLauncher::endEdit(void)
+{
+    if (!_editing) {
+        return;
+    }
+    letGo();
+    _editing = false;
+    for (auto &[id, mix_icon] : _id_mix_icon_map) {
+        mix_icon.icon->setEditing(false, nullptr);
+    }
+    lv_obj_add_flag(_done_button, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(_indicator_obj.get(), LV_OBJ_FLAG_HIDDEN);
+}
+
+void AppLauncher::hold(int id)
+{
+    letGo();
+    _held = id;
+    _holding = true;
+    _moved = false;
+    _at_edge = 0;
+    _track_timer = lv_timer_create([](lv_timer_t *timer) {
+        static_cast<AppLauncher *>(lv_timer_get_user_data(timer))->track();
+    }, TRACK_MS, this);
+}
+
+void AppLauncher::letGo(void)
+{
+    if (_track_timer) {
+        lv_timer_delete(_track_timer);
+        _track_timer = nullptr;
+    }
+    if (_ghost) {
+        lv_obj_delete(_ghost);
+        _ghost = nullptr;
+    }
+    const auto found = _id_mix_icon_map.find(_held);
+    _held = -1;
+    if (found != _id_mix_icon_map.end()) {
+        lv_obj_set_style_opa(found->second.icon->getObject(), LV_OPA_COVER, 0);
+        if (_moved && _hooks.changed) {
+            _hooks.changed();
+        }
+    }
+    _moved = false;
+}
+
+// Moves the held icon along with the finger, and to the place below it
+void AppLauncher::track(void)
+{
+    const auto found = _id_mix_icon_map.find(_held);
+    if (!_indev || found == _id_mix_icon_map.end() || !checkVisible()) {
+        letGo();
+        return;
+    }
+    lv_point_t point;
+    lv_indev_get_point(_indev, &point);
+    if (!_ghost) {
+        if (abs(point.x - _pressed_at.x) < MOVE_THRESHOLD && abs(point.y - _pressed_at.y) < MOVE_THRESHOLD) {
+            return;
+        }
+        lv_obj_t *image = found->second.icon->getImageObject();
+        _ghost = lv_image_create(_main_obj.get());
+        lv_image_set_src(_ghost, lv_image_get_src(image));
+        lv_image_set_scale(_ghost, lv_image_get_scale(image));
+        lv_image_set_inner_align(_ghost, LV_IMAGE_ALIGN_CENTER);
+        lv_obj_set_size(_ghost, lv_obj_get_width(image), lv_obj_get_height(image));
+        lv_obj_remove_flag(_ghost, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_opa(found->second.icon->getObject(), LV_OPA_TRANSP, 0);
+    }
+    lv_area_t main, table;
+    lv_obj_get_coords(_main_obj.get(), &main);
+    lv_obj_get_coords(_table_obj.get(), &table);
+    lv_obj_set_pos(_ghost, point.x - main.x1 - lv_obj_get_width(_ghost) / 2, point.y - main.y1 - lv_obj_get_height(_ghost) / 2);
+
+    // To another page
+    const int turn = point.x < table.x1 + EDGE ? -1 : point.x > table.x2 - EDGE ? 1 : 0;
+    if (turn == 0) {
+        _at_edge = 0;
+    } else if (_at_edge == 0) {
+        _at_edge = lv_tick_get() | 1;
+    } else if (lv_tick_elaps(_at_edge) > EDGE_MS) {
+        _at_edge = lv_tick_get() | 1;
+        scrollToPage(std::clamp(_table_current_page_index + turn, 0, (int)_mix_objs.size() - 1));
+    }
+
+    const int columns = _data.table.size.width / _data.icon.main.size.width;
+    const int rows = _table_page_icon_count_max / columns;
+    const int column = std::clamp((int)((point.x - table.x1) * columns / lv_area_get_width(&table)), 0, columns - 1);
+    const int row = std::clamp((int)((point.y - table.y1) * rows / lv_area_get_height(&table)), 0, rows - 1);
+    const int place = std::min(_table_current_page_index * _table_page_icon_count_max + row * columns + column,
+                               (int)_order.size() - 1);
+    if (_order[place] != _held) {
+        std::erase(_order, _held);
+        _order.insert(_order.begin() + place, _held);
+        _moved = true;
+        arrange();
+    }
+}
+
+void AppLauncher::onEditTouchEventCallback(lv_event_t *event)
+{
+    auto *launcher = static_cast<AppLauncher *>(lv_event_get_user_data(event));
+    lv_indev_t *indev = lv_indev_active();
+    if (!indev) {
+        return;
+    }
+    lv_point_t point;
+    lv_indev_get_point(indev, &point);
+    const bool still = abs(point.x - launcher->_pressed_at.x) < MOVE_THRESHOLD &&
+                       abs(point.y - launcher->_pressed_at.y) < MOVE_THRESHOLD;
+    const int icon = launcher->iconAt(lv_event_get_target_obj(event));
+
+    switch (lv_event_get_code(event)) {
+    case LV_EVENT_PRESSED:
+        launcher->_indev = indev;
+        launcher->_pressed_at = point;
+        launcher->_just_started = false;
+        launcher->_holding = false;
+        if (launcher->_editing && icon >= 0) {
+            launcher->hold(icon);
+        }
+        break;
+    case LV_EVENT_LONG_PRESSED:
+        if (!launcher->_editing && still) {
+            launcher->startEdit();
+            launcher->_holding = true;
+            if (icon >= 0) {
+                launcher->hold(icon);
+            }
+        }
+        break;
+    case LV_EVENT_RELEASED:
+    case LV_EVENT_PRESS_LOST:
+        launcher->letGo();
+        break;
+    case LV_EVENT_CLICKED:
+        if (launcher->_editing && !launcher->_just_started && icon < 0 && still) {
+            launcher->endEdit();
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 } // namespace esp_brookesia::systems::phone

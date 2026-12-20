@@ -113,6 +113,7 @@ public:
     void leave();
     void updated() { _updated = _program != nullptr; }
     void start_again();                         // After a restart, if it stayed
+    bool end();                                 // Closes it if it was only left. True once it can be removed.
     bool unload();                              // False while it is open
 
 protected:
@@ -329,6 +330,14 @@ void HostedApp::start_again()
     }
 }
 
+bool HostedApp::end()
+{
+    if (_program && _open && !_front && !busy()) {
+        notifyCoreClosed();
+    }
+    return !_program || (!_open && _screens == 0 && !busy());
+}
+
 bool HostedApp::unload()
 {
     if (!_program) {
@@ -384,11 +393,11 @@ HostedApp *find(const bos_self_t *self)
 void add(std::unique_ptr<Face> face)
 {
     auto *hosted = new HostedApp(std::move(face));
+    s_apps.push_back(hosted);       // First, as the home screen asks for its id
     if (s_phone->installApp(hosted) < 0) {
         ESP_LOGE(TAG, "%s could not be added to the home screen", hosted->id().c_str());
-        return;
+        s_apps.pop_back();
     }
-    s_apps.push_back(hosted);
 }
 
 std::vector<std::string> folders()
@@ -531,15 +540,38 @@ std::map<std::string, Installed> apps()
     return found;
 }
 
+std::string id_of(int launcher_id)
+{
+    for (const HostedApp *hosted : s_apps) {
+        if (hosted->getId() == launcher_id) {
+            return hosted->id();
+        }
+    }
+    return "";
+}
+
 const char *remove(const std::string &id)
 {
     std::lock_guard<std::mutex> changing(s_changing);
+    // It may only have been left with Home. Its screen is deleted a moment after it closes.
+    for (int i = 0; i < 20; i++) {
+        board_display_lock(-1);
+        bool ready = true;
+        for (HostedApp *hosted : s_apps) {
+            ready = ready && (hosted->id() != id || hosted->end());
+        }
+        board_display_unlock();
+        if (ready) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
     board_display_lock(-1);
     const auto found = std::find_if(s_apps.begin(), s_apps.end(), [&](const HostedApp *hosted) { return hosted->id() == id; });
     HostedApp *hosted = found != s_apps.end() ? *found : nullptr;
     if (hosted && !hosted->unload()) {
         board_display_unlock();
-        return "It is still open. Open it and go back with a swipe or its title, then try again.";
+        return "It is busy. Stop what it is doing, then try again.";
     }
     if (hosted) {
         s_apps.erase(found);

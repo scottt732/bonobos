@@ -649,7 +649,7 @@ void update_all()
     });
 }
 
-void remove(const std::string &id)
+void remove(const std::string &id, std::function<void(const char *error)> done)
 {
     later([=] {
         const char *error = app_host::remove(id);
@@ -658,6 +658,9 @@ void remove(const std::string &id)
             state.error = error ? error : "";
         });
         refresh_installed();
+        if (done) {
+            done(error);
+        }
     });
 }
 

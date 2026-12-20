@@ -468,7 +468,7 @@ void Manager::onAppLauncherGestureEventCallback(lv_event_t *event)
     }
 
     // Check if the app launcher and recents_screen are visible
-    if (!app_launcher->checkVisible() || manager->_flags.is_app_launcher_gesture_disabled ||
+    if (!app_launcher->checkVisible() || app_launcher->checkHoldingIcon() || manager->_flags.is_app_launcher_gesture_disabled ||
             ((recents_screen != nullptr) && recents_screen->checkVisible())) {
         return;
     }
@@ -577,6 +577,7 @@ bool Manager::processNavigationEvent(base::Manager::NavigateType type)
     // Disable the gesture function of widgets
     _flags.is_app_launcher_gesture_disabled = true;
     _flags.is_navigation_bar_gesture_disabled = true;
+    display._app_launcher.endEdit();
 
     // Check if the recents_screen is visible
     if ((recents_screen != nullptr) && recents_screen->checkVisible()) {

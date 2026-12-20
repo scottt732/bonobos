@@ -5,6 +5,10 @@
  */
 #pragma once
 
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
 #include "systems/base/esp_brookesia_base_context.hpp"
 #include "lvgl/esp_brookesia_lv_helper.hpp"
 #include "esp_brookesia_app_launcher_icon.hpp"
@@ -35,8 +39,15 @@ struct AppLauncherData {
     } flags;
 };
 
+/** Icons fill the pages in order, without gaps. Holding one lets the person move and remove them. */
 class AppLauncher {
 public:
+    struct Hooks {
+        std::function<bool(int id)> removable;
+        std::function<void(int id)> remove;         // Asked for; call removeIcon() if it happens
+        std::function<void()> changed;              // Another order, or other icons
+    };
+
     AppLauncher(base::Context &core, const AppLauncherData &data);
     ~AppLauncher();
 
@@ -45,7 +56,36 @@ public:
 
     bool addIcon(uint8_t page_index, const AppLauncherIcon::Info &info);
     bool removeIcon(int id);
-    bool changeIconTable(int id, uint8_t new_table_index);
+
+    void setHooks(Hooks hooks)
+    {
+        _hooks = std::move(hooks);
+    }
+    const std::vector<int> &getOrder(void) const
+    {
+        return _order;
+    }
+    /** Below the icon, or empty */
+    std::string getName(int id) const
+    {
+        const auto found = _id_mix_icon_map.find(id);
+        return found == _id_mix_icon_map.end() ? "" : found->second.icon->getName();
+    }
+    /** Ids it doesn't have are ignored, and icons that are missing in it come last */
+    void setOrder(const std::vector<int> &order);
+
+    void startEdit(void);
+    void endEdit(void);
+    bool checkEditing(void) const
+    {
+        return _editing;
+    }
+    /** The finger went down on an icon to move it, so it doesn't turn pages */
+    bool checkHoldingIcon(void) const
+    {
+        return _holding;
+    }
+
     bool scrollToPage(uint8_t index);
     bool scrollToRightPage(void);
     bool scrollToLeftPage(void);
@@ -54,7 +94,6 @@ public:
     {
         return (_main_obj != nullptr);
     }
-    bool checkTableFull(uint8_t page_index) const;
     bool checkVisible(void) const;
     bool checkPointInsideMain(lv_point_t &point) const;
     uint8_t getActiveScreenIndex(void) const
@@ -77,7 +116,6 @@ private:
     };
     struct MixIcon {
         uint8_t current_page_index;
-        uint8_t target_page_index;
         std::shared_ptr<AppLauncherIcon> icon;
     };
 
@@ -90,6 +128,13 @@ private:
     bool updateActiveSpot(void);
     bool updateByNewData(void);
 
+    bool arrange(void);
+    void hold(int id);
+    void track(void);
+    void letGo(void);
+    int iconAt(const lv_obj_t *image) const;
+
+    static void onEditTouchEventCallback(lv_event_t *event);
     static void onDataUpdateEventCallback(lv_event_t *event);
     static void onPageTouchEventCallback(lv_event_t *event);
 
@@ -106,6 +151,21 @@ private:
     gui::LvObjSharedPtr _indicator_obj;
     std::vector <MixObject> _mix_objs;
     std::map <int, MixIcon> _id_mix_icon_map;
+    std::vector<int> _order;
+    Hooks _hooks;
+
+    // Arranging
+    bool _editing = false;
+    bool _holding = false;
+    bool _moved = false;                    // Since the finger went down
+    bool _just_started = false;             // The same touch that started it doesn't end it
+    int _held = -1;                         // Icon under the finger, or -1
+    uint32_t _at_edge = 0;                  // Since when, or 0
+    lv_point_t _pressed_at = {};
+    lv_indev_t *_indev = nullptr;
+    lv_obj_t *_ghost = nullptr;             // What follows the finger
+    lv_obj_t *_done_button = nullptr;       // Deleted with the launcher
+    lv_timer_t *_track_timer = nullptr;
 };
 
 } // namespace esp_brookesia::systems::phone

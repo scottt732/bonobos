@@ -39,6 +39,9 @@ struct Installed {
 /** What is installed, by id. Reads flash. */
 std::map<std::string, Installed> apps();
 
+/** The id of an app on the home screen, or empty for one that is part of the firmware. With the LVGL lock. */
+std::string id_of(int launcher_id);
+
 /** Removes an app but not its settings. Says why not, or null. Needs a stack in internal RAM. */
 const char *remove(const std::string &id);
 

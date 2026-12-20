@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -51,7 +52,7 @@ State state();
 void check();
 void install(const std::string &id, const std::string &store);
 void update_all();
-void remove(const std::string &id);
+void remove(const std::string &id, std::function<void(const char *error)> done = nullptr);
 void forget_store(const std::string &key);
 
 /** These two only from the screen's task */

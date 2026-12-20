@@ -122,6 +122,7 @@ bool AppLauncherIcon::del(void)
     _icon_main_obj.reset();
     _icon_image_obj.reset();
     _name_label.reset();
+    _remove_button = nullptr;
 
     return true;
 }
@@ -187,6 +188,62 @@ bool AppLauncherIcon::updateByNewData(void)
     return true;
 }
 
+void AppLauncherIcon::showSize(bool small)
+{
+    const gui::StyleSize &size = small ? _data.image.press_size : _data.image.default_size;
+    lv_image_set_scale(_icon_image_obj.get(), small ? _image_press_zoom : _image_default_zoom);
+    lv_obj_set_size(_icon_image_obj.get(), size.width, size.height);
+    lv_obj_refr_size(_icon_image_obj.get());
+}
+
+void AppLauncherIcon::setEditing(bool editing, std::function<void()> remove)
+{
+    static constexpr int BUTTON = 38, BAR_WIDTH = 16, BAR_HEIGHT = 4, TOUCH_MARGIN = 10;
+
+    if (!checkInitialized()) {
+        return;
+    }
+    _flags.is_editing = editing;
+    _flags.is_pressed_losted = true;        // What is pressed now opens nothing when let go
+    _remove = std::move(remove);
+    showSize(editing);
+    if (editing) {
+        lv_obj_add_flag(_icon_image_obj.get(), LV_OBJ_FLAG_PRESS_LOCK);     // It can be dragged away
+    } else {
+        lv_obj_clear_flag(_icon_image_obj.get(), LV_OBJ_FLAG_PRESS_LOCK);
+    }
+    if (_remove_button) {
+        lv_obj_delete_async(_remove_button);
+        _remove_button = nullptr;
+    }
+    if (!editing || !_remove) {
+        return;
+    }
+    _remove_button = lv_obj_create(_icon_main_obj.get());
+    lv_obj_remove_style_all(_remove_button);
+    lv_obj_remove_flag(_remove_button, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(_remove_button, BUTTON, BUTTON);
+    lv_obj_align(_remove_button, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_radius(_remove_button, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(_remove_button, lv_color_hex(0xFF5A5F), 0);
+    lv_obj_set_style_bg_opa(_remove_button, LV_OPA_COVER, 0);
+    lv_obj_set_ext_click_area(_remove_button, TOUCH_MARGIN);
+    lv_obj_t *bar = lv_obj_create(_remove_button);
+    lv_obj_remove_style_all(bar);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(bar, BAR_WIDTH, BAR_HEIGHT);
+    lv_obj_center(bar);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(bar, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_add_event_cb(_remove_button, [](lv_event_t *event) {
+        const auto remove = static_cast<AppLauncherIcon *>(lv_event_get_user_data(event))->_remove;
+        if (remove) {
+            remove();
+        }
+    }, LV_EVENT_CLICKED, this);
+}
+
 void AppLauncherIcon::onIconTouchEventCallback(lv_event_t *event)
 {
     AppLauncherIcon *icon = nullptr;
@@ -204,6 +261,10 @@ void AppLauncherIcon::onIconTouchEventCallback(lv_event_t *event)
     icon_image_obj = (lv_obj_t *)lv_event_get_current_target(event);
     ESP_UTILS_CHECK_NULL_EXIT(icon, "Invalid icon");
     ESP_UTILS_CHECK_NULL_EXIT(icon_image_obj, "Invalid icon image");
+
+    if (icon->_flags.is_editing) {
+        return;
+    }
 
     switch (event_code) {
     case LV_EVENT_CLICKED:

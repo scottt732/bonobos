@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "lvgl.h"
@@ -14,6 +15,9 @@ public:
 
     /** Looks for updates once a day */
     static void start();
+
+    /** Removes an app but not its settings. `done` gets why not, or null, on another task. */
+    static void remove(const std::string &id, std::function<void(const char *error)> done);
 
 protected:
     bool run() override;

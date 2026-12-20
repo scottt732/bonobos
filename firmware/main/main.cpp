@@ -30,6 +30,7 @@
 
 #include "Settings.hpp"
 #include "Market.hpp"
+#include "home_screen.hpp"
 #include "app_host.hpp"
 #include "control_panel.hpp"
 #include "ha_link.hpp"
@@ -195,6 +196,7 @@ extern "C" void app_main(void)
         auto settings_app = esp_brookesia::apps::Settings::requestInstance();
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(settings_app), "Start Settings failed");
 
+        home_screen::start(*phone);
         ESP_ERROR_CHECK(dial_service_attach(launcher_dial_cb, phone));
         control_panel::start(app_host::busy);
         voice::create_ui();

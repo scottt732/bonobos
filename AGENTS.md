@@ -58,6 +58,8 @@ An unexplained freeze looks like a broken device. Before you use it:
 
 ## Apps
 
+- The home screen is one ordered list (`AppLauncher::_order`); `arrange()` places every icon from it. Don't put an
+  icon on a page yourself. The order is saved under `home` in `/flash/config.json`.
 - They run on the LVGL task, from `apps/<id>`. `bonobos.h` is all they get besides LVGL and some of the C and C++ libraries.
   Never change or remove what is in it: add, and raise `BOS_API`.
 - "uses what BonobOS doesn't offer to apps" in the build: add the function to `firmware/components/app_host/exports.txt` if

@@ -36,6 +36,11 @@ void Market::start()
     catalog::start();
 }
 
+void Market::remove(const std::string &id, std::function<void(const char *error)> done)
+{
+    catalog::remove(id, std::move(done));
+}
+
 bool Market::run()
 {
     lv_obj_t *screen = lv_screen_active();

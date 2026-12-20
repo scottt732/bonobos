@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <vector>
 #include <map>
 #include "systems/base/esp_brookesia_base_context.hpp"
@@ -49,6 +50,21 @@ public:
 
     bool updateByNewData(void);
 
+    const char *getName(void) const
+    {
+        return _info.name;
+    }
+    lv_obj_t *getObject(void) const
+    {
+        return _main_obj.get();
+    }
+    lv_obj_t *getImageObject(void) const
+    {
+        return _icon_image_obj.get();
+    }
+    /** While the home screen is being arranged, a tap doesn't open the app. With `remove`, shows a button for it. */
+    void setEditing(bool editing, std::function<void()> remove);
+
 private:
     static void onIconTouchEventCallback(lv_event_t *event);
 
@@ -59,6 +75,7 @@ private:
     struct {
         uint8_t is_pressed_losted: 1;
         uint8_t is_click_disable: 1;
+        uint8_t is_editing: 1;
     } _flags;
     int _image_default_zoom;
     int _image_press_zoom;
@@ -66,6 +83,10 @@ private:
     gui::LvObjSharedPtr _icon_main_obj;
     gui::LvObjSharedPtr _icon_image_obj;
     gui::LvObjSharedPtr _name_label;
+    lv_obj_t *_remove_button = nullptr;         // Deleted with the icon
+    std::function<void()> _remove;
+
+    void showSize(bool small);
 };
 
 } // namespace esp_brookesia::systems::phone
