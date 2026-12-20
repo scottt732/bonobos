@@ -37,7 +37,7 @@ static constexpr size_t MAX_INDEX = 256 * 1024, MAX_SIGNATURE = 64 * 1024, MAX_F
 static constexpr size_t MAX_REPLY = 16 * 1024, BLOCK = 4096, HASH_CHARS = 64;
 static constexpr int TRIES = 4, TIMEOUT_MS = 8000;
 static constexpr int64_t SECOND = 1000 * 1000, MINUTE = 60 * SECOND;
-static constexpr int64_t FIRST_CHECK = 2 * MINUTE, LOOK_EVERY = 10 * MINUTE, CHECK_EVERY = 24 * 60 * MINUTE;
+static constexpr int64_t FIRST_CHECK = 2 * MINUTE, LOOK_EVERY = MINUTE, CHECK_EVERY = 24 * 60 * MINUTE;
 
 static std::mutex s_mutex;                                  // For everything down to s_running
 static State s_state;
