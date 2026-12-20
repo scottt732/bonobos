@@ -82,6 +82,8 @@ An unexplained freeze looks like a broken device. Before you use it:
 - `bos_ha_ask` has Home Assistant render a template. Its templates are strict: a missing attribute is an error, so use
   `s.attributes.get('x', '')`, and `response['items']` instead of `response.items`.
 - `entity_picture` contains a secret that changes. Follow the attribute, and keep it out of the log.
+- `bos_menu` gives an app its own page in the pull-down panel. What it fills in is deleted before the app leaves memory.
+- The glass behind the panel is one blurred picture taken when the pull starts (0.1 s). Don't blur per frame.
 - Leaving an app with Home only pauses it; Back closes it. Three run at once, then the oldest is closed.
 - PSRAM in use after loading pictures is given back about two minutes later, so wait before calling it a leak.
 - An LVGL update can change its structures, which breaks installed apps. Raise the API and rebuild them.

@@ -368,6 +368,21 @@ static void draw_microphone(lv_obj_t *parent, int x)
     }
 }
 
+// Nor a sun: a disc with eight rays
+static void draw_sun(lv_obj_t *parent, int x)
+{
+    static constexpr struct { int size, x, y; } PARTS[] = {
+        {14, 0, 0}, {4, 0, -13}, {4, 9, -9}, {4, 13, 0}, {4, 9, 9}, {4, 0, 13}, {4, -9, 9}, {4, -13, 0}, {4, -9, -9}};
+    for (const auto &part : PARTS) {
+        lv_obj_t *obj = round_ui::create_plain(parent);
+        lv_obj_set_size(obj, part.size, part.size);
+        lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(obj, lv_color_white(), LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_align(obj, LV_ALIGN_CENTER, x + part.x, part.y);
+    }
+}
+
 static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb_t cb)
 {
     static constexpr int Y = 104;
@@ -389,9 +404,13 @@ static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb
 static lv_obj_t *create_level(const char *symbol, int x, lv_event_cb_t cb)
 {
     lv_obj_t *button = create_button(138, 64, x, 302, cb);
-    lv_obj_t *icon = round_ui::create_label(button, app_fonts::built_in(26), round_ui::COLOR_TEXT);
-    lv_label_set_text(icon, symbol);
-    lv_obj_align(icon, LV_ALIGN_LEFT_MID, 2, 0);
+    if (symbol) {
+        lv_obj_t *icon = round_ui::create_label(button, app_fonts::built_in(26), round_ui::COLOR_TEXT);
+        lv_label_set_text(icon, symbol);
+        lv_obj_align(icon, LV_ALIGN_LEFT_MID, 2, 0);
+    } else {
+        draw_sun(button, -34);
+    }
     lv_obj_t *value = round_ui::create_label(button, app_fonts::get(22), round_ui::COLOR_TEXT);
     lv_label_set_text(value, "");
     lv_obj_align(value, LV_ALIGN_RIGHT_MID, -2, 0);
@@ -441,7 +460,7 @@ void start(const char *(*busy)())
     s_wake_word = create_tile("Wakeword", nullptr, 126, tapped<toggle_wake_word>);
 
     s_volume = create_level(LevelRing::VOLUME.symbol, -78, tapped<open_level<LevelRing::VOLUME>>);
-    s_brightness = create_level(LevelRing::BRIGHTNESS.symbol, 78, tapped<open_level<LevelRing::BRIGHTNESS>>);
+    s_brightness = create_level(nullptr, 78, tapped<open_level<LevelRing::BRIGHTNESS>>);
 
     // Above the pages: a push up from here closes the panel even where a page has other uses for swiping
     lv_obj_t *grip = round_ui::create_plain(s_panel);
