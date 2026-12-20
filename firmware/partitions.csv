@@ -1,0 +1,13 @@
+# Name,   Type, SubType, Offset,  Size, Flags
+# Settings stay where they always were, so a new layout keeps Wi-Fi, pairing and calibration.
+nvsfactory, data,   nvs,        0x9000,     200K,
+nvs,        data,   nvs,        0x3b000,    840K,
+otadata,    data,   ota,        0x10d000,   0x2000,
+phy_init,   data,   phy,        0x10f000,   0x1000,
+# An update goes into the one that is not running. Flashing by cable always uses ota_0.
+# Both have to end below 16 MB (0x1000000): this chip can't map flash beyond that to run or check it.
+ota_0,      app,    ota_0,      0x110000,   0x770000,
+ota_1,      app,    ota_1,      0x880000,   0x770000,
+storage,    data,   spiffs,     0x1000000,  1M,
+# Fonts, licenses, settings and later apps. `tools/bonobos.py install` changes single files in it.
+apps,       data,   undefined,  0x1100000,  15M,

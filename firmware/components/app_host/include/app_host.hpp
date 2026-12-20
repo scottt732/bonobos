@@ -1,0 +1,39 @@
+#pragma once
+
+#include <map>
+#include <string>
+
+#include "systems/phone/esp_brookesia_phone.hpp"
+
+/**
+ * Runs the apps in /flash/apps. See sdk/bonobos.h for what they can do, and
+ * docs/apps.md.
+ */
+namespace app_host {
+
+/** The version of bonobos.h in this firmware */
+int api();
+
+/** Adds the installed apps to the home screen. With the LVGL lock, and a stack in internal RAM. */
+void start(esp_brookesia::systems::phone::Phone &phone);
+
+/** Why an app doesn't want its screen covered now, or null. From any task but the screen's. */
+const char *busy();
+
+/** The id and digest of each installed app. Reads flash. */
+std::map<std::string, std::string> installed();
+
+/**
+ * Takes over what was received in apps/.new-<id>, if it is complete and signed. An app that is open
+ * in front changes once something else is. From any task with a stack in internal RAM.
+ *
+ * @return  Why not, as a sentence for the person, or null
+ */
+const char *install(const std::string &id);
+
+/** Who signed what was received, when it is someone this device doesn't know yet (see stores.hpp). Or empty. */
+std::string stranger(const std::string &id);
+
+bool valid_id(const std::string &id);
+
+} // namespace app_host

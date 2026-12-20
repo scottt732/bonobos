@@ -1,0 +1,5 @@
+idf_component_register(
+    SRCS "frames.cpp" "host_link.cpp" "keys.cpp" "notice.cpp" "session.cpp"
+    INCLUDE_DIRS "include"
+    PRIV_REQUIRES app_fonts app_host app_services board_app dial esp_app_format esp_driver_uart esp_rom esp_timer flash_files
+                  lwip mbedtls nvs_flash updater)

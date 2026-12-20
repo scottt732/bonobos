@@ -1,0 +1,4 @@
+dependencies:
+  # For loading a font from its file
+  78/xiaozhi-fonts:
+    version: "2.0.0"

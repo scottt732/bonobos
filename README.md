@@ -1,0 +1,74 @@
+<p align="center"><img src="brand/bonobos.png" width="160" alt="BonobOS"></p>
+
+# BonobOS
+
+A small operating system for ESP32-P4 devices with a touch screen. It has a home screen, settings, a link to Home
+Assistant with voice, updates that undo themselves when they fail, and apps that you install without flashing firmware.
+
+It is a hobby project and young: expect rough edges.
+
+## Devices
+
+| Device | |
+|---|---|
+| [Waveshare ESP32-P4-Knob-Touch-AMOLED-1.75](https://docs.waveshare.com/ESP32-P4-Knob-Touch-AMOLED-1.75) | Works. Round 466 x 466 screen, dial, microphones, speaker |
+
+Waveshare's ESP32-P4-WIFI6-POE-ETH is a candidate for the next one. What differs between devices is in
+[`firmware/boards`](firmware/boards/README.md).
+
+## Repositories
+
+| | |
+|---|---|
+| **bonobos** | The system and the kit for building apps |
+| [bonobos-marketplace](https://github.com/scottt732/bonobos-marketplace) | The official apps |
+| [bonobos-marketplace-template](https://github.com/scottt732/bonobos-marketplace-template) | Start here to make your own apps, public or private |
+
+## Install
+
+You need [ESP-IDF 6.1.1](https://docs.espressif.com/projects/esp-idf/en/v6.1.1/esp32p4/get-started/) and a signing key.
+The device only takes updates signed with the key of the firmware it runs, so keep a copy of yours:
+
+    cd firmware
+    espsecure generate-signing-key --version 2 --scheme rsa3072 update_signing_key.pem
+    idf.py build
+    ../tools/bonobos.py flash --files
+
+The first install goes by cable and replaces what is on the device, so [save the original
+firmware](https://docs.espressif.com/projects/esptool/en/latest/esp32p4/esptool/basic-commands.html#read-flash-contents-read-flash)
+first if you want it back. It doesn't touch eFuses.
+
+After that, send changes with `tools/bonobos.py install`. The screen shows the progress, only what changed is sent, and
+settings stay. It uses the cable or Wi-Fi: open Settings > Update on the device once and run
+`tools/bonobos.py pair <address>`. An update that doesn't get going is undone by the next restart.
+
+`tools/bonobos.py --help` has the rest. [How the link works](docs/computer-link.md).
+
+## Apps
+
+[How apps work, and who can install them](docs/apps.md). **Apps are native code and can do anything the firmware can**,
+so a device asks before it accepts a store it doesn't know.
+
+The firmware build makes the app SDK in `firmware/build/sdk`. Stores download it from this repository's releases.
+
+## Home Assistant
+
+The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, allow it
+under "Allow the device to perform Home Assistant actions". No token or password is stored on the device.
+
+**The connection is not encrypted yet**, so use it only in a network you trust.
+
+## Using it
+
+- Swipe down from the top edge, over any app, for Wi-Fi, Bluetooth, the microphone and **Ask**.
+- Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
+  (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
+- On the Waveshare board, with the USB-C plug turned the other way, Settings > Storage shows the memory card on a computer.
+
+## License
+
+[Apache 2.0](LICENSE). BonobOS started from Waveshare's factory firmware for the board above and uses Espressif's ESP-Brookesia, both
+Apache 2.0 as well; see [NOTICE](NOTICE). Settings > Licenses on the device lists all software and fonts in it. A new library
+has to be added to `firmware/components/flash_files/software_licenses.cmake`.
+
+BonobOS is not connected to Waveshare, Espressif, Home Assistant, or the clothing brand Bonobos.

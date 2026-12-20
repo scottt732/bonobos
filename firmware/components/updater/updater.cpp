@@ -1,0 +1,85 @@
+#include "updater.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#include "esp_app_desc.h"
+#include "esp_app_format.h"
+#include "esp_log.h"
+#include "esp_ota_ops.h"
+
+namespace updater {
+
+static const char *TAG = "updater";
+static constexpr size_t SAVE_SIZE = 256 * 1024;     // Whole 64 KB blocks, which erase much faster than sectors
+static constexpr int CONFIRM_S = 20;            // With Wi-Fi, so that it can update again
+static constexpr int CONFIRM_OFFLINE_S = 180;   // The network may simply be down
+
+size_t max_size()
+{
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
+    return slot ? slot->size : 0;
+}
+
+const char *save(const uint8_t *firmware, size_t size, const std::function<bool(int percent)> &progress)
+{
+    static constexpr size_t APP = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+    const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
+    esp_app_desc_t app;
+    if (!slot || size > slot->size || size < APP + sizeof(app)) {
+        return "That firmware has the wrong size.";
+    }
+    memcpy(&app, firmware + APP, sizeof(app));
+    if (app.magic_word != ESP_APP_DESC_MAGIC_WORD ||
+            strncmp(app.project_name, esp_app_get_description()->project_name, sizeof(app.project_name)) != 0) {
+        return "That is not firmware for the device.";
+    }
+    esp_ota_handle_t ota;
+    esp_err_t err = esp_ota_begin(slot, OTA_WITH_SEQUENTIAL_WRITES, &ota);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Cannot start: %s", esp_err_to_name(err));
+        return err == ESP_ERR_OTA_ROLLBACK_INVALID_STATE ? "The last update is still settling in. Try again in a minute."
+                                                         : "The update could not be saved.";
+    }
+    for (size_t done = 0; done < size && err == ESP_OK;) {
+        const size_t piece = std::min<size_t>(SAVE_SIZE, size - done);
+        err = esp_ota_write(ota, firmware + done, piece);
+        done += piece;
+        if (err == ESP_OK && !progress(static_cast<int>(100ULL * done / size))) {
+            esp_ota_abort(ota);
+            return "Cancelled on the device.";
+        }
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Not saved: %s", esp_err_to_name(err));
+        esp_ota_abort(ota);
+        return "The update could not be saved.";
+    }
+    err = esp_ota_end(ota);             // Checks the signature
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Not accepted: %s", esp_err_to_name(err));
+        return "That firmware is damaged or not signed with your key.";
+    }
+    return esp_ota_set_boot_partition(slot) == ESP_OK ? nullptr : "The update could not be started.";
+}
+
+void confirm_running(bool wifi_connected)
+{
+    static bool s_done = false;
+    static int s_seconds = 0;
+    if (s_seconds == 0) {
+        ESP_LOGI(TAG, "Running %s from %s", esp_app_get_description()->version, esp_ota_get_running_partition()->label);
+    }
+    if (s_done || ++s_seconds < CONFIRM_S || (!wifi_connected && s_seconds < CONFIRM_OFFLINE_S)) {
+        return;
+    }
+    s_done = true;
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+            state == ESP_OTA_IMG_PENDING_VERIFY) {
+        ESP_LOGI(TAG, "The new firmware works; keeping it: %s",
+                 esp_err_to_name(esp_ota_mark_app_valid_cancel_rollback()));
+    }
+}
+
+} // namespace updater

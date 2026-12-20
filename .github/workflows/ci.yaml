@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Test what runs without a device
+      run: |
+        for test in firmware/components/*/test/run.sh; do
+          echo "== $test"
+          sh "$test" || failed=1
+        done
+        exit "${failed:-0}"
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      # v6.1.1, the version in README.md
+      image: espressif/idf@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Build the firmware and the app SDK
+      working-directory: firmware
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        . "$IDF_PATH/export.sh" > /dev/null
+        # Devices only take updates signed with the key of the firmware they run, which stays off the server
+        python -m espsecure generate-signing-key --version 2 --scheme rsa3072 update_signing_key.pem
+        idf.py build
+        tar -C build -czf ../bonobos-sdk.tar.gz sdk
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: sdk
+        path: bonobos-sdk.tar.gz
+
+  release:
+    if: github.event_name == 'push'
+    needs: [test, firmware]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+    - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      id: release
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      if: steps.release.outputs.release_created
+      with:
+        name: sdk
+    - name: Add the app SDK to the release
+      if: steps.release.outputs.release_created
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ steps.release.outputs.tag_name }}
+      run: |
+        sha256sum bonobos-sdk.tar.gz > bonobos-sdk.tar.gz.sha256
+        gh release upload "$TAG" bonobos-sdk.tar.gz bonobos-sdk.tar.gz.sha256 --repo "$GITHUB_REPOSITORY"

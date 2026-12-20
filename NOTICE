@@ -1,0 +1,18 @@
+BonobOS
+Copyright 2026 Scott Holodak
+
+This product contains software from other projects, changed for BonobOS:
+
+- Waveshare's factory firmware for the ESP32-P4-Knob-Touch-AMOLED-1.75
+  (https://github.com/waveshareteam/ESP32-P4-Knob-Touch-AMOLED-1.75, examples/factory)
+  Copyright 2026 Waveshare, Apache License 2.0
+  In firmware/boards, firmware/main, and firmware/components/Settings, app_services and pictures.
+- ESP-Brookesia (https://github.com/espressif/esp-brookesia)
+  Copyright Espressif Systems (Shanghai) CO LTD, Apache License 2.0
+  In firmware/components/brookesia_core.
+- ESP-Extconn and USB Device UAC (https://github.com/espressif/esp-iot-solution)
+  Copyright Espressif Systems (Shanghai) CO LTD, Apache License 2.0
+  In firmware/components/esp-extconn and usb_device_uac.
+
+The fonts in firmware/components/flash_files/fonts are under the SIL Open Font License; their
+licenses are in firmware/components/flash_files/licenses/fonts.

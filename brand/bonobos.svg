@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9BD65A"/><stop offset="1" stop-color="#3F8F3A"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5A4F4C"/><stop offset="1" stop-color="#463C3A"/></linearGradient>
+    <linearGradient id="muzzle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#75645E"/><stop offset="1" stop-color="#94796E"/></linearGradient>
+    <clipPath id="square"><rect width="512" height="512" rx="137"/></clipPath>
+  </defs>
+  <g clip-path="url(#square)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <!-- Shoulders -->
+    <path d="M60 530C70 440 150 400 256 400s186 40 196 130z" fill="#17141A"/>
+    <!-- Ears -->
+    <ellipse cx="92" cy="262" rx="34" ry="46" fill="#54474A"/><ellipse cx="420" cy="262" rx="34" ry="46" fill="#54474A"/>
+    <ellipse cx="96" cy="264" rx="18" ry="28" fill="#7A6564"/><ellipse cx="416" cy="264" rx="18" ry="28" fill="#7A6564"/>
+    <!-- Hair, parted in the middle and flaring over the ears -->
+    <path d="M256 84C214 58 150 66 118 108 92 122 72 152 66 190 52 204 50 222 58 240 78 226 96 226 108 238 104 330 150 432 256 432S408 330 404 238C416 226 434 226 454 240 462 222 460 204 446 190 440 152 420 122 394 108 362 66 298 58 256 84Z" fill="#1E1A20"/>
+    <path d="M256 84C252 104 252 122 256 140 260 122 260 104 256 84Z" fill="#4A4148"/>
+    <!-- Face -->
+    <path d="M256 176C226 148 160 152 142 204 130 244 150 276 158 300 150 372 196 424 256 424S362 372 354 300C362 276 382 244 370 204 352 152 286 148 256 176Z" fill="url(#face)"/>
+    <!-- Brow -->
+    <path d="M154 214C168 178 226 174 256 202 286 174 344 178 358 214 336 200 290 204 256 224 222 204 176 200 154 214Z" fill="#756763"/>
+    <!-- Eyes -->
+    <ellipse cx="203" cy="240" rx="25" ry="20" fill="#241C1C"/><ellipse cx="309" cy="240" rx="25" ry="20" fill="#241C1C"/>
+    <circle cx="204" cy="240" r="15" fill="#9A5A2C"/><circle cx="308" cy="240" r="15" fill="#9A5A2C"/>
+    <circle cx="204" cy="240" r="8" fill="#120D0D"/><circle cx="308" cy="240" r="8" fill="#120D0D"/>
+    <circle cx="210" cy="233" r="5" fill="#fff"/><circle cx="314" cy="233" r="5" fill="#fff"/>
+    <!-- Muzzle -->
+    <path d="M256 270C206 270 170 306 170 346S206 414 256 414 342 386 342 346 306 270 256 270Z" fill="url(#muzzle)"/>
+    <path d="M256 272C236 272 222 286 222 300 222 314 238 316 256 316S290 314 290 300C290 286 276 272 256 272Z" fill="#4C3F3D"/>
+    <ellipse cx="243" cy="302" rx="8" ry="6" fill="#1B1415"/><ellipse cx="269" cy="302" rx="8" ry="6" fill="#1B1415"/>
+    <path d="M190 350C214 382 298 382 322 350" fill="none" stroke="#E0A091" stroke-width="15" stroke-linecap="round"/>
+    <path d="M190 348C214 374 298 374 322 348" fill="none" stroke="#3A2A2A" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

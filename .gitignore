@@ -1,0 +1,11 @@
+build/
+managed_components/
+sdkconfig
+sdkconfig.old
+__pycache__/
+.DS_Store
+/build/
+build.log
+flash.log
+dependencies.lock.old
+*.pem

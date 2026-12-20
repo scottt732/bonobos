@@ -1,0 +1,4 @@
+dependencies:
+  espressif/cjson: "*"
+  espressif/elf_loader: "2.1.0"
+  espressif/libpng: "*"

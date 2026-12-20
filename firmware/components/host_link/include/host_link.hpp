@@ -1,0 +1,27 @@
+#pragma once
+
+#include <functional>
+#include <string>
+#include <vector>
+
+/**
+ * Lets a computer install files and firmware, by cable or Wi-Fi, while the screen says so. See
+ * tools/bonobos.py and docs/computer-link.md.
+ */
+namespace host_link {
+
+/**
+ * Call last at startup, after Wi-Fi and the screen.
+ *
+ * @param busy  Says why the screen must not be covered now, or null. Called from other tasks.
+ */
+void start(std::function<const char *()> busy);
+
+/** New computers can ask to connect over Wi-Fi only while this is on */
+void set_pairing(bool on);
+
+/** Names of the computers allowed over Wi-Fi */
+std::vector<std::string> computers();
+void forget_computers();
+
+} // namespace host_link
