@@ -11,7 +11,9 @@ namespace esp_brookesia::systems::phone {
 
 constexpr AppLauncherIcon::Data STYLESHEET_466_466_DARK_APP_LAUNCHER_ICON_DATA = {
     .main = {
-        .size = gui::StyleSize::SQUARE(180),
+        // Narrower than tall, in a narrower table (below): the two columns sit closer together, away from
+        // the round screen's edges
+        .size = gui::StyleSize::RECT(150, 180),
         .layout_row_pad = 10,
     },
     .image = {
@@ -31,7 +33,7 @@ constexpr AppLauncherData STYLESHEET_466_466_DARK_APP_LAUNCHER_DATA = {
     },
     .table = {
         .default_num = 1,    // More are added as needed
-        .size = gui::StyleSize::RECT_W_PERCENT(100, 360),
+        .size = gui::StyleSize::RECT(342, 360),    // 2 columns of 150, 14 px apart and from the sides
     },
     .indicator = {
         .main_size = gui::StyleSize::RECT_W_PERCENT(100, 80),
