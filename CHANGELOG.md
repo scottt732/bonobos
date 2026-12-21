@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/scottt732/bonobos/compare/v0.2.0...v0.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* bring the app grid's two columns closer together on the round screen ([7c8d0d3](https://github.com/scottt732/bonobos/commit/7c8d0d3896c5eee4a940777f7268a922807da485))
+
 ## [0.2.0](https://github.com/scottt732/bonobos/compare/v0.1.0...v0.2.0) (2026-12-21)
 
 
