@@ -82,6 +82,7 @@ bos_set_int
 bos_set_text
 bos_show
 bos_stay
+bos_tones
 bos_ui_button
 bos_ui_column
 bos_ui_label

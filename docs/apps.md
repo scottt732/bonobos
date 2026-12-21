@@ -15,6 +15,9 @@ once it was closed and no longer says it is busy, unless it asked to stay.
 `api` in `app.json` is the version of `bonobos.h` the app needs. Functions are only ever added, and raise it. An app
 that needs newer firmware says so instead of starting.
 
+For sound, an app can buzz (`bos_buzz`), ring the alarm (`bos_chime`) or, since API 5, play up to 16 notes of its own
+(`bos_tones`). Both sounds use the speaker at the device's volume, and neither plays while someone talks to the device.
+
 ## Folders
 
 The app flash (15 MB) has:

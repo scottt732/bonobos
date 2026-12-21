@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 4                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 5                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -169,6 +169,19 @@ void bos_picture_free(bos_picture_t *picture);
 void bos_menu(bos_self_t *self, void (*fill)(lv_obj_t *page), void (*turn)(int steps));
 /* Closes the menu, if it is open */
 void bos_menu_close(bos_self_t *self);
+
+/*
+ * Since version 5
+ */
+
+/* A note for bos_tones(). hz 0 is a rest. */
+typedef struct {
+    uint16_t hz;
+    uint16_t ms;
+} bos_tone_t;
+/* Plays a few notes, up to 16 and 3 seconds in all, on the speaker, without a buzz. Not while someone is
+ * talking to the device. A call while notes play replaces them. */
+void bos_tones(const bos_tone_t *tones, size_t count);
 
 #ifdef __cplusplus
 }
