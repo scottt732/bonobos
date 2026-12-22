@@ -598,6 +598,6 @@ direct_dependencies:
 - lvgl/lvgl
 - waveshare/esp_lcd_touch_cst9217
 - waveshare/waveshare_boards
-manifest_hash: 6a0a81e820f9292bdb1a1cb46500d46265fe1b55d90694238f0910c7e59fc98c
+manifest_hash: f00cf1037afe92678265072233d2e04a867665d10eb8c970149bb3e52eb72d65
 target: esp32p4
 version: 3.0.0
