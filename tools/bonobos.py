@@ -8,6 +8,7 @@
     tools/bonobos.py log              what the device logged, also over Wi-Fi
     tools/bonobos.py store <repo>     let the device install apps of a store by itself
     tools/bonobos.py xlinx            set how the device reaches xlinx, from XLINX_MQTT__* (docs/xlinx.md)
+    tools/bonobos.py network          share this computer's network, VPN included, with the device by cable
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
@@ -137,7 +138,7 @@ def checksum(message):
 
 
 class Device:
-    def __init__(self, connection, remembered=None):
+    def __init__(self, connection, remembered=None, keep_alive=True):
         self.connection = connection
         self.lock = threading.RLock()
         self.buffer = b""
@@ -146,7 +147,8 @@ class Device:
         self.number = secrets.randbelow(1 << 31) + 1
         self.about = self.hello(remembered)
         self.closing = threading.Event()
-        threading.Thread(target=self.keep_alive, daemon=True).start()
+        if keep_alive:
+            threading.Thread(target=self.keep_alive, daemon=True).start()
 
     def hello(self, remembered):
         nonce = secrets.token_hex(16)
@@ -572,6 +574,68 @@ def xlinx(args):
         say(f"Set to {values['xlinx.uri']} as {values['xlinx.username'] or 'nobody'}. The device is restarting")
 
 
+def network(args):
+    import termios
+    if args.address:
+        raise DeviceError("The network is shared over the cable only")
+    told = None
+    while True:
+        # Goes on after the cable was pulled out, the device restarted or was busy
+        try:
+            port = args.port or find_port()
+            if not port or not os.path.exists(port):
+                raise NoAnswer("No cable found")
+            with Device(Cable(port), keep_alive=False) as device:
+                told = None
+                share_network(device, args.log)
+        except (DeviceError, OSError, termios.error) as error:
+            if told != str(error):
+                told = str(error)
+                say(f"{told}. Trying again until Ctrl-C")
+            time.sleep(1)
+
+
+def share_network(device, with_log):
+    """Until interrupted, or NoAnswer"""
+    from cable_network import Network as Passing
+    passing = Passing(lambda packet: device.send("N", 0, packet))
+    asked, heard, log_from, waiting = 0, time.monotonic(), 0, {}
+    on = False
+    try:
+        while True:
+            now = time.monotonic()
+            if now - asked >= (0.5 if with_log else PING_S):
+                # Also shows that this computer is still there, and comes back after a restart of the device
+                asked = now
+                waiting.clear()
+                for what, more in [("network", {}), *([("log", {"from": log_from})] if with_log else [])]:
+                    device.number += 1
+                    waiting[device.number] = what
+                    device.send("R", device.number, json.dumps({"do": what, **more}).encode())
+            readers, writers = passing.waits_for()
+            ready = select.select([device.connection.serial.fd, *readers], writers, [], 0.1)
+            while message := device.receive(0):
+                kind, _, number, payload = message
+                heard = time.monotonic()
+                if kind == "N":
+                    passing.receive(payload)
+                elif kind == "r" and (what := waiting.pop(number, None)):
+                    reply = json.loads(payload)
+                    if "error" in reply:
+                        raise DeviceError(reply["error"])
+                    if what == "log":
+                        print(reply["text"], end="", flush=True)
+                        log_from = reply["next"]
+                    elif not on:
+                        on = True
+                        say("The device uses this computer's network. Stop with Ctrl-C")
+            if time.monotonic() - heard > 8:
+                raise NoAnswer("The device doesn't answer")
+            passing.work(*ready[:2])
+    finally:
+        passing.close()
+
+
 def notice(args):
     with connect(args) as device:
         device.show(args.title, args.text, args.percent)
@@ -658,6 +722,9 @@ def main():
     command = commands.add_parser("log")
     command.add_argument("--follow", action="store_true", help="keep showing what is added")
     command.set_defaults(run=log)
+    command = commands.add_parser("network")
+    command.add_argument("--log", action="store_true", help="show what the device logs meanwhile")
+    command.set_defaults(run=network)
     command = commands.add_parser("say")
     command.add_argument("title")
     command.add_argument("--text", default="")

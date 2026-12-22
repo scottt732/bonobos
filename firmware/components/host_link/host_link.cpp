@@ -1,5 +1,6 @@
 #include "host_link.hpp"
 
+#include "cable_network.hpp"
 #include "log_keeper.hpp"
 
 #include <atomic>
@@ -160,6 +161,11 @@ static void serve_network(void *)
         }
         vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
     }
+}
+
+bool shares_network()
+{
+    return cable_network::is_on();
 }
 
 bool network_in_use()

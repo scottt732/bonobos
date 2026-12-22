@@ -1,0 +1,228 @@
+"""python3 -m unittest discover tools: no device needed"""
+
+import random
+import select
+import socket
+import struct
+import threading
+import time
+import unittest
+
+import cable_network as cn
+
+LOCAL = "127.0.0.1"
+
+
+class Peer:
+    """The device's part of one TCP connection, with a small window and losses in both directions"""
+
+    def __init__(self, port, lose=0.0, window=8000, seed=1):
+        self.random, self.lose, self.window = random.Random(seed), lose, window
+        self.arrived = []
+        self.network = cn.Network(self.arrive, resolve=lambda name: (["10.20.30.40"], 0) if name == "known.test" else ([], 3),
+                                  may_reach=lambda _: True)
+        self.me, self.far = (cn.DEVICE, 50000), (LOCAL, port)
+        self.seq = self.first = 0xFFFFFF00      # Passes zero on the way
+        self.next = None                        # Expected from the far end
+        self.got, self.ended, self.reset = bytearray(), False, False
+        self.confirmed = self.seq
+        self.other = []
+
+    def arrive(self, data):
+        if self.random.random() >= self.lose:
+            self.arrived.append(data)
+
+    def send(self, flags, data=b"", seq=None):
+        if self.random.random() >= self.lose:
+            options = struct.pack("!BBH", 2, 4, 1440) if flags & cn.SYN else b""
+            self.network.receive(cn.segment(self.me, self.far, self.seq if seq is None else seq, self.next or 0, flags, self.window, data, options))
+
+    def turn(self):
+        """Lets everything move once"""
+        readers, writers = self.network.waits_for()
+        self.network.work(*select.select(readers, writers, [], 0.002)[:2])
+        arrived, self.arrived = self.arrived, []
+        for data in arrived:
+            assert cn.checksum(data[:20]) == 0
+            protocol, body = data[9], data[20:]
+            assert cn.checksum(data[12:20] + struct.pack("!BBH", 0, protocol, len(body)) + body) == 0
+            if protocol != socket.IPPROTO_TCP:
+                self.other.append(body[8:])
+                continue
+            seq, ack, offset, flags = struct.unpack_from("!IIBB", body, 4)
+            data = body[(offset >> 4) * 4:]
+            if flags & cn.RST:
+                self.reset = True
+                return
+            if flags & cn.ACK and ack - self.confirmed & cn.MASK < 1 << 31:
+                self.confirmed = ack
+            if flags & cn.SYN:
+                self.next = seq + 1 & cn.MASK
+                self.send(cn.ACK, seq=self.confirmed)
+            elif self.next is not None and (data or flags & cn.FIN):
+                if seq == self.next:
+                    self.got += data
+                    self.next = seq + len(data) + bool(flags & cn.FIN) & cn.MASK
+                    self.ended = self.ended or bool(flags & cn.FIN)
+                self.send(cn.ACK, seq=self.confirmed)
+
+    def until(self, done, again=None, seconds=20):
+        end, repeat = time.monotonic() + seconds, 0
+        while not done():
+            if again and time.monotonic() > repeat:
+                again()
+                repeat = time.monotonic() + 0.05
+            self.turn()
+            if time.monotonic() > end:
+                raise AssertionError("took too long")
+
+    def connect(self):
+        self.until(lambda: self.next is not None or self.reset, lambda: self.send(cn.SYN))
+        self.seq = self.first + 1 & cn.MASK
+
+    def give(self, data, end=False):
+        """Sends all, from the last confirmed on until everything is"""
+        base = self.seq
+
+        def again():
+            at = self.confirmed - base & cn.MASK
+            for start in range(at, min(at + 8000, len(data)), 1000):
+                self.send(cn.ACK, data[start:start + 1000], seq=base + start & cn.MASK)
+            if end and at >= len(data):
+                self.send(cn.ACK | cn.FIN, seq=base + len(data) & cn.MASK)
+        self.until(lambda: self.confirmed == base + len(data) + end & cn.MASK, again)
+        self.seq = self.confirmed
+
+
+class Tcp(unittest.TestCase):
+    def setUp(self):
+        self.server = socket.create_server((LOCAL, 0))
+        self.addCleanup(self.server.close)
+        cn.RESEND_S, before = 0.05, cn.RESEND_S
+        self.addCleanup(setattr, cn, "RESEND_S", before)
+
+    def serve(self, reply):
+        self.received = bytearray()
+
+        def run():
+            with self.server.accept()[0] as client:
+                while data := client.recv(65536):
+                    self.received += data
+                client.sendall(reply)
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+
+    def exchange(self, lose, size, seed=1):
+        request, reply = random.Random(2).randbytes(size), random.Random(3).randbytes(size)
+        self.serve(reply)
+        peer = Peer(self.server.getsockname()[1], lose, seed=seed)
+        self.addCleanup(peer.network.close)
+        peer.connect()
+        peer.give(request, end=True)
+        peer.until(lambda: peer.ended)
+        self.assertEqual(self.received, request)
+        self.assertEqual(peer.got, reply)
+        peer.until(lambda: not peer.network.streams, lambda: peer.send(cn.ACK))
+        self.assertFalse(peer.reset)
+
+    def test_both_directions(self):
+        self.exchange(0, 300_000)
+
+    def test_with_losses(self):
+        for seed in range(1, 6):
+            with self.subTest(seed=seed):
+                self.exchange(0.1, 60_000, seed)
+
+    def test_nobody_listens(self):
+        port = self.server.getsockname()[1]
+        self.server.close()
+        peer = Peer(port)
+        self.addCleanup(peer.network.close)
+        peer.connect()
+        self.assertTrue(peer.reset)
+        self.assertFalse(peer.network.streams)
+
+    def test_a_closed_window_opens_again(self):
+        self.serve(b"x" * 20_000)
+        peer = Peer(self.server.getsockname()[1])
+        self.addCleanup(peer.network.close)
+        peer.connect()
+        peer.window = 0
+        peer.give(b"go", end=True)
+        until = time.monotonic() + 0.3
+        peer.until(lambda: time.monotonic() > until)
+        self.assertLess(len(peer.got), 20)      # Nothing but tries
+        peer.window = 8000                      # Told only in answer to a try
+        peer.until(lambda: peer.ended)
+        self.assertEqual(len(peer.got), 20_000)
+
+    def test_all_connections_share_the_cable(self):
+        self.serve(b"x" * 200_000)
+        peer = Peer(self.server.getsockname()[1], window=65535)
+        self.addCleanup(peer.network.close)
+        peer.connect()
+        most, room = 0, peer.network.room
+
+        def measured():
+            nonlocal most
+            most = max(most, cn.ON_THE_WAY - room())
+            return room()
+        peer.network.room = measured
+        peer.give(b"go", end=True)
+        peer.until(lambda: peer.ended)
+        self.assertLessEqual(most, cn.ON_THE_WAY)
+        self.assertGreater(most, 8000)
+
+
+class Others(unittest.TestCase):
+    def ask(self, name, kind=1):
+        peer = Peer(1)
+        self.addCleanup(peer.network.close)
+        query = struct.pack("!HHHHHH", 77, 0x100, 1, 0, 0, 0)
+        query += b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + struct.pack("!BHH", 0, kind, 1)
+        peer.network.receive(cn.datagram((cn.DEVICE, 5000), (cn.COMPUTER, 53), query))
+        peer.until(lambda: peer.other)
+        number, flags, _, answers = struct.unpack_from("!HHHH", peer.other[0])
+        self.assertEqual(number, 77)
+        return flags & 15, answers, peer.other[0]
+
+    def test_names(self):
+        code, answers, reply = self.ask("known.test")
+        self.assertEqual((code, answers, reply[-4:]), (0, 1, socket.inet_aton("10.20.30.40")))
+        self.assertEqual(self.ask("unknown.test")[:2], (3, 0))
+        self.assertEqual(self.ask("known.test", kind=28)[:2], (0, 0))
+
+    def test_datagrams(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as echo:
+            echo.bind((LOCAL, 0))
+            peer = Peer(1)
+            self.addCleanup(peer.network.close)
+            peer.network.receive(cn.datagram((cn.DEVICE, 5000), echo.getsockname(), b"hello"))
+            data, sender = echo.recvfrom(100)
+            echo.sendto(data + b"!", sender)
+            peer.until(lambda: peer.other)
+            self.assertEqual(peer.other, [b"hello!"])
+
+    def test_not_what_is_only_for_this_computer(self):
+        for address in ("127.0.0.1", "169.254.1.1", "224.0.0.251", "255.255.255.255", "0.0.0.0", cn.COMPUTER):
+            self.assertFalse(cn.allowed(address), address)
+        self.assertTrue(cn.allowed("10.20.30.40"))
+
+    def test_nonsense(self):
+        peer = Peer(1)
+        self.addCleanup(peer.network.close)
+        good = cn.segment(peer.me, peer.far, 1, 0, cn.SYN, 100)
+        noise = random.Random(4)
+        for _ in range(3000):
+            data = bytearray(good[:noise.randrange(len(good) + 1)] + noise.randbytes(noise.randrange(30)))
+            for _ in range(noise.randrange(4)):
+                if len(data) > 1:
+                    data[noise.randrange(1, len(data))] = noise.randrange(256)
+            data[16:20] = socket.inet_aton("127.0.0.1")[:max(0, len(data) - 16)]
+            peer.network.may_reach = lambda _: False
+            peer.network.receive(bytes(data))
+
+
+if __name__ == "__main__":
+    unittest.main()

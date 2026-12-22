@@ -12,6 +12,7 @@
 
 #include "app_host.hpp"
 #include "cJSON.h"
+#include "cable_network.hpp"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
@@ -76,6 +77,7 @@ private:
     bool _active = false;
     bool _trusted = false;
     bool _noticed = false;              // A notice that has to be taken down again
+    bool _network = false;              // The computer shares its network
     std::string _title, _text;
     int _percent = -2;
     std::string _nonce;
@@ -145,6 +147,10 @@ bool Session::begin()
 void Session::end()
 {
     drop_data();
+    if (_network) {
+        _network = false;
+        cable_network::stop();
+    }
     _noticed = false;
     _title.clear();
     _text.clear();
@@ -244,6 +250,8 @@ void Session::run()
                 request(frame);
             } else if (frame.type == 'D' && _size) {
                 piece(frame);
+            } else if (frame.type == 'N' && _network) {
+                cable_network::receive(frame.payload);
             }
             heard = esp_timer_get_time();       // Some take long
         }
@@ -307,6 +315,16 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
     }
     if (what == "ping") {
         return nullptr;
+    }
+    if (what == "network") {
+        // Repeated by the computer, so that it also comes back after a restart of the device
+        if (!_connection.is_cable()) {
+            return "The computer's network is only shared over the cable.";
+        }
+        _network = cable_network::start([this](const std::string &packet) {
+            _connection.write(encode({.type = 'N', .payload = packet}, checksum));
+        });
+        return _network ? nullptr : "There is not enough memory for the computer's network.";
     }
     if (what == "log") {
         static constexpr size_t PART = 8 * 1024;

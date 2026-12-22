@@ -27,15 +27,35 @@ computer connects to the device). The device's log is silent while a computer us
 - `D`: a piece of a file; the number is where it goes. `a`: how much has arrived, and with flag 1,
   "send again from there".
 - `x`: the user pressed Cancel.
+- `N`: an IP packet, in either direction, while the computer shares its network.
 
 The tag is a CRC-32 on the cable. Requests: `hello`, `ping`, `show`, `list`, `put`, `firmware`,
-`commit`, `remove`, `restart`, `service`, `done`, `pair`, `config`.
+`commit`, `remove`, `restart`, `service`, `done`, `pair`, `config`, `log`, `network`.
 
 `config` stores one of the four `xlinx.` settings and refuses all others ([xlinx](xlinx.md)). It takes a password only over the
 cable. No request gives settings back.
 
 A file is received into memory, written beside the old one, and then takes its place. Computers can
 change only `fonts/` and `licenses/`; apps come with the app loader. Firmware must be signed.
+
+## The computer's network over the cable
+
+    tools/bonobos.py network
+
+The device then reaches whatever the computer does, also through its VPN: for where there is no Wi-Fi, or where a
+broker at home can only be reached through the computer. It goes before Wi-Fi until Ctrl-C, and comes back by itself
+after a restart of the device or a pulled cable. `--log` shows the device's log meanwhile.
+
+- The device's side is a network interface, 192.0.2.2, whose packets are messages (`cable_network.cpp`). Names are
+  looked up through the connection in use, hence `CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF`.
+- The computer's side ends TCP and UDP and opens connections of its own (`tools/cable_network.py`), so it needs no
+  administrator, no Internet Sharing and no routes. Names are looked up by the system.
+- Nothing can reach the device from outside, so Home Assistant connects to it over Wi-Fi only. IPv6 is not passed on,
+  nor are other protocols such as ping.
+- Every app on the device can then reach what the computer reaches, except services that listen for the computer alone.
+- About 150 KB/s. No other program can use the cable at the same time, and the device tells other computers to wait.
+
+Test: `python3 -m unittest discover tools`.
 
 ## Who may use it
 

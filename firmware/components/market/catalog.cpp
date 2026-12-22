@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "github.hpp"
+#include "host_link.hpp"
 #include "os_config.hpp"
 #include "stores.hpp"
 #include "wifi_service.h"
@@ -389,7 +390,7 @@ void start()
         wifi_service_info_t wifi = {};
         wifi_service_get_info(&wifi);
         const int64_t now = esp_timer_get_time();
-        if (wifi.state == WIFI_SERVICE_CONNECTED && now > FIRST_CHECK &&
+        if ((wifi.state == WIFI_SERVICE_CONNECTED || host_link::shares_network()) && now > FIRST_CHECK &&
                 (s_last_check == 0 || now - s_last_check > CHECK_EVERY)) {
             check();
             if (automatic()) {

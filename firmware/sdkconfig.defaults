@@ -36,6 +36,8 @@ CONFIG_LWIP_TCP_RECVMBOX_SIZE=64
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=64
 CONFIG_LWIP_TCPIP_RECVMBOX_SIZE=64
 CONFIG_LWIP_TCP_SACK_OUT=y
+# Names are looked up through the connection in use: Wi-Fi, or the computer at the cable
+CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF=y
 # TLS buffers live in PSRAM to leave internal RAM for DMA.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
