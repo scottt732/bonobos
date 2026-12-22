@@ -28,6 +28,7 @@
 #define SCAN_RECORDS_MAX    32
 #define WATCH_LOOK_EVERY    3                   // Times of WATCH_US. Only on channels where this network was heard,
 #define WATCH_LOOK_FULL     10                  // but every so many looks on all
+#define SCAN_LOST_US        (15LL * 1000 * 1000)        // No search takes this long, so its end was missed
 #define POINT_KEPT_US       (30LL * 1000 * 1000)
 /* A search has to leave the channel in use. In between it goes back for this long, so that data still flows. */
 #define SCAN_HOME_MS        100
@@ -49,6 +50,7 @@ static bool s_initialized;
 static bool s_enabled;
 static bool s_started;          // esp_wifi_start() done
 static bool s_scanning;
+static int64_t s_scan_started;
 static wifi_service_state_t s_state = WIFI_SERVICE_OFF;
 static wifi_service_fail_t s_fail;
 static char s_ssid[WIFI_SERVICE_SSID_MAX];
@@ -67,7 +69,7 @@ static int s_signal;                    // Smoothed, in dBm. 0 for not measured.
 static int s_looked_at_signal;
 static int64_t s_next_look;
 static int64_t s_look_wait = ROAM_WAIT_MIN_US;
-static uint8_t s_left[6];               // The access point left last for a better one
+static uint8_t s_left[6];               // The access point before this one
 static int64_t s_left_at;               // 0 for none
 static esp_netif_t *s_netif;
 static int64_t s_connected_at;
@@ -79,8 +81,8 @@ static struct {
 static volatile bool s_watching;
 static int s_watch_ticks;
 static uint8_t s_better[6];             // What the last look found, while watching
-static uint8_t s_changed_from[6];
-static int64_t s_changed_at;            // 0 for never
+static wifi_service_roam_t s_roam;      // As of the last look
+static int s_roam_gain, s_roam_needed;
 
 static bool load_enabled(void)
 {
@@ -194,14 +196,33 @@ static wifi_service_fail_t fail_from_reason(uint8_t reason)
     }
 }
 
+/* Under the lock. The radio may also change by itself, when the access point tells it to. */
+static void set_ap(const wifi_ap_record_t *ap)
+{
+    if (strcmp((const char *)ap->ssid, (const char *)s_ap.ssid) != 0) {
+        memset(s_points, 0, sizeof(s_points));          // Of another network
+        s_left_at = 0;
+    } else if (memcmp(ap->bssid, s_ap.bssid, sizeof(ap->bssid)) != 0) {
+        memcpy(s_left, s_ap.bssid, sizeof(s_left));
+        s_left_at = esp_timer_get_time();
+        s_roam = WIFI_SERVICE_ROAM_LOOKING;
+        s_signal = 0;
+    }
+    s_ap = *ap;
+}
+
 /* Waits for the co-processor, which can take long just when Wi-Fi is bad. So never on the display's task. */
 static bool hear_ap(wifi_ap_record_t *ap)
 {
+    if (s_scanning && esp_timer_get_time() - s_scan_started > SCAN_LOST_US) {
+        ESP_LOGW(TAG, "A search never ended");
+        s_looking = s_scanning = false;
+    }
     if (s_state != WIFI_SERVICE_CONNECTED || s_scanning || esp_wifi_sta_get_ap_info(ap) != ESP_OK) {
         return false;
     }
     taskENTER_CRITICAL(&s_lock);
-    s_ap = *ap;
+    set_ap(ap);
     taskEXIT_CRITICAL(&s_lock);
     s_signal = s_signal ? (s_signal * 3 + ap->rssi) / 4 : ap->rssi;
     return true;
@@ -241,7 +262,7 @@ static uint16_t known_channels(void)
     uint16_t channels = 0;
     taskENTER_CRITICAL(&s_lock);
     for (int i = 0; i < WIFI_SERVICE_POINTS_MAX; i++) {
-        if (s_points[i].heard_at && s_points[i].point.channel <= 14) {
+        if (s_points[i].heard_at && s_points[i].point.channel >= 1 && s_points[i].point.channel <= 14) {
             channels |= 1 << s_points[i].point.channel;
         }
     }
@@ -262,6 +283,7 @@ static bool look(const wifi_ap_record_t *ap, uint16_t channels)
         .channel_bitmap.ghz_2_channels = channels,
     };
     s_looking = true;
+    s_scan_started = esp_timer_get_time();
     s_scanning = true;
     if (esp_wifi_scan_start(&scan, false) != ESP_OK) {
         s_looking = s_scanning = false;
@@ -327,8 +349,8 @@ static void roam(void)
     const wifi_ap_record_t *best = NULL;
     int own = s_signal;                 // As this look heard it, to compare like with like
     if (connected) {
-        ESP_LOGI(TAG, "Signal %d dBm from ..%02x:%02x on channel %u. Heard %u of this network:", s_signal, ap.bssid[4], ap.bssid[5],
-                 ap.primary, count);
+        ESP_LOGI(TAG, "Signal %d dBm from ..%02x:%02x on channel %u. Heard %u of this network in %d ms:", s_signal, ap.bssid[4],
+                 ap.bssid[5], ap.primary, count, (int)((esp_timer_get_time() - s_scan_started) / 1000));
     }
     for (int i = 0; connected && i < count; i++) {
         ESP_LOGI(TAG, "  ..%02x:%02x on channel %u: %d dBm", records[i].bssid[4], records[i].bssid[5], records[i].primary, records[i].rssi);
@@ -343,7 +365,13 @@ static void roam(void)
     // Two that are about as strong would otherwise take turns, each time with seconds without a connection
     const bool just_left = best && s_left_at && esp_timer_get_time() - s_left_at < ROAM_BACK_US &&
                            memcmp(best->bssid, s_left, sizeof(s_left)) == 0;
-    bool better = s_signal && s_signal <= ROAM_BELOW && best && best->rssi >= own + (just_left ? 2 * ROAM_GAIN : gain);
+    const int needed = just_left ? 2 * ROAM_GAIN : gain;
+    bool better = s_signal && s_signal <= ROAM_BELOW && best && best->rssi >= own + needed;
+    if (connected && count > 0) {
+        s_roam = !best ? WIFI_SERVICE_ROAM_ALONE : better ? WIFI_SERVICE_ROAM_SOON : WIFI_SERVICE_ROAM_NO_GAIN;
+        s_roam_gain = best ? best->rssi - own : 0;
+        s_roam_needed = needed;
+    }
     if (s_watching) {
         // With a look every few seconds, one that was heard well by chance would do. So twice in a row.
         const bool again = better && memcmp(best->bssid, s_better, sizeof(s_better)) == 0;
@@ -355,8 +383,6 @@ static void roam(void)
     }
     if (better && s_may_roam && s_may_roam()) {
         ESP_LOGI(TAG, "Changing to the best other one");
-        memcpy(s_left, ap.bssid, sizeof(s_left));
-        s_left_at = esp_timer_get_time();
         s_signal = 0;
         s_retries = 0;
         set_state(WIFI_SERVICE_CONNECTING, WIFI_SERVICE_FAIL_NONE);
@@ -436,6 +462,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             const wifi_event_sta_disconnected_t *event = data;
             ESP_LOGI(TAG, "Disconnected from %.32s, reason %u, rssi %d", (const char *)event->ssid, event->reason,
                      event->rssi);
+            s_looking = s_scanning = false;     // The end of a search may not be reported any more
             // Our own disconnects, before joining another network or switching off
             if (!s_enabled || event->reason == WIFI_REASON_ASSOC_LEAVE) {
                 break;
@@ -456,6 +483,7 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             if (fail != WIFI_SERVICE_FAIL_PASSWORD) {
                 esp_timer_stop(s_retry_timer);
                 esp_timer_start_once(s_retry_timer, RETRY_PERIOD_US);
+                s_scan_started = esp_timer_get_time();
                 s_scanning = esp_wifi_scan_start(NULL, false) == ESP_OK;    // So that the log says what there is to join
             }
             break;
@@ -478,17 +506,8 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         s_state = WIFI_SERVICE_CONNECTED;
         s_fail = WIFI_SERVICE_FAIL_NONE;
         snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&event->ip_info.ip));
-        if (have_ap && s_ap.ssid[0] && strcmp((const char *)ap.ssid, (const char *)s_ap.ssid) == 0 &&
-                memcmp(ap.bssid, s_ap.bssid, sizeof(ap.bssid)) != 0) {
-            memcpy(s_changed_from, s_ap.bssid, sizeof(s_changed_from));
-            s_changed_at = esp_timer_get_time();
-        }
-        if (have_ap && strcmp((const char *)ap.ssid, (const char *)s_ap.ssid) != 0) {
-            memset(s_points, 0, sizeof(s_points));      // Of another network
-            s_changed_at = 0;
-        }
-        s_ap = ap;
         if (have_ap) {
+            set_ap(&ap);
             strlcpy(s_ssid, (const char *)ap.ssid, sizeof(s_ssid));
         }
         s_connected_at = esp_timer_get_time();
@@ -662,6 +681,7 @@ void wifi_service_watch_signal(bool on)
     if (s_watch_timer) {
         esp_timer_stop(s_watch_timer);
         s_watch_ticks = 0;
+        memset(s_better, 0, sizeof(s_better));
         if (on) {
             esp_timer_start_periodic(s_watch_timer, WATCH_US);
         }
@@ -685,9 +705,12 @@ void wifi_service_get_details(wifi_service_details_t *details)
     details->joins = s_joins;
     details->connected = s_state == WIFI_SERVICE_CONNECTED;
     const int64_t connected_at = s_connected_at;
-    details->changed = s_changed_at != 0;
-    details->changed_s = (esp_timer_get_time() - s_changed_at) / 1000000;
-    memcpy(details->changed_from, s_changed_from, sizeof(details->changed_from));
+    details->changed = s_left_at != 0;
+    details->changed_s = (esp_timer_get_time() - s_left_at) / 1000000;
+    memcpy(details->changed_from, s_left, sizeof(details->changed_from));
+    details->roam = s_signal > ROAM_BELOW ? WIFI_SERVICE_ROAM_GOOD : s_roam == WIFI_SERVICE_ROAM_GOOD ? WIFI_SERVICE_ROAM_LOOKING : s_roam;
+    details->roam_gain = s_roam_gain;
+    details->roam_needed = s_roam_needed;
     taskEXIT_CRITICAL(&s_lock);
     if (!details->connected) {
         return;
@@ -761,6 +784,7 @@ esp_err_t wifi_service_scan(void)
     const esp_err_t ret = esp_wifi_scan_start(&scan, false);
     if (ret == ESP_OK) {
         taskENTER_CRITICAL(&s_lock);
+        s_scan_started = esp_timer_get_time();
         s_scanning = true;
         taskEXIT_CRITICAL(&s_lock);
     }

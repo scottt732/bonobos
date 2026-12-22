@@ -22,7 +22,7 @@ public:
 
 private:
     enum Fact {
-        SIGNAL, CHANGED, NETWORK, ACCESS_POINT, CHANNEL, SECURITY, IP, DHCP, NETMASK, GATEWAY, DNS, HOST, MAC, CONNECTED, FACTS
+        SIGNAL, ROAMING, CHANGED, NETWORK, ACCESS_POINT, CHANNEL, SECURITY, IP, DHCP, NETMASK, GATEWAY, DNS, HOST, MAC, CONNECTED, FACTS
     };
 
     lv_obj_t *_root = nullptr;
@@ -33,10 +33,13 @@ private:
         lv_obj_t *row, *dot, *name, *signal;
     } _points[WIFI_SERVICE_POINTS_MAX] = {};        // In range, the strongest first
     lv_timer_t *_timer = nullptr;
+    bool _watching = false;
 
     void create_points();
     void refresh();
     void refresh_points();
+    void refresh_roaming(const wifi_service_details_t &info);
+    void watch(bool on);
     void set(Fact fact, const char *text);
 };
 

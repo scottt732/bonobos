@@ -14,9 +14,11 @@
 namespace esp_brookesia::apps {
 
 static constexpr uint32_t REFRESH_MS = 2000;
+// Looking for access points slows the network down. This is enough for a walk through the house.
+static constexpr uint32_t WATCHED_MS = 5 * 60 * 1000;
 static constexpr const char *UNKNOWN = "-";
 static constexpr const char *HEADINGS[] = {
-    "Signal", "Last change of access point", "Network", "Access point", "Channel", "Security", "IP address", "DHCP", "Subnet mask", "Gateway", "DNS",
+    "Signal", "Changing access point", "Last change", "Network", "Access point", "Channel", "Security", "IP address", "DHCP", "Subnet mask", "Gateway", "DNS",
     "Host name", "MAC address", "Connected",
 };
 
@@ -66,7 +68,6 @@ WlanDetailsView::WlanDetailsView(lv_obj_t *parent, lv_event_cb_t back_cb, void *
     // Network names may be Chinese
     lv_obj_set_style_text_font(_facts[NETWORK], app_fonts::text(), LV_PART_MAIN);
     round_ui::create_title(_root, "Diagnostics", back_cb, user_data);
-    wifi_service_watch_signal(true);
     refresh();
     _timer = lv_timer_create([](lv_timer_t *timer) {
         static_cast<WlanDetailsView *>(lv_timer_get_user_data(timer))->refresh();
@@ -75,7 +76,7 @@ WlanDetailsView::WlanDetailsView(lv_obj_t *parent, lv_event_cb_t back_cb, void *
 
 WlanDetailsView::~WlanDetailsView()
 {
-    wifi_service_watch_signal(false);
+    watch(false);
     lv_timer_delete(_timer);
     lv_obj_delete(_root);
 }
@@ -102,6 +103,42 @@ void WlanDetailsView::create_points()
         lv_obj_set_flex_grow(point.name, 1);
         point.signal = round_ui::create_label(point.row, app_fonts::get(20), round_ui::COLOR_TEXT);
     }
+}
+
+void WlanDetailsView::watch(bool on)
+{
+    if (on != _watching) {
+        _watching = on;
+        wifi_service_watch_signal(on);
+        lv_label_set_text(_points_heading, on ? "Access points in range" : "Access points. Touch to look again");
+    }
+}
+
+void WlanDetailsView::refresh_roaming(const wifi_service_details_t &info)
+{
+    char text[LINE] = "";
+    switch (info.connected ? info.roam : WIFI_SERVICE_ROAM_LOOKING) {
+    case WIFI_SERVICE_ROAM_GOOD:
+        snprintf(text, sizeof(text), "Not needed, the signal is good enough");
+        break;
+    case WIFI_SERVICE_ROAM_LOOKING:
+        snprintf(text, sizeof(text), info.connected ? "Looking for a better one" : "");
+        break;
+    case WIFI_SERVICE_ROAM_ALONE:
+        snprintf(text, sizeof(text), "No other one in range");
+        break;
+    case WIFI_SERVICE_ROAM_NO_GAIN:
+        if (info.roam_gain > 0) {
+            snprintf(text, sizeof(text), "The best other one is %d dB better. It takes %d.", info.roam_gain, info.roam_needed);
+        } else {
+            snprintf(text, sizeof(text), "No better one in range");
+        }
+        break;
+    case WIFI_SERVICE_ROAM_SOON:
+        snprintf(text, sizeof(text), "Found a better one");
+        break;
+    }
+    set(ROAMING, text);
 }
 
 void WlanDetailsView::refresh_points()
@@ -144,7 +181,9 @@ void WlanDetailsView::refresh()
     wifi_service_get_details(&info);
     char text[LINE], time[32];
 
+    watch(lv_obj_get_screen(_root) == lv_screen_active() && lv_display_get_inactive_time(nullptr) < WATCHED_MS);
     refresh_points();
+    refresh_roaming(info);
     if (info.changed) {
         print_time(time, sizeof(time), info.changed_s);
         snprintf(text, sizeof(text), "From %02X:%02X, %s%s", info.changed_from[4], info.changed_from[5],

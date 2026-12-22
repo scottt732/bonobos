@@ -55,6 +55,15 @@ typedef struct {
     bool in_use;
 } wifi_service_point_t;
 
+/** Whether it changes to another access point of the network, and why not */
+typedef enum {
+    WIFI_SERVICE_ROAM_GOOD,     /*!< Not needed */
+    WIFI_SERVICE_ROAM_LOOKING,  /*!< Needed, but nothing is known yet */
+    WIFI_SERVICE_ROAM_ALONE,    /*!< No other one is in range */
+    WIFI_SERVICE_ROAM_NO_GAIN,  /*!< The best other one is not enough better */
+    WIFI_SERVICE_ROAM_SOON,     /*!< Found one */
+} wifi_service_roam_t;
+
 /** For finding out why the network is slow or gone. What is not known is empty or 0. */
 typedef struct {
     char host[WIFI_SERVICE_SSID_MAX];   /*!< Name that the router gets, and with .local the one on the network */
@@ -78,6 +87,9 @@ typedef struct {
     bool changed;               /*!< To another access point of this network, since the start */
     uint8_t changed_from[6];
     uint32_t changed_s;         /*!< How long ago */
+    wifi_service_roam_t roam;
+    int roam_gain;              /*!< How much better the best other one was, in dB */
+    int roam_needed;            /*!< and how much it takes */
 } wifi_service_details_t;
 
 /**
