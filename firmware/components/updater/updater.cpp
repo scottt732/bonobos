@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "board_id.h"
 #include "esp_app_desc.h"
 #include "esp_app_format.h"
 #include "esp_log.h"
@@ -21,9 +22,35 @@ size_t max_size()
     return slot ? slot->size : 0;
 }
 
+const char *board()
+{
+    return custom_app_desc.board;
+}
+
+static constexpr size_t APP = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+
+std::string version_of(const uint8_t *firmware, size_t size)
+{
+    esp_app_desc_t app;
+    if (size < APP + sizeof(app)) {
+        return "";
+    }
+    memcpy(&app, firmware + APP, sizeof(app));
+    return app.magic_word == ESP_APP_DESC_MAGIC_WORD ? std::string(app.version, strnlen(app.version, sizeof(app.version))) : "";
+}
+
+std::string board_of(const uint8_t *firmware, size_t size)
+{
+    board_id_t id;
+    if (size < APP + sizeof(esp_app_desc_t) + sizeof(id)) {
+        return "";
+    }
+    memcpy(&id, firmware + APP + sizeof(esp_app_desc_t), sizeof(id));
+    return id.magic == BOARD_ID_MAGIC ? std::string(id.board, strnlen(id.board, sizeof(id.board))) : "";
+}
+
 const char *save(const uint8_t *firmware, size_t size, const std::function<bool(int percent)> &progress)
 {
-    static constexpr size_t APP = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
     const esp_partition_t *slot = esp_ota_get_next_update_partition(nullptr);
     esp_app_desc_t app;
     if (!slot || size > slot->size || size < APP + sizeof(app)) {
@@ -33,6 +60,10 @@ const char *save(const uint8_t *firmware, size_t size, const std::function<bool(
     if (app.magic_word != ESP_APP_DESC_MAGIC_WORD ||
             strncmp(app.project_name, esp_app_get_description()->project_name, sizeof(app.project_name)) != 0) {
         return "That is not firmware for the device.";
+    }
+    const std::string other = board_of(firmware, size);
+    if (!other.empty() && other != board()) {
+        return "That firmware is for another board.";
     }
     esp_ota_handle_t ota;
     esp_err_t err = esp_ota_begin(slot, OTA_WITH_SEQUENTIAL_WRITES, &ota);

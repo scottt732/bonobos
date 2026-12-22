@@ -30,6 +30,8 @@
 
 #include "Settings.hpp"
 #include "Market.hpp"
+#include "github.hpp"
+#include "releases.hpp"
 #include "home_screen.hpp"
 #include "app_host.hpp"
 #include "control_panel.hpp"
@@ -252,6 +254,7 @@ extern "C" void app_main(void)
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installAppFromRegistry(inited_apps), "Install app registry failed");
 
         app_host::start(*phone);
+        github::start();
         auto *market = new esp_brookesia::apps::Market();
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(market) >= 0, "Start Market failed");
         market->start();
@@ -315,6 +318,7 @@ extern "C" void app_main(void)
 
     /* Last, as it can cover the screen at any time, unless an app objects */
     host_link::start(app_host::busy);
+    releases::start(app_host::busy);
 
     wifi_service_set_roaming([] {
         return voice::status().state == voice::State::Idle && !host_link::network_in_use() && !app_host::busy();

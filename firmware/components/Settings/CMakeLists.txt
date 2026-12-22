@@ -7,7 +7,7 @@ idf_component_register(
     SRCS  ${PROJ_SRCS_C} ${PROJ_SRCS_CPP}
     INCLUDE_DIRS ${PROJ_SRC}
     REQUIRES board_app app_services control_panel round_ui
-    PRIV_REQUIRES app_fonts dial esp_app_format esp_psram host_link licenses spi_flash voice wake_word wallpaper
+    PRIV_REQUIRES app_fonts dial esp_app_format esp_psram host_link licenses releases spi_flash voice wake_word wallpaper
 )
 
 set_source_files_properties(

@@ -41,6 +41,7 @@ first if you want it back. It doesn't touch eFuses.
 After that, send changes with `tools/bonobos.py install`. The screen shows the progress, only what changed is sent, and
 settings stay. It uses the cable or Wi-Fi: open Settings > Update on the device once and run
 `tools/bonobos.py pair <address>` (needs Python's `cryptography`). An update that doesn't get going is undone by the next restart.
+Devices can also find updates on the internet by themselves: see [docs/updates.md](docs/updates.md).
 
 `tools/bonobos.py --help` has the rest. [How the link works](docs/computer-link.md).
 

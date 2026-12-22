@@ -1,7 +1,10 @@
 #include "UpdatePage.hpp"
 
+#include <cstdio>
+
 #include "esp_app_desc.h"
 #include "host_link.hpp"
+#include "releases.hpp"
 #include "round_ui.hpp"
 
 namespace esp_brookesia::apps {
@@ -15,7 +18,8 @@ const void *UpdatePage::icon() const
 
 std::string UpdatePage::summary() const
 {
-    return std::string("Version ") + esp_app_get_description()->version;
+    const std::string newer = releases::state().version;
+    return newer.empty() ? std::string("Version ") + esp_app_get_description()->version : newer + " is available";
 }
 
 void UpdatePage::open(lv_obj_t *root)
@@ -64,17 +68,48 @@ void UpdatePage::dial(int steps)
 void UpdatePage::refresh()
 {
     host_link::set_pairing(lv_obj_is_visible(_column));
-    if (host_link::computers().size() != _shown) {
+    if (!_dialog && (host_link::computers().size() != _shown || releases::revision() != _revision)) {
         build();
     }
+}
+
+void UpdatePage::build_firmware()
+{
+    _revision = releases::revision();
+    const releases::State state = releases::state();
+    const auto note = [this](const std::string &text) { lv_label_set_text(round_ui::create_note(_column), text.c_str()); };
+    round_ui::create_section(_column, "Firmware");
+    round_ui::create_row(_column, nullptr, "Version", esp_app_get_description()->version, false);
+    if (!state.available) {
+        note("Updates come from your computer, by cable or Wi-Fi.");
+        return;
+    }
+    if (!state.version.empty()) {
+        char size[24];
+        snprintf(size, sizeof(size), "New, %.1f MB", state.size / 1e6);
+        round_ui::create_row(_column, LV_SYMBOL_DOWNLOAD, state.version.c_str(), size, false);
+        if (!state.notes.empty()) {
+            note(state.notes);
+        }
+    }
+    if (state.checking) {
+        note("Checking...");
+    } else if (!state.problem.empty()) {
+        note(state.problem);
+    } else if (state.version.empty()) {
+        note(state.checked ? "This is the newest version." : "Looks for a new version once a day.");
+    }
+    if (!state.version.empty()) {
+        round_ui::create_button(_column, nullptr, "Install", false, [](lv_event_t *) { releases::install(); }, nullptr);
+    }
+    lv_obj_t *check = round_ui::create_button(_column, LV_SYMBOL_REFRESH, "Check now", false, [](lv_event_t *) { releases::check(); }, nullptr);
+    round_ui::set_enabled(check, !state.checking);
 }
 
 void UpdatePage::build()
 {
     lv_obj_clean(_column);
-    round_ui::create_section(_column, "Firmware");
-    round_ui::create_row(_column, nullptr, "Version", esp_app_get_description()->version, false);
-    lv_label_set_text(round_ui::create_note(_column), "Updates come from your computer, by cable or Wi-Fi.");
+    build_firmware();
 
     const std::vector<std::string> computers = host_link::computers();
     _shown = computers.size();

@@ -12,6 +12,7 @@
 #include "esp_log.h"
 #include "esp_secure_boot.h"
 #include "flash_files.hpp"
+#include "app_host.hpp"
 #include "package.hpp"
 
 namespace stores {

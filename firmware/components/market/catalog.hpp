@@ -38,14 +38,9 @@ struct State {
     std::string failed, error;      // The last app that failed, and why
 };
 
-struct SignIn {
-    enum class Step { None, Starting, Waiting, Done, Failed } step = Step::None;
-    std::string code, address, error;
-};
-
 /** Checks once a day from now on, and installs updates by itself if that is on */
 void start();
-/** Rises with every change of state() or sign_in() */
+/** Rises with every change of state() or github::sign_in() */
 int revision();
 State state();
 
@@ -58,13 +53,5 @@ void forget_store(const std::string &key);
 /** These two only from the screen's task */
 bool automatic();
 void set_automatic(bool on);
-
-/** For private stores: GitHub shows a code to type on a phone, so no password is typed here */
-bool can_sign_in();
-void start_sign_in();
-void stop_sign_in();
-SignIn sign_in();
-bool signed_in();
-void sign_out();
 
 } // namespace catalog

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 
 #include "systems/phone/esp_brookesia_phone.hpp"
@@ -55,6 +56,14 @@ std::string incoming_signer(const std::string &id);
 std::string stranger(const std::string &id);
 
 std::string sha256_hex(const std::string &data);
+std::optional<std::string> read_whole_file(const std::string &path, size_t max_size);
+
+struct SignedList {
+    std::string text;           // Without its filling
+    std::string signer;         // See stores.hpp. Whether to trust them is another question.
+};
+/** The contents of a file `signature`, if the signature is right */
+std::optional<SignedList> read_signed_list(const std::string &signature);
 
 bool valid_id(const std::string &id);
 

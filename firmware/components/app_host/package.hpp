@@ -33,6 +33,5 @@ private:
 
 std::string to_hex(const std::string &data);
 std::string sha256_hex(const std::string &data);
-std::optional<std::string> read_whole_file(const std::string &path, size_t max_size);
 
 } // namespace app_host

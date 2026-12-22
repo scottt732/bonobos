@@ -1,0 +1,9 @@
+menu "BonobOS updates"
+    config BONOBOS_UPDATES
+        string "Where Settings > Update finds new firmware"
+        default "scottt732/bonobos-marketplace"
+        help
+            A repository on GitHub as owner/name, whose branch `firmware` has a folder for each board, or the
+            address of a place with the same folders. Empty for no updates from the internet. The device only takes
+            firmware that is signed with the key of the one it runs. See docs/updates.md.
+endmenu

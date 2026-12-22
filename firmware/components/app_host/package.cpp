@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "app_host.hpp"
 #include "cJSON.h"
 #include "esp_log.h"
 #include "esp_secure_boot.h"
@@ -70,31 +71,27 @@ std::optional<std::string> read_whole_file(const std::string &path, size_t max_s
     return read ? std::optional(std::move(data)) : std::nullopt;
 }
 
-namespace {
-struct Signed {
-    std::string list;           // With its filling
-    std::string signer;
-};
-}
-
-// The signed list of a folder, if the signature is right. Whether to trust the signer is another question.
-static std::optional<Signed> read_signed(const std::string &folder)
+std::optional<SignedList> read_signed_list(const std::string &signature)
 {
-    const auto signature = read_whole_file(folder + "/" + SIGNATURE, MAX_SIGNATURE);
-    if (!signature || signature->size() < 2 * BLOCK || signature->size() % BLOCK != 0) {
+    if (signature.size() < 2 * BLOCK || signature.size() % BLOCK != 0) {
         return std::nullopt;
     }
-    Signed found = {.list = signature->substr(0, signature->size() - BLOCK), .signer = {}};
-    const std::string hash = sha256(found.list);
+    const std::string list = signature.substr(0, signature.size() - BLOCK), hash = sha256(list);
     const auto blocks = std::make_unique<ets_secure_boot_signature_t>();
-    memcpy(blocks.get(), signature->data() + found.list.size(), sizeof(blocks->block[0]));
+    memcpy(blocks.get(), signature.data() + list.size(), sizeof(blocks->block[0]));
     const ets_secure_boot_sig_block_t &block = blocks->block[0];
     if (hash.empty() || block.magic_byte != ETS_SECURE_BOOT_V2_SIGNATURE_MAGIC || block.version != ESP_SECURE_BOOT_SCHEME ||
             verify_rsa_signature_block(blocks.get(), reinterpret_cast<const uint8_t *>(hash.data()), &block) != ESP_OK) {
         return std::nullopt;
     }
-    found.signer = sha256_hex(std::string(reinterpret_cast<const char *>(&block.key), sizeof(block.key)));
-    return found;
+    return SignedList{.text = list.substr(0, list.find('\xff')),
+                      .signer = sha256_hex(std::string(reinterpret_cast<const char *>(&block.key), sizeof(block.key)))};
+}
+
+static std::optional<SignedList> read_signed(const std::string &folder)
+{
+    const auto signature = read_whole_file(folder + "/" + SIGNATURE, MAX_SIGNATURE);
+    return signature ? read_signed_list(*signature) : std::nullopt;
 }
 
 std::string Package::signer_of(const std::string &folder)
@@ -120,7 +117,7 @@ std::optional<Package> Package::open(const std::string &folder, const std::strin
     package._folder = folder;
     package.id = id;
     package.signer = found->signer;
-    const std::string text = found->list.substr(0, found->list.find('\xff'));
+    const std::string &text = found->text;
     if (!text.starts_with(HEADER)) {
         return std::nullopt;
     }

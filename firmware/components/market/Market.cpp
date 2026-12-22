@@ -6,6 +6,7 @@
 #include "app_fonts.hpp"
 #include "app_host.hpp"
 #include "catalog.hpp"
+#include "github.hpp"
 #include "dial_service.h"
 #include "round_ui.hpp"
 #include "stores.hpp"
@@ -64,7 +65,7 @@ bool Market::run()
 bool Market::close()
 {
     dial_service_detach(dial_cb, this);
-    catalog::stop_sign_in();
+    github::stop_sign_in();
     if (_timer) {
         lv_timer_delete(_timer);
         _timer = nullptr;
@@ -107,7 +108,7 @@ void Market::go_back()
     } else if (_view == View::Apps) {
         notifyCoreClosed();
     } else if (_view == View::SignIn) {
-        catalog::stop_sign_in();
+        github::stop_sign_in();
         open(View::Store);
     } else {
         open(_view == View::Store ? View::Stores : View::Apps);
@@ -344,9 +345,9 @@ void Market::build_store()
         note(_column, store->problem);
     }
     if (store->sign_in) {
-        if (catalog::can_sign_in()) {
+        if (github::can_sign_in()) {
             round_ui::create_button(_column, nullptr, "Sign in", false, [](lv_event_t *e) {
-                catalog::start_sign_in();
+                github::start_sign_in();
                 self_of(e)->open(View::SignIn);
             }, this);
         } else {
@@ -370,13 +371,13 @@ void Market::build_store()
 
 void Market::build_sign_in()
 {
-    const catalog::SignIn now = catalog::sign_in();
-    if (now.step == catalog::SignIn::Step::Done) {
+    const github::SignIn now = github::sign_in();
+    if (now.step == github::SignIn::Step::Done) {
         note(_column, "Signed in. This device can read the stores you gave it, and nothing else.");
-    } else if (now.step == catalog::SignIn::Step::Failed) {
+    } else if (now.step == github::SignIn::Step::Failed) {
         note(_column, now.error, round_ui::COLOR_DANGER);
-        round_ui::create_button(_column, LV_SYMBOL_REFRESH, "Try again", false, [](lv_event_t *) { catalog::start_sign_in(); }, this);
-    } else if (now.step == catalog::SignIn::Step::Waiting) {
+        round_ui::create_button(_column, LV_SYMBOL_REFRESH, "Try again", false, [](lv_event_t *) { github::start_sign_in(); }, this);
+    } else if (now.step == github::SignIn::Step::Waiting) {
         lv_obj_t *code = round_ui::create_label(_column, app_fonts::get(36), round_ui::COLOR_TEXT);
         lv_label_set_text(code, now.code.c_str());
         note(_column, "Type this code on your phone, at " + now.address);

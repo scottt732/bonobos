@@ -13,6 +13,7 @@
 #include "flash_files.hpp"
 #include "ha_link.hpp"
 #include "haptic_service.h"
+#include "app_host.hpp"
 #include "package.hpp"
 #include "round_ui.hpp"
 #include "settings.hpp"

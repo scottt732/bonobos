@@ -23,6 +23,13 @@ void start(std::function<const char *()> busy);
 /** Whether a computer is connected over Wi-Fi now */
 bool network_in_use();
 
+/**
+ * For something else that needs the device to itself, such as an update from the internet. False while a computer does.
+ * Until release(), computers are told to wait.
+ */
+bool claim();
+void release();
+
 /** New computers can ask to connect over Wi-Fi only while this is on */
 void set_pairing(bool on);
 

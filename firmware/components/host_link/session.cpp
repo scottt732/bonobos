@@ -1,5 +1,7 @@
 #include "session.hpp"
 
+#include "host_link.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -264,7 +266,7 @@ void Session::request(const Frame &frame)
     cJSON *in = cJSON_ParseWithLength(frame.payload.data(), frame.payload.size());
     cJSON *out = cJSON_CreateObject();
     const std::string what = text_of(in, "do");
-    const char *error = !begin() ? "Another computer is using the device." : handle(what, in, out);
+    const char *error = !begin() ? "The device is busy with something else. Try again in a minute." : handle(what, in, out);
     if (error) {
         cJSON_AddStringToObject(out, "error", error);
     }
@@ -652,6 +654,20 @@ const char *Session::save_file()
 }
 
 } // namespace
+
+static const char s_someone_else = 0;
+
+bool claim()
+{
+    const void *nobody = nullptr;
+    return s_user.compare_exchange_strong(nobody, &s_someone_else);
+}
+
+void release()
+{
+    const void *us = &s_someone_else;
+    s_user.compare_exchange_strong(us, nullptr);
+}
 
 void serve(Connection &connection, const Shared &shared)
 {

@@ -135,7 +135,7 @@ void WlanDetailsView::refresh_roaming(const wifi_service_details_t &info)
         }
         break;
     case WIFI_SERVICE_ROAM_SOON:
-        snprintf(text, sizeof(text), "Found a better one");
+        snprintf(text, sizeof(text), "Found a better one. Changes once nothing needs the network.");
         break;
     }
     set(ROAMING, text);
