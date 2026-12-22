@@ -21,12 +21,12 @@ private:
 // --- Tabs, dots and pages -----------------------------------------------------------------------------------------
 
 struct TabsOptions {
-    std::string label;
-    std::string id;
-    std::vector<Choice> choices;
+    std::string label{};
+    std::string id{};
+    std::vector<Choice> choices{};
     int chosen = 0;
     int width = FILL;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 // Scrolls when there are more than fit
@@ -72,11 +72,11 @@ void paint_dots(Painter &p, Box box, int count, float at, uint32_t behind);
 int dots_height(const Theme &theme);
 
 struct CarouselOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     int width = FILL;
     int height = 0;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 // Pages beside each other. Swipe, or press and turn.
@@ -110,21 +110,21 @@ Ref<Carousel> carousel(lv_obj_t *parent, CarouselOptions options);
 // --- Lists --------------------------------------------------------------------------------------------------------
 
 struct ListItem {
-    std::string id;                 // Made from the label if left out
-    std::string label;
-    std::string detail;
+    std::string id{};               // Made from the label if left out
+    std::string label{};
+    std::string detail{};
     const Icon *icon = nullptr;
     Tone tone = Tone::Neutral;
     bool chosen = false;
 };
 
 struct ListOptions {
-    std::string title;
-    std::string id;
+    std::string title{};
+    std::string id{};
     int count = 0;
-    std::function<ListItem(int)> item;      // Asked for those that are drawn, so there can be thousands
+    std::function<ListItem(int)> item{};    // Asked for those that are drawn, so there can be thousands
     int focused = 0;
-    std::function<void(int)> on_pick;
+    std::function<void(int)> on_pick{};
 };
 
 // A list that fills the screen. It turns behind a window in the middle, where it is widest; a press picks what is
@@ -163,16 +163,16 @@ Ref<List> list(lv_obj_t *parent, ListOptions options);
 Ref<List> list(lv_obj_t *parent, std::string title, std::vector<ListItem> items, std::function<void(int)> on_pick);
 
 struct WheelOptions {
-    std::string label;
-    std::string id;
-    std::vector<std::string> items;         // Or:
+    std::string label{};
+    std::string id{};
+    std::vector<std::string> items{};       // Or:
     int count = 0;
-    std::function<std::string(int)> item;
+    std::function<std::string(int)> item{};
     int chosen = 0;
     int rows = 3;
     bool loops = false;
     int width = NATURAL;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 class Wheel final : public Component {
@@ -229,13 +229,13 @@ protected:
 };
 
 struct SelectOptions {
-    std::string label;
-    std::string id;
-    std::vector<Choice> choices;
+    std::string label{};
+    std::string id{};
+    std::vector<Choice> choices{};
     int chosen = 0;
     std::string hint = "Choose";            // While nothing is chosen
     int width = FILL;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 class Select final : public Opener {
@@ -259,18 +259,18 @@ private:
 Ref<Select> select(lv_obj_t *parent, SelectOptions options);
 
 struct MenuItem {
-    std::string label;
+    std::string label{};
     const Icon *icon = nullptr;
     Tone tone = Tone::Neutral;
-    std::function<void()> on_press;
-    std::string id;
+    std::function<void()> on_press{};
+    std::string id{};
 };
 
 struct MenuOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     const Icon *icon = nullptr;             // Alone it is a round button
-    std::vector<MenuItem> items;
+    std::vector<MenuItem> items{};
     bool radial = false;                    // Up to eight items with icons, in a circle
     Variant variant = Variant::Soft;
     bool shows_label = true;
@@ -294,11 +294,11 @@ private:
 Ref<Menu> menu(lv_obj_t *parent, MenuOptions options);
 
 struct RadialOptions {
-    std::string label;                      // In the middle until something has the focus
-    std::string id;
-    std::vector<ListItem> items;
+    std::string label{};                    // In the middle until something has the focus
+    std::string id{};
+    std::vector<ListItem> items{};
     int size = 0;                           // 0: the whole screen
-    std::function<void(int)> on_pick;
+    std::function<void(int)> on_pick{};
 };
 
 // A few things in a circle, where the dial goes around them
@@ -322,13 +322,13 @@ private:
 Ref<Radial> radial(lv_obj_t *parent, RadialOptions options);
 
 struct AccordionOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     const Icon *icon = nullptr;
-    std::string text;                       // What it hides, unless content() gets something
+    std::string text{};                     // What it hides, unless content() gets something
     bool open = false;
     bool alone = true;                      // Closes the ones beside it
-    std::function<void(bool)> on_change;
+    std::function<void(bool)> on_change{};
 };
 
 class Accordion final : public Toggling {

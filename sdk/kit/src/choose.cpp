@@ -5,16 +5,6 @@
 
 namespace kit {
 
-static int words_gap(const Theme &theme)
-{
-    return theme.metrics.tiny ? 4 : theme.px(14);
-}
-
-static const Face &body(const Theme &theme)
-{
-    return theme.metrics.tiny ? theme.fonts.small : theme.fonts.text;
-}
-
 int around(int index, int count)
 {
     return count <= 0 ? 0 : (index % count + count) % count;
@@ -85,8 +75,8 @@ Extent Tabs::measure(int width)
     _whole = 0;
     _parts.clear();
     for (const Choice &choice : choices()) {
-        const int words = choice.label.empty() ? 0 : text_width(body(t), choice.label);
-        const int icon = choice.icon ? t.icon(Size::Small) + (words ? words_gap(t) / 2 : 0) : 0;
+        const int words = choice.label.empty() ? 0 : text_width(t.body(), choice.label);
+        const int icon = choice.icon ? t.icon(Size::Small) + (words ? t.words_gap() / 2 : 0) : 0;
         _parts.push_back({_whole, 0, words + icon + 2 * pad, high});
         _whole += _parts.back().w;
     }
@@ -178,13 +168,13 @@ void Tabs::paint(Painter &p)
         const bool on = i == chosen(), pressed = pressed_stop() == i && (state() & PRESSED);
         const uint32_t color = on ? readable(t.skin.surface == Surface::Flat || t.skin.surface == Surface::Chunky ? colors.background.on : colors.primary.color, behind())
                                   : readable(pressed ? colors.background.on : colors.muted, behind());
-        const int words = choice.label.empty() ? 0 : text_width(body(t), choice.label), size = t.icon(Size::Small);
-        const int icon = choice.icon ? size + (words ? words_gap(t) / 2 : 0) : 0;
+        const int words = choice.label.empty() ? 0 : text_width(t.body(), choice.label), size = t.icon(Size::Small);
+        const int icon = choice.icon ? size + (words ? t.words_gap() / 2 : 0) : 0;
         const int start = box.x + (box.w - words - icon) / 2;
         if (choice.icon) {
             p.icon(*choice.icon, start + size / 2, box.cy(), size, color);
         }
-        p.text(body(t), choice.label, {start + icon, 0, words + 1, high - line}, Align::Left, color);
+        p.text(t.body(), choice.label, {start + icon, 0, words + 1, high - line}, Align::Left, color);
     }
     // There is more on this side
     const int beyond = focus_reach(t), soft = t.px(34);
@@ -496,14 +486,14 @@ void List::paint(Painter &p)
             const int size = t.icon(Size::Medium);
             const uint32_t color = one.tone == Tone::Neutral ? (inside ? colors.primary.color : colors.muted) : t.tone(one.tone).color;
             p.icon(*one.icon, left + size / 2, y, size, t.skin.one_bit() ? ink : dim(readable(color, ground, 3)));
-            left += size + words_gap(t);
+            left += size + t.words_gap();
         }
         if (one.chosen) {
             const int size = t.icon(Size::Small);
             p.icon(icons::check, right - size / 2, y, size, t.skin.one_bit() ? ink : dim(readable(colors.primary.color, ground, 3)), 1.4f);
-            right -= size + words_gap(t) / 2;
+            right -= size + t.words_gap() / 2;
         }
-        const Face &face = body(t);
+        const Face &face = t.body();
         if (one.detail.empty() || m.tiny) {
             p.text(face, one.label, {left, box.y, right - left, box.h}, Align::Left, dim(ink));
         } else {
@@ -904,11 +894,11 @@ Extent Select::measure(int width)
     const Theme &t = theme();
     if (width == NATURAL) {
         for (const Choice &choice : _options.choices) {
-            width = LV_MAX(width, text_width(body(t), choice.label));
+            width = LV_MAX(width, text_width(t.body(), choice.label));
         }
-        width = LV_MIN(width + t.icon(Size::Small) + 2 * t.metrics.pad + words_gap(t), t.metrics.column());
+        width = LV_MIN(width + t.icon(Size::Small) + 2 * t.metrics.pad + t.words_gap(), t.metrics.column());
     }
-    return {width, t.metrics.tiny ? t.control(Size::Medium) : LV_MAX(t.control(Size::Medium), label().empty() ? 0 : t.fonts.small.cap + body(t).cap + t.px(46))};
+    return {width, t.metrics.tiny ? t.control(Size::Medium) : LV_MAX(t.control(Size::Medium), label().empty() ? 0 : t.fonts.small.cap + t.body().cap + t.px(46))};
 }
 
 int Select::stop_radius(int) const
@@ -927,22 +917,22 @@ void Select::paint(Painter &p)
     const int pad = t.metrics.tiny ? 4 : t.metrics.pad, size = t.icon(Size::Small);
     p.icon(icons::chevron_down, bounds().w - pad - size / 2, bounds().cy(), size, t.skin.one_bit() ? look.ink : readable(colors.muted, ground, 3));
     int left = pad;
-    const int right = bounds().w - pad - size - words_gap(t);
+    const int right = bounds().w - pad - size - t.words_gap();
     const bool some = _options.chosen >= 0;
     if (some && _options.choices[static_cast<size_t>(_options.chosen)].icon) {
         const int icon = t.icon(Size::Medium);
         p.icon(*_options.choices[static_cast<size_t>(_options.chosen)].icon, left + icon / 2, bounds().cy(), icon, t.skin.one_bit() ? look.ink : readable(colors.primary.color, ground, 3));
-        left += icon + words_gap(t);
+        left += icon + t.words_gap();
     }
     const std::string value = some ? _options.choices[static_cast<size_t>(_options.chosen)].label : _options.hint;
     const uint32_t ink = some ? look.ink : readable(colors.muted, ground);
     if (label().empty() || t.metrics.tiny) {
-        p.text(body(t), value, {left, 0, right - left, bounds().h}, Align::Left, ink);
+        p.text(t.body(), value, {left, 0, right - left, bounds().h}, Align::Left, ink);
         return;
     }
-    const int words = t.fonts.small.cap + t.px(14) + body(t).cap, top = (bounds().h - words) / 2;
+    const int words = t.fonts.small.cap + t.px(14) + t.body().cap, top = (bounds().h - words) / 2;
     p.text(t.fonts.small, t.skin.capitals ? capitals(label()) : label(), {left, top, right - left, t.fonts.small.cap}, Align::Left, t.skin.one_bit() ? look.ink : readable(colors.muted, ground));
-    p.text(body(t), value, {left, top + t.fonts.small.cap + t.px(14), right - left, body(t).cap}, Align::Left, ink);
+    p.text(t.body(), value, {left, top + t.fonts.small.cap + t.px(14), right - left, t.body().cap}, Align::Left, ink);
 }
 
 Ref<Select> select(lv_obj_t *parent, SelectOptions options)
@@ -984,8 +974,8 @@ Extent Menu::measure(int)
     if (!words()) {
         return {high, high + edge_height(t)};
     }
-    const int icon = _options.icon ? t.icon(Size::Small) + words_gap(t) * 2 / 3 : 0;
-    return {LV_MIN(text_width(body(t), label()) + icon + t.icon(Size::Small) * 8 / 10 + words_gap(t) * 2 / 3 + high * 3 / 4, t.metrics.column()), high + edge_height(t)};
+    const int icon = _options.icon ? t.icon(Size::Small) + t.words_gap() * 2 / 3 : 0;
+    return {LV_MIN(text_width(t.body(), label()) + icon + t.icon(Size::Small) * 8 / 10 + t.words_gap() * 2 / 3 + high * 3 / 4, t.metrics.column()), high + edge_height(t)};
 }
 
 void Menu::paint(Painter &p)
@@ -997,14 +987,14 @@ void Menu::paint(Painter &p)
         p.icon(_options.icon ? *_options.icon : icons::more, in.cx(), in.cy(), t.icon(Size::Medium), look.ink);
         return;
     }
-    const int size = t.icon(Size::Small), gap = words_gap(t) * 2 / 3, arrow = size * 8 / 10, pad = t.control(Size::Medium) * 3 / 8;
+    const int size = t.icon(Size::Small), gap = t.words_gap() * 2 / 3, arrow = size * 8 / 10, pad = t.control(Size::Medium) * 3 / 8;
     int left = in.x + pad;
     if (_options.icon) {
         p.icon(*_options.icon, left + size / 2, in.cy(), size, look.ink);
         left += size + gap;
     }
     p.icon(icons::chevron_down, in.right() - pad - arrow / 2, in.cy(), arrow, look.ink);
-    p.text(body(t), label(), {left, in.y, in.right() - pad - arrow - gap - left, in.h}, Align::Left, look.ink);
+    p.text(t.body(), label(), {left, in.y, in.right() - pad - arrow - gap - left, in.h}, Align::Left, look.ink);
 }
 
 Ref<Menu> menu(lv_obj_t *parent, MenuOptions options)
@@ -1071,7 +1061,7 @@ void Radial::paint(Painter &p)
     const int middle = bounds().w / 2, room = bounds().w - 2 * (stop_box(0).h + (t.metrics.tiny ? 3 : t.px(56)));
     const bool some = now >= 0 && now < stops();
     const std::string &words = some ? _options.items[static_cast<size_t>(now)].label : label();
-    const Face &face = !t.metrics.tiny && text_width(t.fonts.title, words) <= room ? t.fonts.title : body(t);
+    const Face &face = !t.metrics.tiny && text_width(t.fonts.title, words) <= room ? t.fonts.title : t.body();
     const auto lines = wrap_text(face, words, room, 2);
     const int high = (static_cast<int>(lines.size()) - 1) * face.line + face.cap;
     p.lines(face, lines, {middle - room / 2, middle - high / 2, room, high + face.cap}, Align::Center, some ? t.colors().background.on : readable(t.colors().muted, behind()));
@@ -1211,9 +1201,9 @@ void Accordion::paint(Painter &p)
     if (_icon) {
         const int icon = t.icon(Size::Medium);
         p.icon(*_icon, left + icon / 2, head / 2, icon, readable(on() ? colors.primary.color : colors.muted, under, 3));
-        left += icon + words_gap(t);
+        left += icon + t.words_gap();
     }
-    p.text(body(t), label(), {left, 0, bounds().w - left - pad - size - words_gap(t), head}, Align::Left, colors.background.on);
+    p.text(t.body(), label(), {left, 0, bounds().w - left - pad - size - t.words_gap(), head}, Align::Left, colors.background.on);
     // An arrow that turns over
     const int cx = bounds().w - pad - size / 2, half = size * 30 / 100, rise = static_cast<int>(lroundf(static_cast<float>(size) * 0.15f * (1 - 2 * LV_CLAMP(0.0f, sway(), 1.0f))));
     const uint32_t color = readable(colors.muted, under, 3);

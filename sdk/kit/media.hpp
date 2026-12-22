@@ -8,8 +8,8 @@ namespace kit {
 struct TransportOptions {
     std::string id = "player";
     bool playing = false;
-    std::function<void()> on_previous, on_next;     // A button is only there if it does something
-    std::function<void(bool playing)> on_play;
+    std::function<void()> on_previous{}, on_next{}; // A button is only there if it does something
+    std::function<void(bool playing)> on_play{};
 };
 
 class Transport final : public Component {
@@ -35,11 +35,11 @@ private:
 Ref<Transport> transport(lv_obj_t *parent, TransportOptions options);
 
 struct NowPlayingOptions {
-    std::string title, artist;
+    std::string title{}, artist{};
     const lv_image_dsc_t *picture = nullptr;        // Has to stay where it is
     float seconds = 0, at = 0;                      // 0 seconds: no position, such as for radio
-    std::function<void(float at)> on_seek;          // Left out: the position is only shown
-    TransportOptions transport;
+    std::function<void(float at)> on_seek{};        // Left out: the position is only shown
+    TransportOptions transport{};
 };
 
 // A whole screen: the picture, what is playing, the buttons, and the position around the edge

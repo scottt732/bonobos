@@ -8,10 +8,10 @@
 namespace kit {
 
 struct JsonOptions {
-    std::string app;            // Its id
+    std::string app{};          // Its id
     int version = 0;            // Left out if 0
-    std::string title;          // What people call it
-    std::string boot;           // Makes the keys of contexts differ from those before a restart
+    std::string title{};        // What people call it
+    std::string boot{};         // Makes the keys of contexts differ from those before a restart
     // Marks the chosen items of lists with "on": true. xlinx's schema doesn't describe that yet, though it allows it.
     bool chosen = false;
 };

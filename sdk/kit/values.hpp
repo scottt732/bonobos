@@ -41,13 +41,13 @@ private:
 };
 
 struct SliderOptions {
-    std::string label;          // Above the track, with the value. Left out: only the track
-    std::string id;
+    std::string label{};        // Above the track, with the value. Left out: only the track
+    std::string id{};
     float value = 0, min = 0, max = 100, step = 1;
-    std::string unit;
+    std::string unit{};
     const Icon *icon = nullptr;
     int width = FILL;
-    std::function<void(float)> on_change;
+    std::function<void(float)> on_change{};
 };
 
 class Slider final : public Ranged {
@@ -69,12 +69,12 @@ private:
 Ref<Slider> slider(lv_obj_t *parent, SliderOptions options);
 
 struct RangeSliderOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     float low = 25, high = 75, min = 0, max = 100, step = 1;
-    std::string unit;
+    std::string unit{};
     int width = FILL;
-    std::function<void(float low, float high)> on_change;
+    std::function<void(float low, float high)> on_change{};
 };
 
 // From one number to another. A press while it is held goes on to the second number.
@@ -107,14 +107,14 @@ private:
 Ref<RangeSlider> range_slider(lv_obj_t *parent, RangeSliderOptions options);
 
 struct DialOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     float value = 0, min = 0, max = 100, step = 1;
-    std::string unit;
+    std::string unit{};
     const Icon *icon = nullptr;
     int size = 0;               // Across. 0: as large as the screen allows
     Tone tone = Tone::Primary;
-    std::function<void(float)> on_change;
+    std::function<void(float)> on_change{};
 };
 
 // An arc around a large number
@@ -138,12 +138,12 @@ private:
 Ref<Dial> dial(lv_obj_t *parent, DialOptions options);
 
 struct NumberOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     float value = 0, min = 0, max = 99, step = 1;
-    std::string unit;
+    std::string unit{};
     int width = NATURAL;
-    std::function<void(float)> on_change;
+    std::function<void(float)> on_change{};
 };
 
 // A number between a minus and a plus
@@ -160,11 +160,11 @@ protected:
 Ref<Number> number(lv_obj_t *parent, NumberOptions options);
 
 struct RatingOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     int value = 0, max = 5;
     const Icon *icon = nullptr;     // A star if left out
-    std::function<void(float)> on_change;
+    std::function<void(float)> on_change{};
 };
 
 class Rating final : public Ranged {
@@ -199,7 +199,7 @@ private:
 };
 
 struct ProgressOptions {
-    std::string label;              // Above the bar, with the percentage
+    std::string label{};            // Above the bar, with the percentage
     float value = 0;                // 0 to 1
     Tone tone = Tone::Primary;
     int width = FILL;
@@ -220,7 +220,7 @@ Ref<Progress> progress(lv_obj_t *parent, ProgressOptions options);
 
 struct ProgressRingOptions {
     float value = 0;                // 0 to 1
-    std::string text;               // In the middle. Left out: the percentage
+    std::string text{};             // In the middle. Left out: the percentage
     Tone tone = Tone::Primary;
     int size = 0;
 };
@@ -245,10 +245,10 @@ struct Band {
 };
 
 struct GaugeOptions {
-    std::string label;
+    std::string label{};
     float value = 0, min = 0, max = 100, step = 1;
-    std::string unit;
-    std::vector<Band> bands;        // Colours along the scale
+    std::string unit{};
+    std::vector<Band> bands{};      // Colours along the scale
     int size = 0;
 };
 
@@ -317,10 +317,10 @@ private:
 Ref<Skeleton> skeleton(lv_obj_t *parent, SkeletonShape shape, int width = FILL, int height = 0);
 
 struct StatOptions {
-    std::string label;
-    std::string value;
-    std::string unit;
-    std::string change;             // Such as "+4%"
+    std::string label{};
+    std::string value{};
+    std::string unit{};
+    std::string change{};           // Such as "+4%"
     Tone change_tone = Tone::Success;
     const Icon *icon = nullptr;
     int width = NATURAL;
@@ -342,7 +342,7 @@ private:
 Ref<Stat> stat(lv_obj_t *parent, StatOptions options);
 
 struct SparklineOptions {
-    std::vector<float> values;
+    std::vector<float> values{};
     bool bars = false;
     Tone tone = Tone::Primary;
     int width = FILL;

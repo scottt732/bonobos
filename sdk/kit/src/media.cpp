@@ -58,7 +58,7 @@ void Transport::paint(Painter &p)
         const uint8_t now = pressed_stop() == i ? state() & PRESSED : 0;
         const Look look = control_look(theme(), what == 1 ? Variant::Solid : Variant::Ghost, what == 1 ? Tone::Primary : Tone::Neutral, now, behind());
         const Box in = p.box(stop_box(i), stop_radius(i), look);
-        const int size = in.h * (what == 1 ? 46 : 52) / 100;
+        const int size = theme().metrics.tiny ? 11 : in.h * (what == 1 ? 46 : 52) / 100;
         p.icon(what == 0 ? icons::previous : what == 2 ? icons::next : _options.playing ? icons::pause : icons::play, in.cx(), in.cy(), size, look.ink);
     }
 }
@@ -208,6 +208,10 @@ void NowPlaying::paint(Painter &p)
                 const float angle = 360 * done, from = static_cast<float>(radius) - static_cast<float>(wide) / 2;
                 p.disc(circle_x(middle, from, angle), circle_y(cy, from, angle), wide / 2 + t.px(5), t.skin.one_bit() ? 0xFFFFFF : readable(colors.background.on, color, 1.5f));
             }
+        } else if (tiny) {
+            const Box line = stop_box(0);
+            p.rect({line.x, line.cy(), line.w, 1}, 0, colors.outline);
+            p.rect({line.x, line.cy() - 1, static_cast<int>(static_cast<float>(line.w) * done), 3}, 0, color);
         } else {
             const Box line = stop_box(0);
             p.track({line.x, line.cy() - ring_width(t) / 2, line.w, ring_width(t)}, 0, done, color);

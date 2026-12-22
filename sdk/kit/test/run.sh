@@ -11,6 +11,7 @@ lvgl=${LVGL:-$repo/firmware/managed_components/lvgl__lvgl}
 font="$repo/firmware/components/flash_files/fonts/Poppins.ttf"
 build=${KIT_BUILD:-${TMPDIR:-/tmp}/bonobos-kit-test}
 mkdir -p "$build"
+export ASAN_OPTIONS=detect_leaks=0      # LVGL keeps what it has until the end
 cmake -S . -B "$build" -G Ninja -DLVGL="$lvgl" > "$build/cmake.log"
 ninja -C "$build" > "$build/ninja.log" || { grep -E "error|Error" -A6 "$build/ninja.log" | head -60; exit 1; }
 if [ "$1" = pictures ]; then

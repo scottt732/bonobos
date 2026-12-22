@@ -271,6 +271,32 @@ static std::vector<Specimen> specimens()
     return all;
 }
 
+// What a very small screen makes of it, in black and white
+static std::vector<std::function<void(lv_obj_t *, Stage &)>> tiny_screens()
+{
+    return {
+        [](lv_obj_t *root, Stage &stage) {
+            lv_obj_t *in = page(root)->content();
+            toggle(in, {.label = "Fan", .on = true, .width = FILL});
+            slider(in, {.label = "Level", .value = 40, .unit = "%"});
+            stage.turn_to(button(in, {.label = "Timer", .width = FILL}).get(), 0);
+        },
+        [](lv_obj_t *root, Stage &) {
+            list(root, "Songs", {{.label = "Aurora"}, {.label = "Borealis"}, {.label = "Comet"}, {.label = "Dusk"}}, {})->show(1);
+        },
+        [](lv_obj_t *root, Stage &stage) { dialog(stage, {.title = "Delete it?", .buttons = {{.label = "No"}, {.label = "Yes"}}}); (void)root; },
+        [](lv_obj_t *root, Stage &) { lv_obj_center(keypad(root, {.label = "Code"})->obj()); },
+        [](lv_obj_t *root, Stage &stage) {
+            const auto time = time_picker(root, {.hour = 6, .minute = 45});
+            lv_obj_center(time->obj());
+            stage.focus(time.get(), 0, true);
+        },
+        [](lv_obj_t *root, Stage &) {
+            now_playing(root, {.title = "Night Drive", .artist = "Lanterns", .seconds = 230, .at = 84, .transport = {.playing = true, .on_previous = [] {}, .on_next = [] {}}});
+        },
+    };
+}
+
 int main(int count, char **arguments)
 {
     const std::string out = arguments[2], only = count > 3 ? arguments[3] : "";
@@ -293,6 +319,21 @@ int main(int count, char **arguments)
             lv_screen_load(empty);
             lv_obj_delete(screen);
         }
+    }
+    if (!only.empty() && only != "tiny") {
+        return 0;
+    }
+    sim::start(128, 64, nullptr);
+    const Fonts small(&lv_font_unscii_8, &lv_font_unscii_8, &lv_font_unscii_8, &lv_font_unscii_8);
+    int number = 0;
+    for (const auto &build : tiny_screens()) {
+        lv_obj_t *old = lv_screen_active();
+        lv_obj_t *screen = lv_obj_create(nullptr);
+        lv_screen_load(screen);
+        lv_obj_delete(old);
+        build(screen, *Stage::create(screen, {ink(), Metrics::of(128, 64, false), small, {}}));
+        sim::run(300);
+        sim::save(out + "/tiny." + std::to_string(number++) + ".ppm", {0, 0, 127, 63}, false, true);
     }
     return 0;
 }

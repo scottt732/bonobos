@@ -6,7 +6,7 @@
 namespace kit {
 
 struct BadgeOptions {
-    std::string text;               // Left out: a dot
+    std::string text{};             // Left out: a dot
     Tone tone = Tone::Primary;
     Variant variant = Variant::Solid;
 };
@@ -27,7 +27,7 @@ private:
 Ref<Badge> badge(lv_obj_t *parent, BadgeOptions options);
 
 struct AvatarOptions {
-    std::string name;                       // Its initials are drawn if there is no picture and no icon
+    std::string name{};                     // Its initials are drawn if there is no picture and no icon
     const Icon *icon = nullptr;
     const lv_image_dsc_t *picture = nullptr;    // Has to stay where it is
     Size size = Size::Medium;
@@ -54,13 +54,13 @@ std::string initials(const std::string &name);
 void paint_avatar(Painter &p, Box box, const AvatarOptions &options, uint32_t behind);      // For rows
 
 struct CardOptions {
-    std::string title;
-    std::string text;
+    std::string title{};
+    std::string text{};
     const Icon *icon = nullptr;
-    std::string id;
+    std::string id{};
     int gap = -1;
     bool flush = false;                     // Rows in it go up to its edges
-    std::function<void()> on_press;         // The whole card is a button
+    std::function<void()> on_press{};       // The whole card is a button
 };
 
 // A surface with a title, and whatever is put into content()
@@ -91,17 +91,17 @@ Ref<Card> card(lv_obj_t *parent, CardOptions options = {});
 enum class Trailing : uint8_t { None, Chevron, Switch, Check };
 
 struct RowOptions {
-    std::string label;
-    std::string detail;                     // Below the label
-    std::string value;                      // At the end
-    std::string id;
+    std::string label{};
+    std::string detail{};                   // Below the label
+    std::string value{};                    // At the end
+    std::string id{};
     const Icon *icon = nullptr;
-    std::string avatar;                     // A name, drawn as its initials
+    std::string avatar{};                   // A name, drawn as its initials
     Tone tone = Tone::Neutral;              // Of the icon, and of a label that warns
     Trailing trailing = Trailing::None;
     bool on = false;                        // For Switch and Check
-    std::function<void()> on_press;
-    std::function<void(bool)> on_change;    // For Switch and Check
+    std::function<void()> on_press{};
+    std::function<void(bool)> on_change{};  // For Switch and Check
 };
 
 // One line of a list: something before, a label with a detail, something after. Rows that follow each other are
@@ -161,7 +161,7 @@ Ref<Divider> divider(lv_obj_t *parent, std::string label = {});
 
 // Words, broken into lines
 struct TextOptions {
-    std::string text;
+    std::string text{};
     bool muted = false;
     bool title = false;
     Align align = Align::Center;
@@ -189,13 +189,13 @@ private:
 Ref<Text> text(lv_obj_t *parent, TextOptions options);
 
 struct AlertOptions {
-    std::string title;
-    std::string text;
-    std::string id;
+    std::string title{};
+    std::string text{};
+    std::string id{};
     Tone tone = Tone::Primary;
     const Icon *icon = nullptr;             // Left out: one that fits the tone
     bool can_close = false;
-    std::function<void()> on_close;
+    std::function<void()> on_close{};
 };
 
 // Something to know, in between other things
@@ -221,8 +221,8 @@ const Icon &icon_of(Tone tone);
 
 struct EmptyOptions {
     const Icon *icon = nullptr;
-    std::string title;
-    std::string text;
+    std::string title{};
+    std::string text{};
 };
 
 // What to show where there is nothing yet. Put a button below it.
@@ -242,9 +242,9 @@ private:
 Ref<Empty> empty(lv_obj_t *parent, EmptyOptions options);
 
 struct Moment {
-    std::string title;
-    std::string detail;
-    std::string time;
+    std::string title{};
+    std::string detail{};
+    std::string time{};
     Tone tone = Tone::Primary;
     bool done = true;                       // Otherwise it is still to come
 };
@@ -298,9 +298,9 @@ private:
 Ref<Breadcrumb> breadcrumb(lv_obj_t *parent, std::string label, std::vector<Choice> path, std::function<void(int)> on_choose = {});
 
 struct TableOptions {
-    std::vector<std::string> head;
-    std::vector<std::vector<std::string>> rows;
-    std::vector<Align> align;               // By column. Left if left out
+    std::vector<std::string> head{};
+    std::vector<std::vector<std::string>> rows{};
+    std::vector<Align> align{};             // By column. Left if left out
     int width = FILL;
 };
 

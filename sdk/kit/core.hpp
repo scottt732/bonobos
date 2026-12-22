@@ -295,7 +295,7 @@ private:
 // A scrolling column over the whole stage. Rows are as wide as fits a round screen, the ends have room to come to the
 // middle, and what leaves the screen fades.
 struct PageOptions {
-    std::string title;
+    std::string title{};
     int gap = -1;               // Between rows. -1: the theme's
     bool centered = false;      // For a few things: in the middle of the screen
     int height = 0;             // 0: the whole screen. Otherwise it is a sheet at its bottom

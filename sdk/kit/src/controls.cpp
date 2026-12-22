@@ -353,18 +353,13 @@ static int mark_size(const Theme &theme)
     return theme.metrics.tiny ? 9 : theme.px(30);
 }
 
-static int words_gap(const Theme &theme)
-{
-    return theme.metrics.tiny ? 4 : theme.px(14);
-}
-
 Extent Radio::measure(int width)
 {
     if (width == NATURAL) {
         for (const Choice &choice : choices()) {
             width = LV_MAX(width, text_width(theme().fonts.text, choice.label));
         }
-        width += mark_size(theme()) + words_gap(theme()) + 2 * theme().px(14);
+        width += mark_size(theme()) + theme().words_gap() + 2 * theme().px(14);
     }
     return {width, theme().control(Size::Medium) * static_cast<int>(choices().size())};
 }
@@ -399,7 +394,7 @@ void Radio::paint(Painter &p)
         if (on) {
             p.disc(cx, cy, LV_MAX(2, size / 4), line);
         }
-        const int left = pad + size + words_gap(theme());
+        const int left = pad + size + theme().words_gap();
         p.text(theme().fonts.text, choices()[static_cast<size_t>(i)].label, {left, box.y, box.w - left - pad, box.h}, Align::Left, colors.background.on);
     }
 }
@@ -469,7 +464,7 @@ Extent Switch::measure(int width)
         return {size.w, size.h};
     }
     if (width == NATURAL) {
-        width = LV_MIN(theme().metrics.column(), text_width(theme().fonts.text, label()) + words_gap(theme()) + size.w + 2 * switch_pad(theme()));
+        width = LV_MIN(theme().metrics.column(), text_width(theme().fonts.text, label()) + theme().words_gap() + size.w + 2 * switch_pad(theme()));
     }
     return {width, theme().metrics.tiny ? theme().control(Size::Medium) : LV_MAX(size.h, theme().control(Size::Small))};
 }
@@ -482,7 +477,7 @@ void Switch::paint(Painter &p)
     const Box box = {bounds().w - size.w - pad, (bounds().h - size.h) / 2, size.w, size.h};
     paint_switch(p, box, sway(), state() & PRESSED);
     if (words) {
-        p.text(theme().fonts.text, label(), {pad, 0, box.x - words_gap(theme()) - pad, bounds().h}, Align::Left, theme().colors().background.on);
+        p.text(theme().fonts.text, label(), {pad, 0, box.x - theme().words_gap() - pad, bounds().h}, Align::Left, theme().colors().background.on);
     }
 }
 
@@ -503,7 +498,7 @@ Extent Checkbox::measure(int width)
 {
     const int pad = theme().metrics.tiny ? 0 : theme().px(8);
     if (width == NATURAL) {
-        width = mark_size(theme()) + 2 * pad + (label().empty() ? 0 : words_gap(theme()) + text_width(theme().fonts.text, label()));
+        width = mark_size(theme()) + 2 * pad + (label().empty() ? 0 : theme().words_gap() + text_width(theme().fonts.text, label()));
         width = LV_MIN(width, theme().metrics.column());
     }
     return {width, theme().control(theme().metrics.tiny ? Size::Medium : Size::Small)};
@@ -525,7 +520,7 @@ void Checkbox::paint(Painter &p)
             p.rect(box.inset(box.w / 4), 0, colors.outline);
         }
     }
-    const int left = box.right() + words_gap(theme());
+    const int left = box.right() + theme().words_gap();
     p.text(theme().fonts.text, label(), {left, 0, bounds().w - left - pad, bounds().h}, Align::Left, colors.background.on);
 }
 

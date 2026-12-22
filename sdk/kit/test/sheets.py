@@ -15,7 +15,8 @@ def main():
     parts = defaultdict(dict)
     for path in drawn.glob("*.ppm"):
         name, skin = path.stem.rsplit(".", 1)
-        parts[name][int(skin)] = Image.open(path)
+        picture = Image.open(path)
+        parts[name][int(skin)] = picture.resize((picture.width * 3, picture.height * 3), Image.Resampling.NEAREST) if name == "tiny" else picture
     for name, by_skin in sorted(parts.items()):
         first = by_skin[0]
         columns = min(COLUMNS, len(by_skin))

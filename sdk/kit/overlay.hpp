@@ -35,19 +35,19 @@ private:
 };
 
 struct DialogButton {
-    std::string label;
+    std::string label{};
     Tone tone = Tone::Primary;
-    std::function<void()> on_press;         // The dialog is closed by then
-    std::string id;
+    std::function<void()> on_press{};       // The dialog is closed by then
+    std::string id{};
 };
 
 struct DialogOptions {
-    std::string title;
-    std::string text;
+    std::string title{};
+    std::string text{};
     std::string id = "dialog";
     const Icon *icon = nullptr;
     Tone tone = Tone::Primary;              // Of the icon
-    std::vector<DialogButton> buttons;      // The last is the one to press, unless that is dangerous
+    std::vector<DialogButton> buttons{};    // The last is the one to press, unless that is dangerous
     bool can_leave = true;                  // By a tap beside it, or back
 };
 
@@ -66,7 +66,7 @@ private:
 Ref<Dialog> dialog(Stage &stage, DialogOptions options);
 
 struct SheetOptions {
-    std::string title;
+    std::string title{};
     std::string id = "sheet";
     int height = 0;                         // 0: three quarters of the screen
 };
@@ -100,9 +100,9 @@ Ref<Popover> popover(Component &about, int width = 0);
 
 // The list that Select and Menu open
 struct ChooserOptions {
-    std::string id;
-    std::string owner;
-    ListOptions list;
+    std::string id{};
+    std::string owner{};
+    ListOptions list{};
     bool radial = false;
 };
 
@@ -113,11 +113,11 @@ public:
 Ref<Chooser> chooser(Stage &stage, ChooserOptions options);
 
 struct ToastOptions {
-    std::string text;
+    std::string text{};
     const Icon *icon = nullptr;
     Tone tone = Tone::Neutral;
-    std::string action;                     // Such as "Undo"
-    std::function<void()> on_action;
+    std::string action{};                   // Such as "Undo"
+    std::function<void()> on_action{};
     uint32_t ms = 3500;
 };
 

@@ -18,25 +18,25 @@ enum class Kind : uint8_t {
 };
 
 struct Item {
-    std::string id, label;
+    std::string id{}, label{};
     bool chosen = false;        // Not the same as focused: a list can be on one item while another is chosen
 };
 
 struct Affordance {
-    std::string id;             // Letters, digits, - and _, at most 64. Unique among those on the screen
-    std::string label;
+    std::string id{};           // Letters, digits, - and _, at most 64. Unique among those on the screen
+    std::string label{};
     Kind kind = Kind::Action;
     bool enabled = true;
     bool primary = false;       // The one a plain press should do, if there is one
 
-    std::string choose_from;    // Action: the list its option comes from, or empty
+    std::string choose_from{};  // Action: the list its option comes from, or empty
 
     bool on = false;            // Toggle
 
     float value = 0, min = 0, max = 100, step = 1;      // Range
-    std::string unit;
+    std::string unit{};
 
-    std::vector<Item> items;    // List: all of them, or a part around the focus
+    std::vector<Item> items{};  // List: all of them, or a part around the focus
     int items_start = 0;        // Where items[0] is in the whole list
     int focused = -1;           // In the whole list
     int total = 0;
@@ -57,7 +57,7 @@ struct Operation {
     Op op = Op::Invoke;
     int delta = 0;
     float value = 0;
-    std::string option;
+    std::string option{};
     int index = -1;
 };
 
@@ -84,9 +84,9 @@ protected:
 
 // Something open over the rest, such as a dialog
 struct Context {
-    std::string id;             // What it is
+    std::string id{};           // What it is
     uint32_t key = 0;           // This appearance of it
-    std::string owner;          // The affordance that opened it for its own use, or empty
+    std::string owner{};        // The affordance that opened it for its own use, or empty
 };
 
 class Registry {

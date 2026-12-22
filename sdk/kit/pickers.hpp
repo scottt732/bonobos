@@ -6,11 +6,11 @@
 namespace kit {
 
 struct KeypadOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     int digits = 4;                             // Done after so many. 0: any number of them, and then a key to finish
     bool secret = true;                         // Dots instead of digits
-    std::function<void(const std::string &)> on_done;
+    std::function<void(const std::string &)> on_done{};
 };
 
 // Digits, in a grid that fits a circle
@@ -42,12 +42,12 @@ private:
 Ref<Keypad> keypad(lv_obj_t *parent, KeypadOptions options);
 
 struct TimeOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     int hour = 0, minute = 0;
     int step = 1;                               // Minutes
     bool twelve = false;                        // 1 to 12, with AM and PM
-    std::function<void(int hour, int minute)> on_change;
+    std::function<void(int hour, int minute)> on_change{};
 };
 
 // Two wheels. Press to set the hours, once more for the minutes.
@@ -84,12 +84,12 @@ private:
 Ref<TimePicker> time_picker(lv_obj_t *parent, TimeOptions options);
 
 struct ColorOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     int hue = 0;                                // 0 to 359
     int light = 50;                             // 0 is black, 50 the pure colour, 100 white
     int size = 0;                               // Across. 0: as large as the screen allows
-    std::function<void(uint32_t rgb)> on_change;
+    std::function<void(uint32_t rgb)> on_change{};
 };
 
 // A ring of hues around the colour. Press to set the hue, once more for how light it is.
@@ -135,14 +135,14 @@ int weekday_of(const Date &date);               // 0 is Sunday
 Date days_after(Date date, int days);
 
 struct CalendarOptions {
-    std::string label;
-    std::string id;
-    Date date;
+    std::string label{};
+    std::string id{};
+    Date date{};
     int first_weekday = 1;                      // 0 is Sunday, 1 Monday
-    std::vector<std::string> months;            // Twelve names. English if left out
-    std::vector<std::string> weekdays;          // Seven short names, from Sunday
-    std::function<bool(const Date &)> marked;   // A dot under days with something on them
-    std::function<void(const Date &)> on_change;
+    std::vector<std::string> months{};          // Twelve names. English if left out
+    std::vector<std::string> weekdays{};        // Seven short names, from Sunday
+    std::function<bool(const Date &)> marked{}; // A dot under days with something on them
+    std::function<void(const Date &)> on_change{};
 };
 
 // One month. Press, and the dial goes from day to day, also into the next month.

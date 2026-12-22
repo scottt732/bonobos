@@ -29,7 +29,7 @@ private:
 };
 
 struct Choice {
-    std::string id, label;
+    std::string id{}, label{};
     const Icon *icon = nullptr;
 };
 
@@ -58,15 +58,15 @@ private:
 // --- Buttons ------------------------------------------------------------------------------------------------------
 
 struct ButtonOptions {
-    std::string label;              // Without one but with an icon it is a circle: then give it an id
-    std::string id;                 // Made from the label if left out
+    std::string label{};            // Without one but with an icon it is a circle: then give it an id
+    std::string id{};               // Made from the label if left out
     const Icon *icon = nullptr;
     Variant variant = Variant::Solid;
     Tone tone = Tone::Primary;
     Size size = Size::Medium;
     int width = NATURAL;
     bool primary = false;           // What a plain press should do, for xlinx
-    std::function<void()> on_press;
+    std::function<void()> on_press{};
 };
 
 class Button final : public Component {
@@ -98,13 +98,13 @@ Ref<Button> icon_button(lv_obj_t *parent, const Icon &icon, std::string label, s
 // --- Choosing one -------------------------------------------------------------------------------------------------
 
 struct SegmentedOptions {
-    std::string label;
-    std::string id;
-    std::vector<Choice> choices;
+    std::string label{};
+    std::string id{};
+    std::vector<Choice> choices{};
     int chosen = 0;
     Size size = Size::Medium;
     int width = NATURAL;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 // A few choices in one bar. Also a group of buttons.
@@ -126,12 +126,12 @@ private:
 Ref<Segmented> segmented(lv_obj_t *parent, SegmentedOptions options);
 
 struct RadioOptions {
-    std::string label;
-    std::string id;
-    std::vector<Choice> choices;
+    std::string label{};
+    std::string id{};
+    std::vector<Choice> choices{};
     int chosen = 0;
     int width = FILL;
-    std::function<void(int)> on_change;
+    std::function<void(int)> on_change{};
 };
 
 class Radio final : public Choosing {
@@ -149,12 +149,12 @@ Ref<Radio> radio(lv_obj_t *parent, RadioOptions options);
 // --- On and off ---------------------------------------------------------------------------------------------------
 
 struct SwitchOptions {
-    std::string label;              // Drawn to the left if there is one and `shows_label`
-    std::string id;
+    std::string label{};            // Drawn to the left if there is one and `shows_label`
+    std::string id{};
     bool on = false;
     bool shows_label = true;
     int width = NATURAL;
-    std::function<void(bool)> on_change;
+    std::function<void(bool)> on_change{};
 };
 
 class Switch final : public Toggling {
@@ -173,11 +173,11 @@ Extent switch_size(const Theme &theme);
 void paint_switch(Painter &p, Box box, float on, bool pressed);      // For rows
 
 struct CheckboxOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     bool on = false;
     int width = NATURAL;
-    std::function<void(bool)> on_change;
+    std::function<void(bool)> on_change{};
 };
 
 class Checkbox final : public Toggling {
@@ -191,11 +191,11 @@ protected:
 Ref<Checkbox> checkbox(lv_obj_t *parent, CheckboxOptions options);
 
 struct ChipOptions {
-    std::string label;
-    std::string id;
+    std::string label{};
+    std::string id{};
     const Icon *icon = nullptr;
     bool on = false;
-    std::function<void(bool)> on_change;
+    std::function<void(bool)> on_change{};
 };
 
 // A small thing to switch on, such as a filter

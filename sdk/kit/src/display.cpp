@@ -5,16 +5,6 @@
 
 namespace kit {
 
-static int words_gap(const Theme &theme)
-{
-    return theme.metrics.tiny ? 4 : theme.px(14);
-}
-
-static const Face &body(const Theme &theme)
-{
-    return theme.metrics.tiny ? theme.fonts.small : theme.fonts.text;
-}
-
 static int lines_height(const Face &face, size_t lines)
 {
     return lines == 0 ? 0 : static_cast<int>(lines - 1) * face.line + face.cap;
@@ -184,11 +174,11 @@ void Card::restyled()
 int Card::head(int width)
 {
     const Theme &t = theme();
-    const int icon = _options.icon ? t.icon(Size::Medium) + words_gap(t) : 0;
+    const int icon = _options.icon ? t.icon(Size::Medium) + t.words_gap() : 0;
     _lines = _options.text.empty() ? std::vector<std::string>{} : wrap_text(t.fonts.small, _options.text, width - 2 * t.metrics.pad - icon, t.text.message_lines);
-    int high = _options.title.empty() ? 0 : body(t).cap;
+    int high = _options.title.empty() ? 0 : t.body().cap;
     if (!_lines.empty()) {
-        high += (high ? words_gap(t) : 0) + lines_height(t.fonts.small, _lines.size());
+        high += (high ? t.words_gap() : 0) + lines_height(t.fonts.small, _lines.size());
     }
     return _options.icon ? LV_MAX(high, t.icon(Size::Medium)) : high;
 }
@@ -199,7 +189,7 @@ Extent Card::measure(int width)
     const int pad = t.metrics.pad, words = head(width);
     int high = words ? words + 2 * pad : 0;
     if (_content) {
-        const int sides = _options.flush ? 0 : pad, top = words ? words + pad + (_options.flush ? pad / 2 : words_gap(t)) : _options.flush ? 0 : pad;
+        const int sides = _options.flush ? 0 : pad, top = words ? words + pad + (_options.flush ? pad / 2 : t.words_gap()) : _options.flush ? 0 : pad;
         lv_obj_set_width(_content, width - 2 * sides);
         lv_obj_set_pos(_content, sides, top);
         lv_obj_update_layout(_content);
@@ -220,15 +210,15 @@ void Card::paint(Painter &p)
     const int pad = t.metrics.pad;
     int left = in.x + pad, top = in.y + pad;
     if (_options.icon) {
-        const int size = t.icon(Size::Medium), room = _options.title.empty() || _lines.empty() ? in.h : body(t).cap + 2 * pad;
-        p.icon(*_options.icon, left + size / 2, _content ? top + LV_MAX(size, body(t).cap) / 2 : in.y + room / 2, size, readable(t.colors().primary.color, look.fill, 3));
-        left += size + words_gap(t);
+        const int size = t.icon(Size::Medium), room = _options.title.empty() || _lines.empty() ? in.h : t.body().cap + 2 * pad;
+        p.icon(*_options.icon, left + size / 2, _content ? top + LV_MAX(size, t.body().cap) / 2 : in.y + room / 2, size, readable(t.colors().primary.color, look.fill, 3));
+        left += size + t.words_gap();
     }
     const int width = in.right() - pad - left;
     if (!_options.title.empty()) {
-        const int high = _options.icon && _lines.empty() ? LV_MAX(t.icon(Size::Medium), body(t).cap) : body(t).cap;
-        p.text(body(t), _options.title, {left, top, width, high}, Align::Left, look.ink);
-        top += high + words_gap(t);
+        const int high = _options.icon && _lines.empty() ? LV_MAX(t.icon(Size::Medium), t.body().cap) : t.body().cap;
+        p.text(t.body(), _options.title, {left, top, width, high}, Align::Left, look.ink);
+        top += high + t.words_gap();
     }
     p.lines(t.fonts.small, _lines, {left, top, width, in.h}, Align::Left, readable(t.colors().muted, look.fill));
 }
@@ -303,13 +293,13 @@ Extent Row::measure(int width)
     const Theme &t = theme();
     int room = width - 2 * row_pad(t);
     if (_options.icon || !_options.avatar.empty()) {
-        room -= (_options.icon ? t.icon(Size::Medium) : t.control(Size::Small)) + words_gap(t);
+        room -= (_options.icon ? t.icon(Size::Medium) : t.control(Size::Small)) + t.words_gap();
     }
     if (_options.trailing != Trailing::None) {
-        room -= (_options.trailing == Trailing::Switch ? switch_size(t).w : t.icon(Size::Small)) + words_gap(t);
+        room -= (_options.trailing == Trailing::Switch ? switch_size(t).w : t.icon(Size::Small)) + t.words_gap();
     }
     _lines = _options.detail.empty() || t.metrics.tiny ? std::vector<std::string>{} : wrap_text(t.fonts.small, _options.detail, room, t.text.detail_lines);
-    const int words = body(t).cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
+    const int words = t.body().cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
     return {width, LV_MAX(t.control(Size::Medium) + (t.metrics.tiny ? 0 : t.px(4)), words + 2 * t.px(18))};
 }
 
@@ -323,7 +313,7 @@ void Row::paint(Painter &p)
     const Theme &t = theme();
     const Colors &colors = t.colors();
     const uint32_t under = behind();
-    const int pad = row_pad(t), gap = words_gap(t);
+    const int pad = row_pad(t), gap = t.words_gap();
     const bool danger = _options.tone == Tone::Danger;
     if (stops() && (state() & PRESSED)) {
         p.rect(bounds(), stop_radius(0), mix(under, colors.background.on, t.skin.states.pressed_mix / 2 + 4));
@@ -352,7 +342,7 @@ void Row::paint(Painter &p)
         right -= size + gap / 2;
     }
     const uint32_t ink = danger ? readable(colors.danger.color, under) : colors.background.on;
-    const int words = body(t).cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
+    const int words = t.body().cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
     const int top = (bounds().h - words) / 2;
     int end = right;
     if (!_options.value.empty()) {
@@ -360,8 +350,8 @@ void Row::paint(Painter &p)
         p.text(t.fonts.small, _options.value, {right - wide, 0, wide, bounds().h}, Align::Right, readable(colors.muted, under));
         end -= wide + gap;
     }
-    p.text(body(t), label(), {left, top, end - left, body(t).cap}, Align::Left, ink);
-    p.lines(t.fonts.small, _lines, {left, top + body(t).cap + t.px(12), end - left, bounds().h}, Align::Left, readable(colors.muted, under));
+    p.text(t.body(), label(), {left, top, end - left, t.body().cap}, Align::Left, ink);
+    p.lines(t.fonts.small, _lines, {left, top + t.body().cap + t.px(12), end - left, bounds().h}, Align::Left, readable(colors.muted, under));
 
     // The line to the row below, unless the focus is there
     const uint32_t at = lv_obj_get_index(obj()) + 1;
@@ -428,7 +418,7 @@ void Section::paint(Painter &p)
     const uint32_t color = readable(t.colors().muted, behind());
     const int pad = row_pad(t), high = t.fonts.small.cap, top = bounds().h - high - (t.metrics.tiny ? 1 : t.px(6));
     const int wide = _value.empty() ? 0 : text_width(t.fonts.small, _value);
-    p.text(t.fonts.small, t.skin.capitals ? capitals(label()) : label(), {pad, top, bounds().w - 2 * pad - wide - (wide ? words_gap(t) : 0), high}, Align::Left, color);
+    p.text(t.fonts.small, t.skin.capitals ? capitals(label()) : label(), {pad, top, bounds().w - 2 * pad - wide - (wide ? t.words_gap() : 0), high}, Align::Left, color);
     p.text(t.fonts.small, _value, {bounds().w - pad - wide, top, wide, high}, Align::Left, color);
 }
 
@@ -452,7 +442,7 @@ void Divider::paint(Painter &p)
     const Theme &t = theme();
     const uint32_t color = t.colors().outline;
     const int high = LV_MAX(1, t.skin.surface == Surface::Hairline ? 1 : t.px(2)), y = bounds().cy() - high / 2;
-    const int words = label().empty() || t.metrics.tiny ? 0 : text_width(t.fonts.small, label()) + 2 * words_gap(t), half = (bounds().w - words) / 2;
+    const int words = label().empty() || t.metrics.tiny ? 0 : text_width(t.fonts.small, label()) + 2 * t.words_gap(), half = (bounds().w - words) / 2;
     p.rect({0, y, words ? half : bounds().w, high}, 0, color);
     if (words) {
         p.rect({bounds().w - half, y, half, high}, 0, color);
@@ -528,9 +518,9 @@ Alert::Alert(lv_obj_t *parent, AlertOptions options)
 Extent Alert::measure(int width)
 {
     const Theme &t = theme();
-    const int pad = t.metrics.pad * 8 / 10, icon = t.icon(Size::Medium) + words_gap(t), close = _options.can_close ? t.control(Size::Small) - pad / 2 : 0;
+    const int pad = t.metrics.pad * 8 / 10, icon = t.icon(Size::Medium) + t.words_gap(), close = _options.can_close ? t.control(Size::Small) - pad / 2 : 0;
     _lines = _options.text.empty() ? std::vector<std::string>{} : wrap_text(t.fonts.small, _options.text, width - 2 * pad - icon - close, t.text.message_lines);
-    const int words = (_options.title.empty() ? 0 : body(t).cap + (_lines.empty() ? 0 : t.px(14))) + lines_height(t.fonts.small, _lines.size());
+    const int words = (_options.title.empty() ? 0 : t.body().cap + (_lines.empty() ? 0 : t.px(14))) + lines_height(t.fonts.small, _lines.size());
     return {width, LV_MAX(LV_MAX(words, t.icon(Size::Medium)) + 2 * pad, _options.can_close ? t.control(Size::Small) : 0)};
 }
 
@@ -553,15 +543,15 @@ void Alert::paint(Painter &p)
     } else {
         p.rect(bounds(), radius, fill);
     }
-    const int size = t.icon(Size::Medium), left = pad + size + words_gap(t);
-    const int words = (_options.title.empty() ? 0 : body(t).cap + (_lines.empty() ? 0 : t.px(14))) + lines_height(t.fonts.small, _lines.size());
+    const int size = t.icon(Size::Medium), left = pad + size + t.words_gap();
+    const int words = (_options.title.empty() ? 0 : t.body().cap + (_lines.empty() ? 0 : t.px(14))) + lines_height(t.fonts.small, _lines.size());
     int top = (bounds().h - words) / 2;
-    const Face &first = _options.title.empty() ? t.fonts.small : body(t);
+    const Face &first = _options.title.empty() ? t.fonts.small : t.body();
     p.icon(_options.icon ? *_options.icon : icon_of(_options.tone), pad + size / 2, _lines.empty() ? bounds().cy() : top + first.cap / 2, size, readable(color, fill, 3), 1.2f);
     const int width = bounds().w - left - pad - (_options.can_close ? t.control(Size::Small) - pad / 2 : 0);
     if (!_options.title.empty()) {
-        p.text(body(t), _options.title, {left, top, width, body(t).cap}, Align::Left, readable(colors.background.on, fill));
-        top += body(t).cap + t.px(14);
+        p.text(t.body(), _options.title, {left, top, width, t.body().cap}, Align::Left, readable(colors.background.on, fill));
+        top += t.body().cap + t.px(14);
     }
     p.lines(t.fonts.small, _lines, {left, top, width, bounds().h}, Align::Left, readable(lines ? colors.muted : mix(colors.background.on, fill, 15), fill));
     if (_options.can_close) {
@@ -650,7 +640,7 @@ void Timeline::set(std::vector<Moment> moments)
 
 static int moment_height(const Theme &theme, const Moment &moment)
 {
-    return body(theme).cap + (moment.detail.empty() || theme.metrics.tiny ? 0 : theme.px(12) + theme.fonts.small.cap) + (theme.metrics.tiny ? 5 : theme.px(32));
+    return theme.body().cap + (moment.detail.empty() || theme.metrics.tiny ? 0 : theme.px(12) + theme.fonts.small.cap) + (theme.metrics.tiny ? 5 : theme.px(32));
 }
 
 Extent Timeline::measure(int width)
@@ -666,11 +656,11 @@ void Timeline::paint(Painter &p)
 {
     const Theme &t = theme();
     const Colors &colors = t.colors();
-    const int dot = t.metrics.tiny ? 2 : t.px(8), x = dot + row_pad(t) / 2, left = x + dot + words_gap(t), stroke = LV_MAX(1, t.stroke());
+    const int dot = t.metrics.tiny ? 2 : t.px(8), x = dot + row_pad(t) / 2, left = x + dot + t.words_gap(), stroke = LV_MAX(1, t.stroke());
     int top = t.metrics.tiny ? 0 : t.px(6);
     for (size_t i = 0; i < _moments.size(); i++) {
         const Moment &moment = _moments[i];
-        const int high = moment_height(t, moment), cy = top + body(t).cap / 2;
+        const int high = moment_height(t, moment), cy = top + t.body().cap / 2;
         if (i + 1 < _moments.size()) {
             p.rect({x - stroke / 2, cy + dot + t.px(4), stroke, high - 2 * dot - 2 * t.px(4)}, 0, readable(colors.outline, behind(), 1.5f));
         }
@@ -682,11 +672,11 @@ void Timeline::paint(Painter &p)
         }
         const int wide = moment.time.empty() ? 0 : text_width(t.fonts.small, moment.time);
         const int right = bounds().w - row_pad(t);
-        p.text(t.fonts.small, moment.time, {right - wide, top, wide, body(t).cap}, Align::Right, readable(colors.muted, behind()));
-        p.text(body(t), moment.title, {left, top, right - left - wide - (wide ? words_gap(t) : 0), body(t).cap}, Align::Left,
+        p.text(t.fonts.small, moment.time, {right - wide, top, wide, t.body().cap}, Align::Right, readable(colors.muted, behind()));
+        p.text(t.body(), moment.title, {left, top, right - left - wide - (wide ? t.words_gap() : 0), t.body().cap}, Align::Left,
                moment.done ? colors.background.on : readable(colors.muted, behind()));
         if (!t.metrics.tiny) {
-            p.text(t.fonts.small, moment.detail, {left, top + body(t).cap + t.px(12), right - left, t.fonts.small.cap}, Align::Left, readable(colors.muted, behind()));
+            p.text(t.fonts.small, moment.detail, {left, top + t.body().cap + t.px(12), right - left, t.fonts.small.cap}, Align::Left, readable(colors.muted, behind()));
         }
         top += high;
     }

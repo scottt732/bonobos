@@ -51,7 +51,7 @@ Box Keypad::stop_box(int stop) const
 {
     const int size = key_size(theme()), gap = key_gap(theme()), place = place_of(stop);
     if (theme().metrics.tiny) {
-        return {place % 6 * (size * 3 / 2 + gap), keypad_head(theme()) + gap + place / 6 * (size + gap), size * 3 / 2, size};
+        return {stop % 6 * (size * 3 / 2 + gap), keypad_head(theme()) + gap + stop / 6 * (size + gap), size * 3 / 2, size};
     }
     return {place % 3 * (size + 2 * gap), keypad_head(theme()) + place / 3 * (size + gap), size, size};
 }
@@ -135,6 +135,8 @@ void Keypad::paint(Painter &p)
         const Box in = p.box(box, stop_radius(i), look);
         if (digit) {
             p.text(tiny ? t.fonts.small : t.fonts.title, key_of(place), in, Align::Center, look.ink);
+        } else if (tiny && place == 11) {
+            p.text(t.fonts.small, "<", in, Align::Center, look.ink);
         } else {
             p.icon(place == 9 ? icons::check : icons::backspace, in.cx(), in.cy(), tiny ? 9 : t.icon(Size::Medium), look.ink);
         }

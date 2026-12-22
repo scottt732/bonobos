@@ -155,6 +155,8 @@ struct Theme {
     int stroke() const { return px(skin.stroke); }
     int card_radius() const { return metrics.tiny ? (skin.card_radius ? 2 : 0) : px(skin.card_radius); }
     int control_radius(int height) const { return height * skin.control_round / 200; }
+    int words_gap() const { return metrics.tiny ? 4 : px(14); }                         // Between a control and its words
+    const Face &body() const { return metrics.tiny ? fonts.small : fonts.text; }
     int track_width() const { return metrics.tiny ? 5 : px(skin.track_width); }
     Role tone(Tone tone) const;
     // 0 when nothing should move

@@ -4,11 +4,6 @@
 
 namespace kit {
 
-static int words_gap(const Theme &theme)
-{
-    return theme.metrics.tiny ? 4 : theme.px(14);
-}
-
 // --- Overlay ------------------------------------------------------------------------------------------------------
 
 Overlay::Overlay(Stage &stage, const std::string &id, const std::string &owner, bool can_leave)
@@ -324,7 +319,7 @@ void Toast::go()
 
 int Toast::icon_room() const
 {
-    return _options.icon || _options.tone != Tone::Neutral ? theme().icon(Size::Small) + words_gap(theme()) * 2 / 3 : 0;
+    return _options.icon || _options.tone != Tone::Neutral ? theme().icon(Size::Small) + theme().words_gap() * 2 / 3 : 0;
 }
 
 Extent Toast::measure(int)
@@ -333,7 +328,7 @@ Extent Toast::measure(int)
     const Face &face = t.fonts.small;
     const int pad = t.metrics.tiny ? 4 : t.px(22), ends = t.metrics.tiny ? 3 : t.px(18);
     const int top = t.metrics.inset_top + (t.metrics.tiny ? 0 : t.metrics.round ? t.px(58) : t.px(16));
-    const int action = _options.action.empty() ? 0 : text_width(face, _options.action) + words_gap(t);
+    const int action = _options.action.empty() ? 0 : text_width(face, _options.action) + t.words_gap();
     const int most = LV_MIN(t.metrics.free_width(top + t.px(10), top + 2 * ends + face.line + face.cap) - t.px(4), t.metrics.column());
     _lines = wrap_text(face, _options.text, most - 2 * pad - icon_room() - action, 2);
     int width = 0;
