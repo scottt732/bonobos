@@ -28,7 +28,6 @@ static const Store OFFICIAL = {
 
 static std::mutex s_mutex;
 static std::vector<Store> s_added;
-static std::string s_own;
 
 static std::string path(const char *name)
 {
@@ -41,13 +40,19 @@ static std::string text_of(const cJSON *item, const char *name)
     return text ? text : "";
 }
 
+const std::string &own_key()
+{
+    static const std::string s_key = [] {
+        esp_image_sig_public_key_digests_t keys = {};
+        const bool found = esp_secure_boot_get_signature_blocks_for_running_app(true, &keys) == ESP_OK && keys.num_digests > 0;
+        return found ? app_host::to_hex(std::string(reinterpret_cast<const char *>(keys.key_digests[0]), 32)) : std::string();
+    }();
+    return s_key;
+}
+
 void load()
 {
     std::lock_guard<std::mutex> lock(s_mutex);
-    esp_image_sig_public_key_digests_t keys = {};
-    if (esp_secure_boot_get_signature_blocks_for_running_app(true, &keys) == ESP_OK && keys.num_digests > 0) {
-        s_own = app_host::to_hex(std::string(reinterpret_cast<const char *>(keys.key_digests[0]), 32));
-    }
     const auto saved = app_host::read_whole_file(path("stores.json"), MAX_FILE);
     cJSON *root = saved ? cJSON_ParseWithLength(saved->data(), saved->size()) : nullptr;
     const cJSON *item;
@@ -88,18 +93,13 @@ static bool save()
     return saved;
 }
 
-const std::string &own_key()
-{
-    return s_own;
-}
-
 bool trusted(const std::string &key)
 {
     if (key.size() != KEY_SIZE) {
         return false;
     }
     std::lock_guard<std::mutex> lock(s_mutex);
-    return key == s_own || key == OFFICIAL.key ||
+    return key == own_key() || key == OFFICIAL.key ||
            std::any_of(s_added.begin(), s_added.end(), [&](const Store &store) { return store.key == key; });
 }
 
@@ -114,7 +114,7 @@ std::vector<Store> list()
 bool add(const Store &store)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
-    if (store.key.size() != KEY_SIZE || store.key == OFFICIAL.key || store.key == s_own) {
+    if (store.key.size() != KEY_SIZE || store.key == OFFICIAL.key || store.key == own_key()) {
         return false;
     }
     const std::vector<Store> before = s_added;

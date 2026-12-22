@@ -172,9 +172,10 @@ void keep_log()
     log_keeper::start();
 }
 
-void start(std::function<const char *()> busy)
+void start(std::function<const char *()> busy, std::function<void()> before_change)
 {
     s_shared.busy = std::move(busy);
+    s_shared.before_change = std::move(before_change);
     s_shared.pairing = [] {
         return s_pairing.load();
     };

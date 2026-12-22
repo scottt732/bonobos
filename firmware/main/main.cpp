@@ -119,8 +119,8 @@ static void tell_home_assistant(const wifi_service_info_t &wifi)
 /*
  * ESP-IDF 6.1 picks a cache setting with which the ESP32-P4 can fail to reach its memory while the other core waits in a
  * short loop: "Store access fault" at good addresses, mostly at the first start after an update, which undoes the update.
- * This sets the L1 data cache back to what the chip starts with, before the second core matters. Not needed any more once
- * ESP-IDF has its own fix: https://github.com/espressif/esp-idf/issues/19369
+ * This sets the L1 data cache back to what the chip starts with, before the second core matters. Written for ESP-IDF 6.1.1,
+ * and not needed any more once that has its own fix: https://github.com/espressif/esp-idf/issues/19369
  */
 __attribute__((constructor(101))) static void avoid_cache_livelock()
 {
@@ -330,7 +330,7 @@ extern "C" void app_main(void)
     }
 
     /* Last, as it can cover the screen at any time, unless an app objects */
-    host_link::start(app_host::busy);
+    host_link::start(app_host::busy, releases::forget_replaced);
     releases::start(app_host::busy);
 
     wifi_service_set_roaming([] {

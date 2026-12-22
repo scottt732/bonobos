@@ -30,6 +30,7 @@ public:
 
 struct Shared {
     std::function<const char *()> busy;
+    std::function<void()> before_change;
     std::function<bool()> pairing;
 };
 

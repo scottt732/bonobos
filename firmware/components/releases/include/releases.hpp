@@ -26,6 +26,12 @@ struct State {
 void recover();
 
 /**
+ * What the last update replaced isn't needed any more. Call before something else changes the files or the firmware, on a
+ * stack in internal RAM.
+ */
+void forget_replaced();
+
+/**
  * Looks once a day from now on. Call after github::start().
  *
  * @param busy  Says why the screen must not be covered now, or null. Called from other tasks.

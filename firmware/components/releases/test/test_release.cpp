@@ -36,6 +36,7 @@ int main()
     for (const char *wrong : {"", "version v0.3.0\n", "size 5\n", "version x\nsize 5\n", "version v0.3.0\nsize 5x\n", "version v0.3.0\nsize -5\n"}) {
         CHECK(!read_list(BOARD + wrong + H + " bonobos.bin\n", "knob"));
     }
+    CHECK(!read_list(START + "note a\x1b\n" + H + " bonobos.bin\n", "knob"));
     CHECK(!read_list(START + "note " + std::string(601, 'n') + "\n" + H + " bonobos.bin\n", "knob"));
 
     CHECK(!read_list(START + H + " bonobos.bin\n", "other"));                   // Another board

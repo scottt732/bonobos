@@ -51,7 +51,7 @@ static const char *const UNREACHABLE = "Updates can't be reached right now.";
 static const char *const LOST = "The download didn't finish. Try again.";
 static const char *const CHANGED = "The update is just being published. Try again in a few minutes.";
 static const char *const FULL = "There is no room for it. Remove an app first.";
-static const char *const SETTLING = "The last update is still settling in. Try again in a minute.";
+static const char *const SETTLING = "The last update is still settling in. It takes a minute, or a few without Wi-Fi.";
 static const char *const CANCELLED = "";                    // By the person, who knows
 
 static std::mutex s_mutex;
@@ -226,19 +226,9 @@ static void remove_others(const Release &release)
     }
 }
 
-// The files are as before after this, apart from ones that are new and in nobody's way
-static void put_back()
+void forget_replaced()
 {
-    std::vector<std::string> kept;
-    list_files(KEPT_FILES, kept);
-    for (const std::string &path : kept) {
-        const std::string home = path.substr(strlen(KEPT_FILES) + 1);
-        ESP_LOGW(TAG, "Putting back %s: %s", home.c_str(), move(path, home) ? "done" : "failed");
-    }
-}
-
-static void forget()
-{
+    s_unfinished = false;
     std::vector<std::string> kept;
     list_files(KEPT, kept);
     for (const std::string &path : kept) {
@@ -250,7 +240,22 @@ static std::optional<Release> kept_release()
 {
     const auto signature = app_host::read_whole_file(on_flash(KEPT_LIST), MAX_SIGNATURE);
     const auto list = signature ? app_host::read_signed_list(*signature) : std::nullopt;
-    return list ? read_list(list->text, updater::board()) : std::nullopt;
+    return list && list->signer == stores::own_key() ? read_list(list->text, updater::board()) : std::nullopt;
+}
+
+// The files are as before after this, apart from ones that are new and in nobody's way. Nothing else that somebody may have
+// put in that folder gets out of it.
+static void put_back()
+{
+    if (const auto release = kept_release()) {
+        for (const File &file : release->files) {
+            const std::string kept = std::string(KEPT_FILES) + "/" + file.path;
+            if (exists(kept)) {
+                ESP_LOGW(TAG, "Putting back %s: %s", file.path.c_str(), move(kept, file.path) ? "done" : "failed");
+            }
+        }
+    }
+    forget_replaced();
 }
 
 void recover()
@@ -263,9 +268,7 @@ void recover()
         s_unfinished = true;
         return;
     }
-    // It was interrupted, or the new firmware didn't get going
-    put_back();
-    forget();
+    put_back();                 // It was interrupted, or the new firmware didn't get going
 }
 
 static void finish()
@@ -273,7 +276,7 @@ static void finish()
     if (const auto release = kept_release()) {
         remove_others(*release);
     }
-    forget();
+    forget_replaced();
     ESP_LOGI(TAG, "The update is complete");
 }
 
@@ -393,7 +396,6 @@ static void do_install()
     }
     if (error != SETTLING) {
         put_back();
-        forget();
     }
     if (error == CANCELLED) {
         notice::hide();

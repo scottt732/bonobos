@@ -574,6 +574,7 @@ const char *Session::receive(const cJSON *in, bool firmware)
     if (!_data) {
         return "The device is out of memory. Restart it and try again.";
     }
+    _shared.before_change();
     _size = static_cast<size_t>(size);
     _have = 0;
     _asked_again = false;

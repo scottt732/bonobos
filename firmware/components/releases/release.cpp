@@ -110,7 +110,8 @@ std::optional<Release> read_list(const std::string &list, const std::string &boa
     while (const auto note = line(list, at, NOTE)) {
         release.notes += (release.notes.empty() ? "" : "\n") + *note;
     }
-    if (release.notes.size() > MAX_NOTES) {
+    if (release.notes.size() > MAX_NOTES ||
+            std::any_of(release.notes.begin(), release.notes.end(), [](unsigned char c) { return c < ' ' && c != '\n'; })) {
         return std::nullopt;
     }
     for (; at < list.size(); at = end + 1) {

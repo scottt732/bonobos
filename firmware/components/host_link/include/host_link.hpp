@@ -16,9 +16,10 @@ void keep_log();
 /**
  * Call last at startup, after Wi-Fi and the screen.
  *
- * @param busy  Says why the screen must not be covered now, or null. Called from other tasks.
+ * @param busy           Says why the screen must not be covered now, or null. Called from other tasks.
+ * @param before_change  Called before files or firmware from a computer arrive, on a stack in internal RAM.
  */
-void start(std::function<const char *()> busy);
+void start(std::function<const char *()> busy, std::function<void()> before_change);
 
 /** Whether a computer is connected over Wi-Fi now */
 bool network_in_use();
