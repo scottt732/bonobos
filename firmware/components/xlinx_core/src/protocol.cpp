@@ -203,6 +203,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
         } else if (state.scene_id == "binding") {
             state.bound_app_id = text_of(scene, "bound_app_id");
         }
+        state.of = text_of(scene, "of");
         state.notice = notice_of(scene);
         state.menu = menu_of(scene);
     }

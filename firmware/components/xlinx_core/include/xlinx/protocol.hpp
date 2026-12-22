@@ -23,6 +23,7 @@ struct Topics {
 struct DeviceState {
     std::string scene_id;
     std::string scene_type;         // The scene's `type`, or empty (the `binding` base has none)
+    std::string of;                 // Whose scene it is: another one is another scene, also if all else is alike
     int depth = 0;
     std::string bound_app_id;       // From the `binding` base scene, else empty
     // At most one of these, by scene_type

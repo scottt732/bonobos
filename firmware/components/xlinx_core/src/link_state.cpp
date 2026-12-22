@@ -44,10 +44,10 @@ void LinkState::on_disconnected()
     changed();
 }
 
-// The scene's affordance, for telling one scene from the next
+// Whose scene it is and what it shows, for telling one from the next
 static std::string about(const DeviceState &s)
 {
-    return s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance : "");
+    return s.of + ":" + s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance : "");
 }
 
 static std::optional<Mark> ack_of(const DeviceState &s)
@@ -69,6 +69,7 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     // not, the page opened it by itself, and every turn on its way was meant for the scene before.
     if (about(_state) != before && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
         _selection.clear();
+        _merger = StepMerger();
     }
     const auto follow = [&](int index, const std::optional<Mark> &ack) { _selection.scene(index, ack, _counter.boot()); };
     if (const auto &g = _state.gallery) {

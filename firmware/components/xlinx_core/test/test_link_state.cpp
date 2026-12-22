@@ -57,6 +57,34 @@ static void turns_merge_count_and_move_ahead()
     CHECK(link.view(50).shown == 5);        // acknowledged: no double count
 }
 
+static std::string volume(const char *of, double value)
+{
+    return std::string("{\"scene\":{\"type\":\"value\",\"affordance\":\"volume\",\"title\":\"Volume\",\"image\":null,\"of\":\"") + of +
+           "\",\"value\":" + std::to_string(value) + ",\"min\":0,\"max\":100,\"step\":1,\"unit\":\"%\",\"ack\":null,\"app_away\":false}}";
+}
+
+static void the_same_control_of_another_app_is_another_scene()
+{
+    LinkState link = make();
+    link.on_connected();
+    std::string s = volume("browser/tab-1", 50);
+    link.on_message(STATE, s.data(), s.size());
+    link.turn(1, 0);
+    CHECK(link.tick(40).size() == 1);
+    link.turn(4, 50);                       // not sent yet
+    CHECK(link.view(50).value == 55);
+    s = volume("browser/tab-1", 50);        // the same scene again: both stay
+    link.on_message(STATE, s.data(), s.size());
+    CHECK(link.view(55).value == 55);
+    s = volume("home/living-room", 20);
+    link.on_message(STATE, s.data(), s.size());
+    CHECK(link.view(60).value == 20);       // no turn was meant for this one
+    CHECK(link.tick(200).empty());          // and none reaches it
+    link.turn(1, 300);
+    CHECK(link.view(300).value == 21);
+    CHECK(link.tick(340).size() == 1);
+}
+
 static void gestures_take_the_next_number()
 {
     LinkState link = make();
@@ -303,6 +331,7 @@ int main()
 {
     connect_announces_and_subscribes();
     turns_merge_count_and_move_ahead();
+    the_same_control_of_another_app_is_another_scene();
     gestures_take_the_next_number();
     unacknowledged_turns_expire_and_nothing_goes_out_offline();
     other_topics_and_empty_state();
