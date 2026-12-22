@@ -1,6 +1,6 @@
 #include "host_link.hpp"
 
-#include "cable_network.hpp"
+#include "tether.hpp"
 #include "log_keeper.hpp"
 
 #include <atomic>
@@ -163,9 +163,9 @@ static void serve_network(void *)
     }
 }
 
-bool shares_network()
+bool tethered()
 {
-    return cable_network::is_on();
+    return tether::is_on();
 }
 
 bool network_in_use()

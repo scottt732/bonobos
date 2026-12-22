@@ -441,7 +441,7 @@ void start(std::function<const char *()> busy)
         wifi_service_info_t wifi = {};
         wifi_service_get_info(&wifi);
         const int64_t now = esp_timer_get_time();
-        if ((wifi.state == WIFI_SERVICE_CONNECTED || host_link::shares_network()) && now > s_next_check) {
+        if ((wifi.state == WIFI_SERVICE_CONNECTED || host_link::tethered()) && now > s_next_check) {
             s_next_check = now + CHECK_EVERY;
             check();
         }

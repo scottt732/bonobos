@@ -1,4 +1,4 @@
-#include "cable_network.hpp"
+#include "tether.hpp"
 
 #include <atomic>
 #include <cstring>
@@ -14,9 +14,9 @@
 #include "lwip/pbuf.h"
 #include "time_service.h"
 
-namespace host_link::cable_network {
+namespace host_link::tether {
 
-static const char *TAG = "cable_net";
+static const char *TAG = "tether";
 static constexpr int PRIORITY = 200;            // Wi-Fi has 100
 static constexpr int MTU = 1500;
 static constexpr int WAITING = 48;              // Packets to send. More are dropped, and TCP slows down.
@@ -116,7 +116,7 @@ static bool create()
 
     s_waiting = xQueueCreate(WAITING, sizeof(std::string *));
     s_netif = s_waiting ? esp_netif_new(&config) : nullptr;
-    return s_netif && xTaskCreate(send_waiting, "cable_net", STACK, nullptr, 5, nullptr) == pdPASS;
+    return s_netif && xTaskCreate(send_waiting, "tether", STACK, nullptr, 5, nullptr) == pdPASS;
 }
 
 bool start(std::function<void(const std::string &)> send)
@@ -168,4 +168,4 @@ void receive(const std::string &packet)
     }
 }
 
-} // namespace host_link::cable_network
+} // namespace host_link::tether

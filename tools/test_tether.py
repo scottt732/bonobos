@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 
-import cable_network as cn
+import tether
 
 LOCAL = "127.0.0.1"
 
@@ -19,9 +19,9 @@ class Peer:
     def __init__(self, port, lose=0.0, window=8000, seed=1):
         self.random, self.lose, self.window = random.Random(seed), lose, window
         self.arrived = []
-        self.network = cn.Network(self.arrive, resolve=lambda name: (["10.20.30.40"], 0) if name == "known.test" else ([], 3),
+        self.network = tether.Network(self.arrive, resolve=lambda name: (["10.20.30.40"], 0) if name == "known.test" else ([], 3),
                                   may_reach=lambda _: True)
-        self.me, self.far = (cn.DEVICE, 50000), (LOCAL, port)
+        self.me, self.far = (tether.DEVICE, 50000), (LOCAL, port)
         self.seq = self.first = 0xFFFFFF00      # Passes zero on the way
         self.next = None                        # Expected from the far end
         self.got, self.ended, self.reset = bytearray(), False, False
@@ -34,8 +34,8 @@ class Peer:
 
     def send(self, flags, data=b"", seq=None):
         if self.random.random() >= self.lose:
-            options = struct.pack("!BBH", 2, 4, 1440) if flags & cn.SYN else b""
-            self.network.receive(cn.segment(self.me, self.far, self.seq if seq is None else seq, self.next or 0, flags, self.window, data, options))
+            options = struct.pack("!BBH", 2, 4, 1440) if flags & tether.SYN else b""
+            self.network.receive(tether.segment(self.me, self.far, self.seq if seq is None else seq, self.next or 0, flags, self.window, data, options))
 
     def turn(self):
         """Lets everything move once"""
@@ -43,28 +43,28 @@ class Peer:
         self.network.work(*select.select(readers, writers, [], 0.002)[:2])
         arrived, self.arrived = self.arrived, []
         for data in arrived:
-            assert cn.checksum(data[:20]) == 0
+            assert tether.checksum(data[:20]) == 0
             protocol, body = data[9], data[20:]
-            assert cn.checksum(data[12:20] + struct.pack("!BBH", 0, protocol, len(body)) + body) == 0
+            assert tether.checksum(data[12:20] + struct.pack("!BBH", 0, protocol, len(body)) + body) == 0
             if protocol != socket.IPPROTO_TCP:
                 self.other.append(body[8:])
                 continue
             seq, ack, offset, flags = struct.unpack_from("!IIBB", body, 4)
             data = body[(offset >> 4) * 4:]
-            if flags & cn.RST:
+            if flags & tether.RST:
                 self.reset = True
                 return
-            if flags & cn.ACK and ack - self.confirmed & cn.MASK < 1 << 31:
+            if flags & tether.ACK and ack - self.confirmed & tether.MASK < 1 << 31:
                 self.confirmed = ack
-            if flags & cn.SYN:
-                self.next = seq + 1 & cn.MASK
-                self.send(cn.ACK, seq=self.confirmed)
-            elif self.next is not None and (data or flags & cn.FIN):
+            if flags & tether.SYN:
+                self.next = seq + 1 & tether.MASK
+                self.send(tether.ACK, seq=self.confirmed)
+            elif self.next is not None and (data or flags & tether.FIN):
                 if seq == self.next:
                     self.got += data
-                    self.next = seq + len(data) + bool(flags & cn.FIN) & cn.MASK
-                    self.ended = self.ended or bool(flags & cn.FIN)
-                self.send(cn.ACK, seq=self.confirmed)
+                    self.next = seq + len(data) + bool(flags & tether.FIN) & tether.MASK
+                    self.ended = self.ended or bool(flags & tether.FIN)
+                self.send(tether.ACK, seq=self.confirmed)
 
     def until(self, done, again=None, seconds=20):
         end, repeat = time.monotonic() + seconds, 0
@@ -77,20 +77,20 @@ class Peer:
                 raise AssertionError("took too long")
 
     def connect(self):
-        self.until(lambda: self.next is not None or self.reset, lambda: self.send(cn.SYN))
-        self.seq = self.first + 1 & cn.MASK
+        self.until(lambda: self.next is not None or self.reset, lambda: self.send(tether.SYN))
+        self.seq = self.first + 1 & tether.MASK
 
     def give(self, data, end=False):
         """Sends all, from the last confirmed on until everything is"""
         base = self.seq
 
         def again():
-            at = self.confirmed - base & cn.MASK
+            at = self.confirmed - base & tether.MASK
             for start in range(at, min(at + 8000, len(data)), 1000):
-                self.send(cn.ACK, data[start:start + 1000], seq=base + start & cn.MASK)
+                self.send(tether.ACK, data[start:start + 1000], seq=base + start & tether.MASK)
             if end and at >= len(data):
-                self.send(cn.ACK | cn.FIN, seq=base + len(data) & cn.MASK)
-        self.until(lambda: self.confirmed == base + len(data) + end & cn.MASK, again)
+                self.send(tether.ACK | tether.FIN, seq=base + len(data) & tether.MASK)
+        self.until(lambda: self.confirmed == base + len(data) + end & tether.MASK, again)
         self.seq = self.confirmed
 
 
@@ -98,8 +98,8 @@ class Tcp(unittest.TestCase):
     def setUp(self):
         self.server = socket.create_server((LOCAL, 0))
         self.addCleanup(self.server.close)
-        cn.RESEND_S, before = 0.05, cn.RESEND_S
-        self.addCleanup(setattr, cn, "RESEND_S", before)
+        tether.RESEND_S, before = 0.05, tether.RESEND_S
+        self.addCleanup(setattr, tether, "RESEND_S", before)
 
     def serve(self, reply):
         self.received = bytearray()
@@ -123,7 +123,7 @@ class Tcp(unittest.TestCase):
         peer.until(lambda: peer.ended)
         self.assertEqual(self.received, request)
         self.assertEqual(peer.got, reply)
-        peer.until(lambda: not peer.network.streams, lambda: peer.send(cn.ACK))
+        peer.until(lambda: not peer.network.streams, lambda: peer.send(tether.ACK))
         self.assertFalse(peer.reset)
 
     def test_both_directions(self):
@@ -166,12 +166,12 @@ class Tcp(unittest.TestCase):
 
         def measured():
             nonlocal most
-            most = max(most, cn.ON_THE_WAY - room())
+            most = max(most, tether.ON_THE_WAY - room())
             return room()
         peer.network.room = measured
         peer.give(b"go", end=True)
         peer.until(lambda: peer.ended)
-        self.assertLessEqual(most, cn.ON_THE_WAY)
+        self.assertLessEqual(most, tether.ON_THE_WAY)
         self.assertGreater(most, 8000)
 
 
@@ -181,7 +181,7 @@ class Others(unittest.TestCase):
         self.addCleanup(peer.network.close)
         query = struct.pack("!HHHHHH", 77, 0x100, 1, 0, 0, 0)
         query += b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + struct.pack("!BHH", 0, kind, 1)
-        peer.network.receive(cn.datagram((cn.DEVICE, 5000), (cn.COMPUTER, 53), query))
+        peer.network.receive(tether.datagram((tether.DEVICE, 5000), (tether.COMPUTER, 53), query))
         peer.until(lambda: peer.other)
         number, flags, _, answers = struct.unpack_from("!HHHH", peer.other[0])
         self.assertEqual(number, 77)
@@ -198,21 +198,21 @@ class Others(unittest.TestCase):
             echo.bind((LOCAL, 0))
             peer = Peer(1)
             self.addCleanup(peer.network.close)
-            peer.network.receive(cn.datagram((cn.DEVICE, 5000), echo.getsockname(), b"hello"))
+            peer.network.receive(tether.datagram((tether.DEVICE, 5000), echo.getsockname(), b"hello"))
             data, sender = echo.recvfrom(100)
             echo.sendto(data + b"!", sender)
             peer.until(lambda: peer.other)
             self.assertEqual(peer.other, [b"hello!"])
 
     def test_not_what_is_only_for_this_computer(self):
-        for address in ("127.0.0.1", "169.254.1.1", "224.0.0.251", "255.255.255.255", "0.0.0.0", cn.COMPUTER):
-            self.assertFalse(cn.allowed(address), address)
-        self.assertTrue(cn.allowed("10.20.30.40"))
+        for address in ("127.0.0.1", "169.254.1.1", "224.0.0.251", "255.255.255.255", "0.0.0.0", tether.COMPUTER):
+            self.assertFalse(tether.allowed(address), address)
+        self.assertTrue(tether.allowed("10.20.30.40"))
 
     def test_nonsense(self):
         peer = Peer(1)
         self.addCleanup(peer.network.close)
-        good = cn.segment(peer.me, peer.far, 1, 0, cn.SYN, 100)
+        good = tether.segment(peer.me, peer.far, 1, 0, tether.SYN, 100)
         noise = random.Random(4)
         for _ in range(3000):
             data = bytearray(good[:noise.randrange(len(good) + 1)] + noise.randbytes(noise.randrange(30)))

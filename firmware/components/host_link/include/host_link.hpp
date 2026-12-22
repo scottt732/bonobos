@@ -22,7 +22,7 @@ void keep_log();
 void start(std::function<const char *()> busy, std::function<void()> before_change);
 
 /** Whether the device uses the network of the computer at the cable, with or without Wi-Fi */
-bool shares_network();
+bool tethered();
 
 /** Whether a computer is connected over Wi-Fi now */
 bool network_in_use();

@@ -4,8 +4,8 @@
 #include <string>
 
 // The network of the computer at the cable: a network interface whose packets are messages of the link.
-// tools/cable_network.py is the other side.
-namespace host_link::cable_network {
+// tools/tether.py is the other side.
+namespace host_link::tether {
 
 /**
  * From now on this goes before Wi-Fi. Does nothing when already on.
@@ -20,4 +20,4 @@ bool is_on();
 /** A packet from the computer */
 void receive(const std::string &packet);
 
-} // namespace host_link::cable_network
+} // namespace host_link::tether

@@ -1,4 +1,4 @@
-"""Passes the device's network traffic on, for `bonobos.py network`.
+"""Passes the device's network traffic on, for `bonobos.py tether`.
 
 The device sends IP packets over the cable. They end here: TCP and UDP go on as ordinary connections
 of this program, so they take the same way as those of any app, also through a VPN, and need no
@@ -15,7 +15,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-DEVICE, COMPUTER = "192.0.2.2", "192.0.2.1"     # The same as in the firmware's cable_network.cpp
+DEVICE, COMPUTER = "192.0.2.2", "192.0.2.1"     # The same as in the firmware's tether.cpp
 MTU = 1500
 MSS = MTU - 40
 BUFFER = 65535                  # For each direction of a connection. Also the largest window.

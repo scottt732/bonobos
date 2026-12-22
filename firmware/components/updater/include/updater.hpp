@@ -28,7 +28,7 @@ const char *save(const uint8_t *firmware, size_t size, const std::function<bool(
 
 // Keeps the running firmware after an update. Call every second from the LVGL task, so that
 // reaching it shows the screen works.
-void confirm_running(bool wifi_connected);
+void confirm_running(bool connected);
 /** Whether the running firmware stays: false while a restart would still undo it */
 bool confirmed();
 

@@ -8,7 +8,7 @@
     tools/bonobos.py log              what the device logged, also over Wi-Fi
     tools/bonobos.py store <repo>     let the device install apps of a store by itself
     tools/bonobos.py xlinx            set how the device reaches xlinx, from XLINX_MQTT__* (docs/xlinx.md)
-    tools/bonobos.py network          share this computer's network, VPN included, with the device by cable
+    tools/bonobos.py tether           let the device use this computer's network by cable, VPN included
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
@@ -82,6 +82,7 @@ class Cable:
         self.serial = serial.Serial()
         self.serial.port, self.serial.baudrate, self.serial.timeout = port, 115200, 0
         self.serial.dtr = self.serial.rts = True
+        self.serial.exclusive = True        # Two programs would take each other's messages
         try:
             self.serial.open()
         except serial.SerialException as error:
@@ -574,7 +575,7 @@ def xlinx(args):
         say(f"Set to {values['xlinx.uri']} as {values['xlinx.username'] or 'nobody'}. The device is restarting")
 
 
-def network(args):
+def tether(args):
     import termios
     if args.address:
         raise DeviceError("The network is shared over the cable only")
@@ -597,7 +598,7 @@ def network(args):
 
 def share_network(device, with_log):
     """Until interrupted, or NoAnswer"""
-    from cable_network import Network as Passing
+    from tether import Network as Passing
     passing = Passing(lambda packet: device.send("N", 0, packet))
     asked, heard, log_from, waiting = 0, time.monotonic(), 0, {}
     on = False
@@ -608,7 +609,7 @@ def share_network(device, with_log):
                 # Also shows that this computer is still there, and comes back after a restart of the device
                 asked = now
                 waiting.clear()
-                for what, more in [("network", {}), *([("log", {"from": log_from})] if with_log else [])]:
+                for what, more in [("tether", {}), *([("log", {"from": log_from})] if with_log else [])]:
                     device.number += 1
                     waiting[device.number] = what
                     device.send("R", device.number, json.dumps({"do": what, **more}).encode())
@@ -722,9 +723,9 @@ def main():
     command = commands.add_parser("log")
     command.add_argument("--follow", action="store_true", help="keep showing what is added")
     command.set_defaults(run=log)
-    command = commands.add_parser("network")
+    command = commands.add_parser("tether")
     command.add_argument("--log", action="store_true", help="show what the device logs meanwhile")
-    command.set_defaults(run=network)
+    command.set_defaults(run=tether)
     command = commands.add_parser("say")
     command.add_argument("title")
     command.add_argument("--text", default="")

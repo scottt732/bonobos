@@ -324,7 +324,7 @@ extern "C" void app_main(void)
 
             wifi_service_info_t wifi;
             wifi_service_get_info(&wifi);
-            updater::confirm_running(wifi.state == WIFI_SERVICE_CONNECTED);
+            updater::confirm_running(wifi.state == WIFI_SERVICE_CONNECTED || host_link::tethered());
             tell_home_assistant(wifi);
         }, 1000, phone);
     }

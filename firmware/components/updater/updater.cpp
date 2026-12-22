@@ -13,7 +13,7 @@ namespace updater {
 
 static const char *TAG = "updater";
 static constexpr size_t SAVE_SIZE = 256 * 1024;     // Whole 64 KB blocks, which erase much faster than sectors
-static constexpr int CONFIRM_S = 20;            // With Wi-Fi, so that it can update again
+static constexpr int CONFIRM_S = 20;            // With a network, so that it can update again
 static constexpr int CONFIRM_OFFLINE_S = 180;   // The network may simply be down
 
 size_t max_size()
@@ -100,14 +100,14 @@ bool confirmed()
     return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK || state != ESP_OTA_IMG_PENDING_VERIFY;
 }
 
-void confirm_running(bool wifi_connected)
+void confirm_running(bool connected)
 {
     static bool s_done = false;
     static int s_seconds = 0;
     if (s_seconds == 0) {
         ESP_LOGI(TAG, "Running %s from %s", esp_app_get_description()->version, esp_ota_get_running_partition()->label);
     }
-    if (s_done || ++s_seconds < CONFIRM_S || (!wifi_connected && s_seconds < CONFIRM_OFFLINE_S)) {
+    if (s_done || ++s_seconds < CONFIRM_S || (!connected && s_seconds < CONFIRM_OFFLINE_S)) {
         return;
     }
     s_done = true;
