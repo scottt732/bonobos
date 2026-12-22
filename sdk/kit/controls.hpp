@@ -13,6 +13,7 @@ public:
     bool on() const { return _on; }
     void set_on(bool on);           // Doesn't call back
     void flip();                    // As if someone pressed it
+    void on_change(std::function<void(bool)> told) { _on_change = std::move(told); }       // For one that needs this component
     int stops() const override { return 1; }
     void activate(int) override { flip(); }
     void describe(std::vector<Affordance> &to) const override;
@@ -38,6 +39,7 @@ class Choosing : public Component {
 public:
     int chosen() const { return _chosen; }          // -1 for none
     void choose(int index);                         // Doesn't call back
+    void on_change(std::function<void(int)> told) { _on_change = std::move(told); }
     const std::vector<Choice> &choices() const { return _choices; }
     int stops() const override { return static_cast<int>(_choices.size()); }
     void activate(int stop) override;
@@ -72,6 +74,7 @@ struct ButtonOptions {
 class Button final : public Component {
 public:
     Button(lv_obj_t *parent, ButtonOptions options);
+    void on_press(std::function<void()> told) { _options.on_press = std::move(told); }     // For one that needs this button
     void set_icon(const Icon *icon);
     void set_loading(bool loading);         // Turns, and can't be pressed
     bool loading() const { return _timer != nullptr; }

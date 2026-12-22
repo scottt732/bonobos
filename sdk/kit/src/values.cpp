@@ -810,7 +810,7 @@ Extent Stat::measure(int width)
     const Theme &t = theme();
     const int gap = t.metrics.tiny ? 3 : t.px(14);
     if (width == NATURAL) {
-        const int top = text_width(t.fonts.small, label()) + (_options.icon ? t.icon(Size::Small) + gap : 0);
+        const int top = text_width(t.fonts.small, t.skin.capitals ? capitals(label()) : label()) + (_options.icon ? t.icon(Size::Small) + gap : 0);
         const int middle = text_width(stat_face(t), _options.value) + (_options.unit.empty() ? 0 : text_width(t.fonts.text, _options.unit) + gap / 2);
         width = LV_MAX(LV_MAX(top, middle), text_width(t.fonts.small, _options.change)) + 2;
         width = LV_MIN(width, t.metrics.column());

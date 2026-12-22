@@ -19,6 +19,7 @@ public:
     Keypad(lv_obj_t *parent, KeypadOptions options);
     const std::string &entered() const { return _entered; }
     void clear();
+    void on_done(std::function<void(const std::string &)> told) { _options.on_done = std::move(told); }
     void wrong();                               // Shakes, and starts over
     int stops() const override { return _options.digits ? 11 : 12; }
     Box stop_box(int stop) const override;

@@ -973,7 +973,7 @@ Extent Page::measure(int)
 // The baseline of the title is where a round screen is wide enough for some words
 static int title_middle(const Theme &theme)
 {
-    return theme.metrics.inset_top + (theme.metrics.tiny ? 7 : theme.metrics.round ? theme.px(56) : theme.px(40));
+    return theme.metrics.tiny ? theme.metrics.inset_top + 7 : LV_MAX(theme.px(theme.metrics.round ? 56 : 40), theme.metrics.inset_top + theme.px(26));
 }
 
 void Page::restyled()
@@ -992,7 +992,7 @@ void Page::style()
         lv_obj_align(_column, LV_ALIGN_CENTER, 0, _options.title.empty() ? (m.inset_top - m.inset_bottom) / 2 : m.tiny ? 6 : theme().px(18));
         return;
     }
-    const int top = _options.title.empty() ? (m.round ? theme().px(78) : m.pad) + m.inset_top : title_middle(theme()) + (m.tiny ? 8 : theme().px(38));
+    const int top = _options.title.empty() ? LV_MAX(m.round ? theme().px(78) : m.pad, m.inset_top + m.pad) : title_middle(theme()) + (m.tiny ? 8 : theme().px(38));
     lv_obj_align(_column, LV_ALIGN_TOP_MID, 0, top);
     lv_obj_set_style_pad_bottom(obj(), (m.round ? theme().px(130) : m.pad) + m.inset_bottom, LV_PART_MAIN);
 }

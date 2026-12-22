@@ -269,6 +269,7 @@ class Steps final : public Component {
 public:
     Steps(lv_obj_t *parent, std::vector<std::string> steps, int now);
     void set(int now);                      // The number of steps when all are done
+    int now() const { return _now; }
 
 protected:
     Extent measure(int width) override;

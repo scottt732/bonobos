@@ -442,7 +442,7 @@ void Divider::paint(Painter &p)
     const Theme &t = theme();
     const uint32_t color = t.colors().outline;
     const int high = LV_MAX(1, t.skin.surface == Surface::Hairline ? 1 : t.px(2)), y = bounds().cy() - high / 2;
-    const int words = label().empty() || t.metrics.tiny ? 0 : text_width(t.fonts.small, label()) + 2 * t.words_gap(), half = (bounds().w - words) / 2;
+    const int words = label().empty() || t.metrics.tiny ? 0 : text_width(t.fonts.small, t.skin.capitals ? capitals(label()) : label()) + 2 * t.words_gap(), half = (bounds().w - words) / 2;
     p.rect({0, y, words ? half : bounds().w, high}, 0, color);
     if (words) {
         p.rect({bounds().w - half, y, half, high}, 0, color);

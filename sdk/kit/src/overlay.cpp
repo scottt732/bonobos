@@ -206,7 +206,7 @@ Ref<Sheet> sheet(Stage &stage, SheetOptions options)
 static lv_point_t beside(const Theme &theme, const lv_area_t &about, Extent size, int gap, bool &below)
 {
     const Metrics &m = theme.metrics;
-    below = about.y1 - gap - size.h < m.inset_top + (m.round ? theme.px(20) : 2);
+    below = about.y1 - gap - size.h < LV_MAX(m.inset_top, m.round ? theme.px(20) : 2);
     int y = below ? about.y2 + gap : about.y1 - gap - size.h;
     y = LV_CLAMP(0, y, m.height - size.h);
     const int free = m.free_width(y, y + size.h), edge = (m.width - free) / 2 + (m.tiny ? 0 : theme.px(8));
@@ -327,7 +327,7 @@ Extent Toast::measure(int)
     const Theme &t = theme();
     const Face &face = t.fonts.small;
     const int pad = t.metrics.tiny ? 4 : t.px(22), ends = t.metrics.tiny ? 3 : t.px(18);
-    const int top = t.metrics.inset_top + (t.metrics.tiny ? 0 : t.metrics.round ? t.px(58) : t.px(16));
+    const int top = t.metrics.tiny ? t.metrics.inset_top : LV_MAX(t.px(t.metrics.round ? 58 : 16), t.metrics.inset_top + t.px(8));
     const int action = _options.action.empty() ? 0 : text_width(face, _options.action) + t.words_gap();
     const int most = LV_MIN(t.metrics.free_width(top + t.px(10), top + 2 * ends + face.line + face.cap) - t.px(4), t.metrics.column());
     _lines = wrap_text(face, _options.text, most - 2 * pad - icon_room() - action, 2);
@@ -343,7 +343,7 @@ Extent Toast::measure(int)
 void Toast::animated(const Tween &)
 {
     const Theme &t = theme();
-    const int top = t.metrics.inset_top + (t.metrics.tiny ? 0 : t.metrics.round ? t.px(58) : t.px(16));
+    const int top = t.metrics.tiny ? t.metrics.inset_top : LV_MAX(t.px(t.metrics.round ? 58 : 16), t.metrics.inset_top + t.px(8));
     lv_obj_align(obj(), LV_ALIGN_TOP_MID, 0, top - static_cast<int>(lroundf(_enter.now() * static_cast<float>(t.px(30)))));
 }
 

@@ -94,7 +94,7 @@ struct Metrics {
     bool round;                         // The display is a circle
     Input input;                        // Without touch, controls can be as small as is readable
     bool animate;                       // Off for slow displays, or for a person who doesn't want it
-    int16_t inset_top, inset_bottom;    // What the system keeps for itself, such as a status bar
+    int16_t inset_top, inset_bottom;    // What the system draws over at the edges, such as a status bar
     float scale;                        // 1 on a 466 pixel screen
     int16_t control[3];                 // Height of controls, by Size
     int16_t icon[3];

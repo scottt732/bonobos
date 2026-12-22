@@ -272,7 +272,7 @@ def main():
         return
     if args.command == "test":
         failed = [path.parent.parent.name for path in sorted(root.glob("apps/*/test/run.sh"))
-                  if subprocess.run(["sh", path]).returncode != 0]
+                  if subprocess.run(["sh", path], env={**os.environ, "BONOBOS_SDK": str(SDK)}).returncode != 0]
         if failed:
             raise StoreError("Failed: " + ", ".join(failed))
         return

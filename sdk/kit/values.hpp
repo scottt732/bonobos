@@ -15,6 +15,7 @@ public:
     void set_value(float value);                        // Doesn't call back
     void set_range(float min, float max, float step);
     void nudge(int steps);                              // As if someone turned
+    void on_change(std::function<void(float)> told) { _on_change = std::move(told); }
     int stops() const override { return 1; }
     bool holds() const override { return true; }
     void turned(int steps) override;

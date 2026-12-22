@@ -499,7 +499,7 @@ void List::paint(Painter &p)
         } else {
             const int words = face.cap + t.px(12) + t.fonts.small.cap, top = y - words / 2;
             p.text(face, one.label, {left, top, right - left, face.cap}, Align::Left, dim(ink));
-            p.text(t.fonts.small, one.detail, {left, top + face.cap + t.px(12), right - left, t.fonts.small.cap}, Align::Left, dim(readable(colors.muted, ground)));
+            p.text(t.fonts.small, one.detail, {left, top + face.cap + t.px(12), right - left, t.fonts.small.cap}, Align::Left, dim(t.skin.one_bit() ? ink : readable(colors.muted, ground)));
         }
     }
 }
@@ -1028,7 +1028,7 @@ Box Radial::stop_box(int stop) const
     const Theme &t = theme();
     const int count = LV_MAX(1, stops()), side = bounds().w;
     const int size = t.metrics.tiny ? t.control(Size::Small) : t.control(count > 6 ? Size::Medium : Size::Large) * LV_MIN(100, side * 100 / t.px(400)) / 100;
-    const int radius = side / 2 - size / 2 - (t.metrics.tiny ? 1 : _options.size ? focus_reach(t) : t.px(34));
+    const int radius = side / 2 - size / 2 - (t.metrics.tiny ? 1 : _options.size ? focus_reach(t) : LV_MAX(t.px(34), t.metrics.inset_top));
     const float angle = 360.0f * static_cast<float>(stop) / static_cast<float>(count);
     return {circle_x(side / 2, static_cast<float>(radius), angle) - size / 2, circle_y(side / 2, static_cast<float>(radius), angle) - size / 2, size, size};
 }

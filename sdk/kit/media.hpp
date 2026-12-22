@@ -66,6 +66,7 @@ protected:
 
 private:
     void put(float at);
+    float start() const;
     float there(int x, int y) const;                // The position at a point of the ring, or -1 beside it
     NowPlayingOptions _options;
     Ref<Transport> _buttons;

@@ -126,6 +126,16 @@ static int ring_width(const Theme &theme)
     return theme.metrics.tiny ? 2 : LV_MIN(theme.track_width(), theme.px(12));
 }
 
+// Where the position starts and ends on a round screen: all around, or beside what the system has at the top
+float NowPlaying::start() const
+{
+    const float radius = static_cast<float>(bounds().w) / 2 - static_cast<float>(edge(theme())), up = static_cast<float>(bounds().h) / 2 - static_cast<float>(theme().metrics.inset_top);
+    if (up >= radius || up <= 0) {
+        return 0;
+    }
+    return atan2f(sqrtf(radius * radius - up * up), up) * 180 / 3.14159265f + 2;
+}
+
 void NowPlaying::set_at(float at)
 {
     at = LV_CLAMP(0.0f, at, _options.seconds);
@@ -138,7 +148,7 @@ void NowPlaying::set_at(float at)
     const Theme &t = theme();
     if (t.metrics.round && _options.seconds > 0) {
         const int middle = bounds().w / 2, margin = t.px(20);
-        invalidate(arc_box(middle, middle, middle - edge(t) - ring_width(t) / 2, 360 * before / _options.seconds, 360 * at / _options.seconds, margin));
+        invalidate(arc_box(middle, middle, middle - edge(t) - ring_width(t) / 2, start() + (360 - 2 * start()) * before / _options.seconds, start() + (360 - 2 * start()) * at / _options.seconds, margin));
         invalidate({bounds().w / 4, bounds().h * 80 / 100, bounds().w / 2, t.px(50)});
     } else {
         invalidate();
@@ -203,9 +213,9 @@ void NowPlaying::paint(Painter &p)
         const float done = _options.at / _options.seconds;
         if (m.round) {
             const int radius = middle - edge(t), wide = ring_width(t);
-            p.arc_track(middle, cy, radius, wide, 0, 360, 0, done, color);
+            p.arc_track(middle, cy, radius, wide, start(), 360 - 2 * start(), 0, done, color);
             if (stops()) {
-                const float angle = 360 * done, from = static_cast<float>(radius) - static_cast<float>(wide) / 2;
+                const float angle = start() + (360 - 2 * start()) * done, from = static_cast<float>(radius) - static_cast<float>(wide) / 2;
                 p.disc(circle_x(middle, from, angle), circle_y(cy, from, angle), wide / 2 + t.px(5), t.skin.one_bit() ? 0xFFFFFF : readable(colors.background.on, color, 1.5f));
             }
         } else if (tiny) {
@@ -261,7 +271,7 @@ float NowPlaying::there(int x, int y) const
     if (angle < 0) {
         angle += 360;
     }
-    return _options.seconds * angle / 360;
+    return _options.seconds * LV_CLAMP(0.0f, (angle - start()) / (360 - 2 * start()), 1.0f);
 }
 
 bool NowPlaying::touch(const Touch &touch)
