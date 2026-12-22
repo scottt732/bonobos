@@ -61,8 +61,8 @@ static void unacknowledged_deltas_expire()
     Selection s;
     s.scene(10, std::nullopt, "b");
     s.sent(1, -3, 0);
-    CHECK(s.shown(0, 99, 999) == 7);
-    CHECK(s.shown(0, 99, 1000) == 10);      // dropped after a second
+    CHECK(s.shown(0, 99, 2999) == 7);
+    CHECK(s.shown(0, 99, 3000) == 10);      // dropped after three seconds
 }
 
 static void clamps()

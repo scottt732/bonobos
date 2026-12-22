@@ -106,7 +106,7 @@ static void unacknowledged_turns_expire_and_nothing_goes_out_offline()
     link.turn(2, 0);
     link.tick(40);
     CHECK(link.view(500).shown == 5);
-    CHECK(link.view(1040).shown == 3);      // the app never answered
+    CHECK(link.view(3040).shown == 3);      // the app never answered
     link.on_disconnected();
     link.turn(1, 2000);
     link.gesture("tap", "", 2000);
@@ -138,8 +138,8 @@ static void version_reads_without_a_copy()
     CHECK(turned != v);                     // a local turn changes what is shown
     link.tick(40);
     CHECK(link.version(500) == turned);
-    CHECK(link.version(1100) != turned);    // the unacknowledged turn expired
-    CHECK(link.view(1100).shown == 3);
+    CHECK(link.version(3100) != turned);    // the unacknowledged turn expired
+    CHECK(link.view(3100).shown == 3);
 }
 
 static void an_unknown_scene_type_shows_nothing_and_keeps_input_working()
@@ -250,7 +250,7 @@ static void a_value_moves_in_steps_within_its_range()
     CHECK(link.view(5).value == 75 && link.version(5) != before);
     link.turn(5, 6);
     CHECK(link.view(7).value == 80);
-    CHECK(link.view(1100).value == 65);     // the page never answered
+    CHECK(link.view(3100).value == 65);     // the page never answered
 }
 
 static void a_panel_highlights_only_if_the_engine_does()
@@ -284,7 +284,7 @@ static void a_wide_range_goes_faster_when_turned_fast()
     }
     CHECK(link.view(now - 200).value == 20);        // slowly: every step
     link.tick(now);
-    now += 2000;
+    now += 4000;
     for (int i = 0; i < 20; ++i, now += 25) {
         link.turn(1, now);
     }
@@ -300,7 +300,7 @@ static void a_wide_range_goes_faster_when_turned_fast()
 
     send(link, R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T","image":null,)"
                R"("value":0,"min":0,"max":100,"step":5,"unit":"s","ack":null,"app_away":false}})");    // the engine allows no more
-    now += 2000;
+    now += 4000;
     for (int i = 0; i < 6; ++i, now += 25) {
         link.turn(1, now);
     }

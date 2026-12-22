@@ -60,7 +60,8 @@ private:
 // shows 2 back. What wasn't sent yet counts as one message.
 class Selection {
 public:
-    static constexpr uint32_t DISCARD_MS = 1000;
+    // Longer than an answer takes over poor Wi-Fi: giving up on turns that do count makes a list jump back and forth
+    static constexpr uint32_t DISCARD_MS = 3000;
     void sent(uint32_t n, int delta, uint32_t now_ms);
     // A different or missing boot id acknowledges nothing
     void scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot);
