@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -56,24 +57,58 @@ struct Buffer {
     ~Buffer() { free(data); }
 };
 
+// Stays connected from one picture to the next, as connecting can take longer than the picture. Only for picture_task.
+static esp_http_client_handle_t s_client;
+
+static void hang_up()
+{
+    if (s_client) {
+        esp_http_client_cleanup(s_client);
+        s_client = nullptr;
+    }
+}
+
+// Asks for a picture. Returns the announced length, 0 if there is none, or less when there was no answer.
+static int64_t ask(const std::string &address, const std::function<int()> &passed, int &connected)
+{
+    const bool again = s_client != nullptr;
+    if (again) {
+        esp_http_client_set_timeout_ms(s_client, CONNECT_MS);
+        if (esp_http_client_set_url(s_client, address.c_str()) != ESP_OK) {
+            hang_up();
+        }
+    }
+    if (!s_client) {
+        esp_http_client_config_t config = {};
+        config.url = address.c_str();
+        config.timeout_ms = CONNECT_MS;
+        config.buffer_size = 4096;
+        s_client = esp_http_client_init(&config);
+    }
+    int64_t announced = -1;
+    if (s_client && esp_http_client_open(s_client, 0) == ESP_OK) {
+        connected = passed();
+        esp_http_client_set_timeout_ms(s_client, ANSWER_MS);
+        announced = esp_http_client_fetch_headers(s_client);
+    }
+    if (announced < 0) {
+        hang_up();
+        if (again && announced != -ESP_ERR_HTTP_EAGAIN) {   // The other side hung up in the meantime
+            return ask(address, passed, connected);
+        }
+    }
+    return announced;
+}
+
 // The address may hold a secret, so it stays out of the log
 static bool download(const std::shared_ptr<Load> &load, const std::string &address, Buffer &buffer)
 {
     const int64_t began = esp_timer_get_time();
     const auto passed = [began] { return static_cast<int>((esp_timer_get_time() - began) / 1000); };
-    esp_http_client_config_t config = {};
-    config.url = address.c_str();
-    config.timeout_ms = CONNECT_MS;
-    config.buffer_size = 4096;
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (!client) {
-        return false;
-    }
     bool ok = false;
-    if (esp_http_client_open(client, 0) == ESP_OK) {
-        const int connected = passed();
-        esp_http_client_set_timeout_ms(client, ANSWER_MS);
-        const int64_t announced = esp_http_client_fetch_headers(client);
+    int connected = -1;
+    const int64_t announced = ask(address, passed, connected);
+    if (esp_http_client_handle_t client = s_client) {
         const int status = esp_http_client_get_status_code(client), answered = passed();
         size_t room = announced > 0 ? static_cast<size_t>(announced) : FIRST_SIZE;
         if (status == 200 && room <= MAX_SIZE && (buffer.data = picture_buffer_alloc(room))) {
@@ -116,9 +151,11 @@ static bool download(const std::shared_ptr<Load> &load, const std::string &addre
                      static_cast<int>(announced), connected, answered, done);
         }
     } else {
-        ESP_LOGW(TAG, "No connection for a picture after %d ms", passed());
+        ESP_LOGW(TAG, "%s for a picture after %d ms", connected < 0 ? "No connection" : "No answer", passed());
     }
-    esp_http_client_cleanup(client);
+    if (!ok) {
+        hang_up();                      // The rest of this one could still arrive
+    }
     return ok;
 }
 
