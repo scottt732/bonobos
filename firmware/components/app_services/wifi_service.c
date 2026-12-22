@@ -11,8 +11,11 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_net_stack.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "lwip/dhcp.h"
+#include "lwip/netif.h"
 #include "nvs.h"
 #include "time_service.h"
 #include "wifi_service.h"
@@ -22,7 +25,10 @@
 #define QUICK_RETRIES       3
 #define RETRY_PERIOD_US     (30 * 1000 * 1000)  // After the quick retries, a dropped network is tried this often
 #define RSSI_REFRESH_US     (10 * 1000 * 1000)
+#define DETAILS_REFRESH_US  (2 * 1000 * 1000)
 #define SCAN_RECORDS_MAX    32
+/* A search has to leave the channel in use. In between it goes back for this long, so that data still flows. */
+#define SCAN_HOME_MS        100
 /* Looking for a better access point of the same network, while the signal is weak and nothing needs it */
 #define ROAM_CHECK_US       (10 * 1000 * 1000)
 #define ROAM_BELOW          (-67)               // dBm. Better than this is good enough to stay.
@@ -61,6 +67,9 @@ static int64_t s_next_look;
 static int64_t s_look_wait = ROAM_WAIT_MIN_US;
 static uint8_t s_left[6];               // The access point left last for a better one
 static int64_t s_left_at;               // 0 for none
+static esp_netif_t *s_netif;
+static int64_t s_connected_at;
+static uint32_t s_joins;
 
 static bool load_enabled(void)
 {
@@ -199,7 +208,7 @@ static void roam_check_cb(void *arg)
         .ssid = ssid,
         // Bluetooth has the same radio about half of the time, so with less most access points stay unheard
         .scan_time.active = {.min = 80, .max = 150},
-        .home_chan_dwell_time = 100,            // So that what goes on meanwhile doesn't notice
+        .home_chan_dwell_time = SCAN_HOME_MS,
     };
     s_looking = true;
     s_scanning = true;
@@ -368,7 +377,8 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
             s_rssi = ap.rssi;
             strlcpy(s_ssid, (const char *)ap.ssid, sizeof(s_ssid));
         }
-        s_rssi_at = esp_timer_get_time();
+        s_rssi_at = s_connected_at = esp_timer_get_time();
+        s_joins++;
         taskEXIT_CRITICAL(&s_lock);
         s_signal = 0;
         s_retries = 0;
@@ -390,10 +400,18 @@ esp_err_t wifi_service_init(void)
     ESP_RETURN_ON_FALSE(ret == ESP_OK || ret == ESP_ERR_INVALID_STATE, ret, TAG, "Netif init failed");
     ret = esp_event_loop_create_default();
     ESP_RETURN_ON_FALSE(ret == ESP_OK || ret == ESP_ERR_INVALID_STATE, ret, TAG, "Event loop failed");
-    ESP_RETURN_ON_FALSE(esp_netif_create_default_wifi_sta(), ESP_FAIL, TAG, "Create station netif failed");
+    s_netif = esp_netif_create_default_wifi_sta();
+    ESP_RETURN_ON_FALSE(s_netif, ESP_FAIL, TAG, "Create station netif failed");
     const wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
     ESP_RETURN_ON_ERROR(esp_wifi_init(&config), TAG, "Wi-Fi init failed");
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Set station mode failed");
+    // The name under which Home Assistant finds the device, so that the router's list has it too
+    uint8_t mac[6];
+    char host[WIFI_SERVICE_SSID_MAX];
+    if (esp_wifi_get_mac(WIFI_IF_STA, mac) == ESP_OK) {
+        snprintf(host, sizeof(host), "bonobos-%02x%02x%02x", mac[3], mac[4], mac[5]);
+        esp_netif_set_hostname(s_netif, host);
+    }
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, NULL), TAG,
                         "Register Wi-Fi events failed");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, event_handler, NULL), TAG,
@@ -476,6 +494,98 @@ void wifi_service_get_info(wifi_service_info_t *info)
     taskEXIT_CRITICAL(&s_lock);
 }
 
+static const char *standard_name(const wifi_ap_record_t *ap)
+{
+    return ap->phy_11ax ? "Wi-Fi 6" : ap->phy_11ac ? "Wi-Fi 5" : ap->phy_11n ? "Wi-Fi 4" : ap->phy_11g ? "802.11g" :
+           ap->phy_11b ? "802.11b" : "";
+}
+
+static const char *security_name(wifi_auth_mode_t mode)
+{
+    switch (mode) {
+    case WIFI_AUTH_OPEN:
+        return "None";
+    case WIFI_AUTH_WEP:
+        return "WEP";
+    case WIFI_AUTH_WPA_PSK:
+        return "WPA";
+    case WIFI_AUTH_WPA2_PSK:
+    case WIFI_AUTH_WPA_WPA2_PSK:
+        return "WPA2";
+    case WIFI_AUTH_WPA3_PSK:
+        return "WPA3";
+    case WIFI_AUTH_WPA2_WPA3_PSK:
+        return "WPA2 or WPA3";
+    default:
+        return "Other";
+    }
+}
+
+static void get_dns(esp_netif_dns_type_t type, char *text, size_t size)
+{
+    esp_netif_dns_info_t dns = {};
+    if (esp_netif_get_dns_info(s_netif, type, &dns) == ESP_OK && dns.ip.type == ESP_IPADDR_TYPE_V4 &&
+            dns.ip.u_addr.ip4.addr != 0) {
+        snprintf(text, size, IPSTR, IP2STR(&dns.ip.u_addr.ip4));
+    }
+}
+
+void wifi_service_get_details(wifi_service_details_t *details)
+{
+    static wifi_ap_record_t ap;                 // Asking the co-processor on every call would be too much
+    static int64_t asked_at;
+    memset(details, 0, sizeof(*details));
+    details->standard = details->security = "";
+    if (!s_initialized) {
+        return;
+    }
+    const char *host = NULL;
+    if (esp_netif_get_hostname(s_netif, &host) == ESP_OK && host) {
+        strlcpy(details->host, host, sizeof(details->host));
+    }
+    esp_netif_get_mac(s_netif, details->mac);
+    const int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_lock);
+    details->joins = s_joins;
+    details->connected = s_state == WIFI_SERVICE_CONNECTED;
+    const int64_t connected_at = s_connected_at;
+    taskEXIT_CRITICAL(&s_lock);
+    if (!details->connected) {
+        return;
+    }
+    if (asked_at < connected_at || now - asked_at > DETAILS_REFRESH_US) {
+        wifi_ap_record_t fresh = {};
+        if (esp_wifi_sta_get_ap_info(&fresh) == ESP_OK) {
+            ap = fresh;
+        }
+        asked_at = now;
+    }
+    strlcpy(details->ssid, (const char *)ap.ssid, sizeof(details->ssid));
+    memcpy(details->bssid, ap.bssid, sizeof(details->bssid));
+    details->channel = ap.primary;
+    details->rssi = ap.rssi;
+    details->rssi_average = s_signal ? s_signal : ap.rssi;
+    details->standard = standard_name(&ap);
+    details->security = security_name(ap.authmode);
+    details->connected_s = (now - connected_at) / 1000000;
+
+    esp_netif_ip_info_t ip = {};
+    if (esp_netif_get_ip_info(s_netif, &ip) == ESP_OK) {
+        snprintf(details->ip, sizeof(details->ip), IPSTR, IP2STR(&ip.ip));
+        snprintf(details->netmask, sizeof(details->netmask), IPSTR, IP2STR(&ip.netmask));
+        snprintf(details->gateway, sizeof(details->gateway), IPSTR, IP2STR(&ip.gw));
+    }
+    get_dns(ESP_NETIF_DNS_MAIN, details->dns[0], sizeof(details->dns[0]));
+    get_dns(ESP_NETIF_DNS_BACKUP, details->dns[1], sizeof(details->dns[1]));
+    esp_netif_dhcp_status_t status = ESP_NETIF_DHCP_INIT;
+    const struct netif *lwip = esp_netif_get_netif_impl(s_netif);
+    const struct dhcp *dhcp = lwip ? netif_dhcp_data(lwip) : NULL;
+    if (esp_netif_dhcpc_get_status(s_netif, &status) == ESP_OK && status == ESP_NETIF_DHCP_STARTED && dhcp) {
+        ip4addr_ntoa_r(ip_2_ip4(&dhcp->server_ip_addr), details->dhcp_server, sizeof(details->dhcp_server));
+        details->lease_s = dhcp->offered_t0_lease;
+    }
+}
+
 void wifi_service_set_roaming(bool (*allowed)(void))
 {
     s_may_roam = allowed;
@@ -492,7 +602,10 @@ esp_err_t wifi_service_scan(void)
         return ESP_ERR_INVALID_STATE;
     }
     // Fails while a connection is being set up; the caller asks again later
-    const esp_err_t ret = esp_wifi_scan_start(NULL, false);
+    const wifi_scan_config_t scan = {
+        .home_chan_dwell_time = SCAN_HOME_MS,
+    };
+    const esp_err_t ret = esp_wifi_scan_start(&scan, false);
     if (ret == ESP_OK) {
         taskENTER_CRITICAL(&s_lock);
         s_scanning = true;

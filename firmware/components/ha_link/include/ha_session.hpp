@@ -21,6 +21,21 @@ struct Identity {
     bool voice = false;         // Offer a microphone and speaker to Assist
 };
 
+// Something this device tells Home Assistant about itself. Home Assistant shows these under Diagnostic. It keeps
+// no long-term statistics of them, only its usual history of a few days, with a row for each change.
+struct Sensor {
+    std::string id;             // Must stay the same, as Home Assistant knows it by this
+    std::string name;
+    std::string icon;           // Such as mdi:wifi. Not needed with a device_class.
+    bool number = false;
+    std::string unit;           // For numbers, as the next two
+    std::string device_class;
+    float step = 0;             // Smaller changes are not sent
+    std::string value;          // Empty while not known
+};
+
+bool worth_sending(const Sensor &sensor, const std::string &value);
+
 // Something for Home Assistant to do, such as switch.turn_off
 struct Action {
     using Fields = std::vector<std::pair<std::string, std::string>>;
@@ -78,6 +93,9 @@ public:
         _identity(identity), _entities(entities), _on_state(std::move(on_state)), _on_reply(std::move(on_reply)),
         _voice(voice) {}
 
+    // What this device tells about itself. They must outlive the session.
+    void offer(const std::vector<Sensor> &sensors) { _sensors = &sensors; }
+
     // Takes bytes as they arrive and appends any answer to out. False means close the
     // connection once out has been sent.
     bool receive(const uint8_t *data, size_t size, std::string &out);
@@ -91,12 +109,16 @@ public:
 
     bool takes_voice() const { return _takes_voice; }
 
+    // True once Home Assistant wants the values of what was offered
+    bool takes_sensors() const { return _takes_sensors; }
+
     // "light.kitchen" for its state, or "light.kitchen#brightness" for an attribute
     static void watch(std::string &out, const std::string &entity);
     static void voice_start(std::string &out, const std::string &conversation_id);
     static void voice_abort(std::string &out);
     // An empty last piece ends the recording
     static void voice_audio(std::string &out, const void *pcm, size_t size, bool last);
+    static void sensor(std::string &out, size_t index, const Sensor &sensor);
     static void ping(std::string &out);
     static void request(std::string &out, uint32_t id, const Action &action);   // id must not be 0
 
@@ -108,10 +130,12 @@ private:
     StateCallback _on_state;
     ReplyCallback _on_reply;
     const VoiceHandler *_voice;
+    const std::vector<Sensor> *_sensors = nullptr;
     std::string _in;
     bool _subscribed = false;
     bool _takes_actions = false;
     bool _takes_voice = false;
+    bool _takes_sensors = false;
 };
 
 } // namespace ha_link

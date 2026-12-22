@@ -17,6 +17,11 @@ esp_err_t start(const std::string &friendly_name, const std::string &model);
 // "light.kitchen#brightness" follows an attribute instead of the state.
 size_t watch(const std::string &entity);
 
+// Has Home Assistant show something about this device. Call before start(); pass the result to publish().
+size_t add_sensor(Sensor sensor);
+// Its value from now on; empty for not known. Sent if it changed by enough, also to who connects later.
+void publish(size_t sensor, const std::string &value);
+
 struct Snapshot {
     bool connected = false;
     uint32_t connected_ms = 0;      // How long states of this entity could have come

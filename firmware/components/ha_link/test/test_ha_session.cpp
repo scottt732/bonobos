@@ -11,6 +11,12 @@ static int s_failed = 0;
 static const Identity ID = {"bonobos-a1b2c3", "BonobOS", "AA:BB:CC:A1:B2:C3", "Waveshare", "Board 1", true};
 static const std::vector<std::string> ENTITIES = {"binary_sensor.tap", "switch.tap", "switch.tap#level"};
 
+static const std::vector<Sensor> SENSORS = {
+    {.id = "signal", .name = "Signal", .number = true, .unit = "dBm", .device_class = "signal_strength", .step = 5, .value = "-60"},
+    {.id = "network", .name = "Network", .icon = "mdi:wifi", .value = "home"},
+    {.id = "empty", .name = "Empty"},
+};
+
 static std::string frame(uint8_t type, const std::string &body = "")
 {
     return std::string(1, '\0') + static_cast<char>(body.size()) + static_cast<char>(type) + body;
@@ -37,6 +43,13 @@ struct Peer {
     Session session{ID, ENTITIES, [this](size_t i, const std::string &s) { states.emplace_back(i, s); },
                     [this](const ActionReply &r) { replies.push_back(r); }, &voice};
     std::string out;
+
+    explicit Peer(const std::vector<Sensor> *sensors = nullptr)
+    {
+        if (sensors) {
+            session.offer(*sensors);
+        }
+    }
 
     bool send(const std::string &bytes)
     {
@@ -80,6 +93,41 @@ static void test_states()
     CHECK(p.send(frame(40, str(1, "switch.other") + str(2, "on"))));
     CHECK(p.send(frame(40, str(1, "switch.tap") + str(2, "x") + str(3, "some_attribute"))));
     CHECK(p.states.size() == 1 && p.states[0].first == 1 && p.states[0].second == "unknown");
+}
+
+static std::string key(char number) { return std::string("\x0d", 1) + number + std::string(3, '\0'); }
+
+static void test_sensors()
+{
+    Peer p(&SENSORS);
+    CHECK(p.send(frame(11)));
+    const std::string listed_key = std::string("\x15\x01\0\0\0", 5);
+    // The category is diagnostic. There is no state class, as with one Home Assistant keeps statistics forever.
+    CHECK(p.out == frame(16, str(1, "signal") + listed_key + str(3, "Signal") + str(6, "dBm") + str(9, "signal_strength") +
+                         "\x68\x02") +
+          frame(18, str(1, "network") + std::string("\x15\x02\0\0\0", 5) + str(3, "Network") + str(5, "mdi:wifi") + "\x38\x02") +
+          frame(18, str(1, "empty") + std::string("\x15\x03\0\0\0", 5) + str(3, "Empty") + "\x38\x02") + frame(19));
+    CHECK(!p.session.takes_sensors());
+    CHECK(p.send(frame(20)));
+    CHECK(p.session.takes_sensors());
+    const std::string minus_60 = std::string("\x15\0\0\x70\xc2", 5);
+    CHECK(p.out == frame(25, key(1) + minus_60) + frame(27, key(2) + str(2, "home")) + frame(27, key(3) + "\x18\x01"));
+}
+
+static void test_small_changes_are_not_worth_sending()
+{
+    CHECK(!worth_sending(SENSORS[0], "-60"));
+    CHECK(!worth_sending(SENSORS[0], "-64"));
+    CHECK(!worth_sending(SENSORS[0], "-56"));
+    CHECK(worth_sending(SENSORS[0], "-65"));
+    CHECK(worth_sending(SENSORS[0], "-55"));
+    CHECK(worth_sending(SENSORS[0], ""));
+    CHECK(!worth_sending(SENSORS[1], "home"));
+    CHECK(worth_sending(SENSORS[1], "other"));
+    Sensor unknown = SENSORS[0];
+    unknown.value.clear();
+    CHECK(worth_sending(unknown, "-60"));
+    CHECK(!worth_sending(unknown, ""));
 }
 
 static void test_bytes_arrive_in_any_pieces()
@@ -204,6 +252,8 @@ int main()
     test_handshake();
     test_states();
     test_actions();
+    test_sensors();
+    test_small_changes_are_not_worth_sending();
     test_voice();
     test_bytes_arrive_in_any_pieces();
     test_unknown_messages_are_ignored();

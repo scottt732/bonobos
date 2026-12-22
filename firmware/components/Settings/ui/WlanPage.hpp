@@ -13,6 +13,7 @@
 namespace esp_brookesia::apps {
 
 class PasswordView;
+class WlanDetailsView;
 
 /**
  * @brief Wi-Fi on or off, the network in use, and joining another one from a scan
@@ -42,6 +43,7 @@ private:
     lv_obj_t *_forget = nullptr;
     lv_obj_t *_networks_title = nullptr;
     lv_obj_t *_scan_note = nullptr;
+    lv_obj_t *_details_row = nullptr;
     std::vector<lv_obj_t *> _rows;
     std::vector<lv_obj_t *> _row_values;
     std::vector<wifi_service_ap_t> _aps;
@@ -51,12 +53,15 @@ private:
     lv_obj_t *_dialog = nullptr;
     PasswordView *_password = nullptr;
     std::string _password_ssid;
+    WlanDetailsView *_details = nullptr;
 
     void refresh();
     void showNetworks(const wifi_service_info_t &info);
     void addNetworkRow(int index);
     void openPassword(const std::string &ssid);
     void closePassword();
+    void closeDetails();
+    bool isWatched() const;
 
     static void timer_cb(lv_timer_t *timer);
     static void switch_cb(lv_event_t *e);
@@ -65,6 +70,9 @@ private:
     static void network_cb(lv_event_t *e);
     static void password_done_cb(void *ctx, const char *password);
     static void close_password_async(void *ctx);
+    static void details_cb(lv_event_t *e);
+    static void details_back_cb(lv_event_t *e);
+    static void close_details_async(void *ctx);
 };
 
 } // namespace esp_brookesia::apps

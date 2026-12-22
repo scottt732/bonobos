@@ -40,7 +40,7 @@ first if you want it back. It doesn't touch eFuses.
 
 After that, send changes with `tools/bonobos.py install`. The screen shows the progress, only what changed is sent, and
 settings stay. It uses the cable or Wi-Fi: open Settings > Update on the device once and run
-`tools/bonobos.py pair <address>`. An update that doesn't get going is undone by the next restart.
+`tools/bonobos.py pair <address>` (needs Python's `cryptography`). An update that doesn't get going is undone by the next restart.
 
 `tools/bonobos.py --help` has the rest. [How the link works](docs/computer-link.md).
 
@@ -61,12 +61,17 @@ and what can be done with them in the menu that is pulled down from the top. It 
 The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, allow it
 under "Allow the device to perform Home Assistant actions". No token or password is stored on the device.
 
+It tells Home Assistant the name of its Wi-Fi network and the signal strength, under Diagnostic. The signal is only sent when
+it changed by 5 dB or more, at most once a minute, and Home Assistant keeps no long-term statistics of it.
+
 **The connection is not encrypted yet**, so use it only in a network you trust.
 
 ## Using it
 
 - Swipe down from the top edge, over any app, for volume, brightness, Wi-Fi, Bluetooth and the
   microphone. Below them are the apps that are open: tap one to go to it, or its cross to close it.
+- Settings > WLAN > Diagnostics, below the networks, has the signal, access point, channel and addresses, for when the
+  network is slow.
 - Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
   (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
 - Settings > Wake word picks up to three words that make the device listen. It finds them by itself and sends no sound

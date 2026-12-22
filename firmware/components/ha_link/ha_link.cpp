@@ -46,6 +46,7 @@ struct Call {
 
 static Identity s_identity;
 static std::vector<std::string> s_entities;     // Used on the network task only
+static std::vector<Sensor> s_sensors;           // As are these, once started
 static const VoiceHandler *s_voice = nullptr;
 
 static std::mutex s_mutex;                  // Guards what follows
@@ -56,6 +57,7 @@ struct Watched {
 };
 static std::vector<Watched> s_watched;      // For each of s_states
 static std::deque<std::string> s_new_entities;  // Not yet in s_entities
+static std::deque<std::pair<size_t, std::string>> s_new_values;     // Not yet in s_sensors
 static std::deque<std::string> s_voice_out;
 static bool s_voice_ready = false;
 static int64_t s_connected_at = 0;          // 0 while Home Assistant is not connected
@@ -253,6 +255,26 @@ static void add_entities(std::vector<Client> &clients)
     }
 }
 
+static void send_sensors(std::vector<Client> &clients)
+{
+    std::string out;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        for (const auto &[index, value] : s_new_values) {
+            if (worth_sending(s_sensors[index], value)) {
+                s_sensors[index].value = value;
+                Session::sensor(out, index, s_sensors[index]);
+            }
+        }
+        s_new_values.clear();
+    }
+    for (size_t i = clients.size(); !out.empty() && i > 0; i--) {
+        if (clients[i - 1].session->takes_sensors() && !send_all(clients[i - 1].fd, out)) {
+            close_client(clients, i - 1);
+        }
+    }
+}
+
 // False when the connection is finished
 static bool service(Client &c, bool readable)
 {
@@ -293,6 +315,7 @@ static void accept_client(int listener, std::vector<Client> &clients)
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout));
     setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
     clients.push_back({fd, std::make_unique<Session>(s_identity, s_entities, on_state, on_reply, s_voice), esp_timer_get_time(), false});
+    clients.back().session->offer(s_sensors);
 }
 
 static int open_listener()
@@ -350,6 +373,7 @@ static void server_task(void *)
         }
         send_calls(clients);
         send_voice(clients);
+        send_sensors(clients);
         update_connected(clients);
     }
 }
@@ -404,6 +428,20 @@ size_t watch(const std::string &entity)
     s_new_entities.push_back(entity);
     s_states.emplace_back();
     return s_states.size() - 1;
+}
+
+size_t add_sensor(Sensor sensor)
+{
+    s_sensors.push_back(std::move(sensor));
+    return s_sensors.size() - 1;
+}
+
+void publish(size_t sensor, const std::string &value)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (sensor < s_sensors.size()) {
+        s_new_values.emplace_back(sensor, value);
+    }
 }
 
 void set_voice_handler(const VoiceHandler *handler)

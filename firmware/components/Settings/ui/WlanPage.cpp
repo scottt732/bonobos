@@ -9,6 +9,7 @@
 #include "app_fonts.hpp"
 #include "round_ui.hpp"
 #include "PasswordView.hpp"
+#include "WlanDetailsView.hpp"
 #include "WlanPage.hpp"
 
 LV_IMG_DECLARE(WIFI);
@@ -22,6 +23,7 @@ namespace esp_brookesia::apps {
 static constexpr uint32_t REFRESH_MS = 500;
 static constexpr uint32_t SCAN_PERIOD_MS = 15000;
 static constexpr uint32_t SCAN_RETRY_MS = 2000;     // A scan can't start while a connection is set up
+static constexpr uint32_t WATCHED_MS = 60000;        // After the last touch or turn
 static const char *TAG = "WlanPage";
 
 static bool tick_reached(uint32_t tick)
@@ -37,6 +39,7 @@ static const lv_image_dsc_t *signal_image(int rssi)
 WlanPage::~WlanPage()
 {
     delete _password;
+    delete _details;
 }
 
 const void *WlanPage::icon() const
@@ -70,6 +73,9 @@ void WlanPage::open(lv_obj_t *root)
     _forget = round_ui::create_button(_column, LV_SYMBOL_TRASH, "Forget network", true, forget_cb, this);
     _networks_title = round_ui::create_section(_column, "Networks");
     _scan_note = round_ui::create_note(_column);
+    round_ui::Row details = round_ui::create_row(_column, LV_SYMBOL_LIST, "Diagnostics", "Signal, IP, DNS", true);
+    lv_obj_add_event_cb(details.obj, details_cb, LV_EVENT_CLICKED, this);
+    _details_row = details.obj;
     _shown_generation = UINT32_MAX;
     _next_scan = lv_tick_get();
     refresh();
@@ -85,12 +91,13 @@ void WlanPage::close()
     // Not from inside one of its own events here, so it can go at once
     delete _password;
     _password = nullptr;
+    closeDetails();
     round_ui::dialog_close(_dialog);
     _dialog = nullptr;
     _rows.clear();
     _row_values.clear();
     _aps.clear();
-    _root = _column = _switch = _status = _forget = _networks_title = _scan_note = nullptr;
+    _root = _column = _switch = _status = _forget = _networks_title = _scan_note = _details_row = nullptr;
 }
 
 bool WlanPage::back()
@@ -104,16 +111,30 @@ bool WlanPage::back()
         closePassword();
         return true;
     }
+    if (_details) {
+        closeDetails();
+        return true;
+    }
     return false;
 }
 
 void WlanPage::dial(int steps)
 {
+    lv_display_trigger_activity(nullptr);       // Only touch counts by itself
     if (_password) {
         _password->dial(steps);
+    } else if (_details) {
+        _details->dial(steps);
     } else if (!_dialog) {
         round_ui::scroll_column(_column, steps);
     }
+}
+
+/* Searching takes the radio away from everything else for seconds, so not for a page left open */
+bool WlanPage::isWatched() const
+{
+    return !_password && !_details && lv_obj_get_screen(_column) == lv_screen_active() &&
+           lv_display_get_inactive_time(nullptr) < WATCHED_MS;
 }
 
 void WlanPage::refresh()
@@ -163,8 +184,8 @@ void WlanPage::refresh()
         return;
     }
     lv_obj_remove_flag(_networks_title, LV_OBJ_FLAG_HIDDEN);
-    // Look for networks every now and then while the page is open
-    if (!_password && !wifi_service_is_scanning() && tick_reached(_next_scan)) {
+    // Look for networks every now and then
+    if (isWatched() && !wifi_service_is_scanning() && tick_reached(_next_scan)) {
         _next_scan = lv_tick_get() + (wifi_service_scan() == ESP_OK ? SCAN_PERIOD_MS : SCAN_RETRY_MS);
     }
     showNetworks(info);
@@ -196,6 +217,7 @@ void WlanPage::showNetworks(const wifi_service_info_t &info)
         for (int i = 0; i < count; i++) {
             addNetworkRow(i);
         }
+        lv_obj_move_to_index(_details_row, -1);
     }
     // The network in use says so
     for (size_t i = 0; i < _rows.size(); i++) {
@@ -237,6 +259,31 @@ void WlanPage::closePassword()
 {
     delete _password;
     _password = nullptr;
+}
+
+void WlanPage::closeDetails()
+{
+    delete _details;
+    _details = nullptr;
+}
+
+void WlanPage::details_cb(lv_event_t *e)
+{
+    WlanPage *page = static_cast<WlanPage *>(lv_event_get_user_data(e));
+    if (!page->_details && !page->_password) {
+        page->_details = new WlanDetailsView(page->_root, details_back_cb, page);
+    }
+}
+
+void WlanPage::details_back_cb(lv_event_t *e)
+{
+    // Its title can't delete the view in its own event
+    lv_async_call(close_details_async, lv_event_get_user_data(e));
+}
+
+void WlanPage::close_details_async(void *ctx)
+{
+    static_cast<WlanPage *>(ctx)->closeDetails();
 }
 
 void WlanPage::timer_cb(lv_timer_t *timer)

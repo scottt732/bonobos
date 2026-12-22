@@ -29,19 +29,6 @@ std::string AboutPage::summary() const
     return std::string("Version ") + esp_app_get_description()->version;
 }
 
-/* A grey heading over a white line, centred, so nothing reaches the curved edge */
-static void add_item(lv_obj_t *column, const char *heading, const char *text)
-{
-    lv_obj_t *label = round_ui::create_label(column, app_fonts::get(16), round_ui::COLOR_HINT);
-    lv_label_set_text(label, heading);
-    lv_obj_set_style_margin_top(label, 6, LV_PART_MAIN);
-    label = round_ui::create_label(column, app_fonts::get(20), round_ui::COLOR_TEXT);
-    lv_obj_set_width(label, round_ui::CARD_WIDTH - 40);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_label_set_text(label, text);
-}
-
 void AboutPage::open(lv_obj_t *root)
 {
     _column = round_ui::create_column(root);
@@ -57,17 +44,17 @@ void AboutPage::open(lv_obj_t *root)
 
     const esp_app_desc_t *app = esp_app_get_description();
     snprintf(text, sizeof(text), "%s, %s", app->version, app->date);
-    add_item(_column, "Firmware", text);
+    round_ui::create_fact(_column, "Firmware", text);
     snprintf(text, sizeof(text), "ESP-IDF %s, ESP-Brookesia", esp_get_idf_version());
-    add_item(_column, "Software", text);
+    round_ui::create_fact(_column, "Software", text);
     esp_chip_info_t chip;
     esp_chip_info(&chip);
     uint32_t flash_size = 0;
     esp_flash_get_size(nullptr, &flash_size);
     snprintf(text, sizeof(text), "ESP32-P4 v%d.%d, flash %u MB, PSRAM %u MB", chip.revision / 100, chip.revision % 100,
              (unsigned)(flash_size >> 20), (unsigned)(esp_psram_get_size() >> 20));
-    add_item(_column, "Device", BOARD_MAKER " " BOARD_MODEL);
-    add_item(_column, "Hardware", text);
+    round_ui::create_fact(_column, "Device", BOARD_MAKER " " BOARD_MODEL);
+    round_ui::create_fact(_column, "Hardware", text);
 }
 
 void AboutPage::close()

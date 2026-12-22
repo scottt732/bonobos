@@ -1,5 +1,9 @@
 #include "ha_session.hpp"
 
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+
 namespace ha_link {
 
 namespace {
@@ -17,7 +21,12 @@ enum Message : uint32_t {
     DEVICE_INFO_REQUEST = 9,
     DEVICE_INFO_RESPONSE = 10,
     LIST_ENTITIES_REQUEST = 11,
+    LIST_SENSOR = 16,
+    LIST_TEXT_SENSOR = 18,
     LIST_ENTITIES_DONE = 19,
+    SUBSCRIBE_STATES_REQUEST = 20,
+    SENSOR_STATE = 25,
+    TEXT_SENSOR_STATE = 27,
     SUBSCRIBE_ACTIONS_REQUEST = 34,
     ACTION_REQUEST = 35,
     SUBSCRIBE_HA_STATES_REQUEST = 38,
@@ -33,6 +42,7 @@ enum Message : uint32_t {
 
 // What this device can do for Assist: listen, speak, and carry audio on this connection
 constexpr uint32_t VOICE_FEATURES = 1 << 0 | 1 << 1 | 1 << 2;
+constexpr uint32_t DIAGNOSTIC = 2;      // Category of an entity
 constexpr uint32_t VOICE_USE_VAD = 1;   // Home Assistant notices when the person stops talking
 
 enum class Read { Ok, NeedMore, Bad };
@@ -80,12 +90,47 @@ void put_string(std::string &out, uint32_t field, const std::string &value)
     out += value;
 }
 
+void put_fixed(std::string &out, uint32_t field, uint32_t value)
+{
+    put_varint(out, field << 3 | 5);
+    for (int i = 0; i < 4; i++) {
+        out += static_cast<char>(value >> (8 * i));
+    }
+}
+
+void put_text(std::string &out, uint32_t field, const std::string &value)
+{
+    if (!value.empty()) {
+        put_string(out, field, value);
+    }
+}
+
+uint32_t key_of(size_t index)
+{
+    return static_cast<uint32_t>(index) + 1;
+}
+
 void put_message(std::string &out, uint32_t type, const std::string &body = {})
 {
     out += '\0';
     put_varint(out, static_cast<uint32_t>(body.size()));
     put_varint(out, type);
     out += body;
+}
+
+void list_sensor(std::string &out, size_t index, const Sensor &sensor)
+{
+    std::string body;
+    put_string(body, 1, sensor.id);
+    put_fixed(body, 2, key_of(index));
+    put_string(body, 3, sensor.name);
+    put_text(body, 5, sensor.icon);
+    if (sensor.number) {
+        put_text(body, 6, sensor.unit);
+        put_text(body, 9, sensor.device_class);
+    }
+    put_number(body, sensor.number ? 13 : 7, DIAGNOSTIC);
+    put_message(out, sensor.number ? LIST_SENSOR : LIST_TEXT_SENSOR, body);
 }
 
 bool read_number(const char *data, size_t size, size_t &pos, uint64_t &value)
@@ -166,6 +211,32 @@ bool parse(const char *data, size_t size, Fields &fields)
 }
 
 } // namespace
+
+bool worth_sending(const Sensor &sensor, const std::string &value)
+{
+    if (!sensor.number || value.empty() || sensor.value.empty()) {
+        return value != sensor.value;
+    }
+    const float change = std::fabs(strtof(value.c_str(), nullptr) - strtof(sensor.value.c_str(), nullptr));
+    return change > 0 && change >= sensor.step;
+}
+
+void Session::sensor(std::string &out, size_t index, const Sensor &sensor)
+{
+    std::string body;
+    put_fixed(body, 1, key_of(index));
+    if (sensor.value.empty()) {
+        put_number(body, 3, 1);
+    } else if (sensor.number) {
+        const float value = strtof(sensor.value.c_str(), nullptr);
+        uint32_t bits;
+        memcpy(&bits, &value, sizeof(bits));
+        put_fixed(body, 2, bits);
+    } else {
+        put_string(body, 2, sensor.value);
+    }
+    put_message(out, sensor.number ? SENSOR_STATE : TEXT_SENSOR_STATE, body);
+}
 
 void Session::ping(std::string &out)
 {
@@ -295,7 +366,16 @@ bool Session::handle(uint32_t type, const char *body, size_t size, std::string &
         put_message(out, DEVICE_INFO_RESPONSE, reply);
         break;
     case LIST_ENTITIES_REQUEST:
+        for (size_t i = 0; _sensors && i < _sensors->size(); i++) {
+            list_sensor(out, i, (*_sensors)[i]);
+        }
         put_message(out, LIST_ENTITIES_DONE);
+        break;
+    case SUBSCRIBE_STATES_REQUEST:
+        for (size_t i = 0; _sensors && i < _sensors->size(); i++) {
+            sensor(out, i, (*_sensors)[i]);
+        }
+        _takes_sensors = true;
         break;
     case SUBSCRIBE_HA_STATES_REQUEST:
         for (const std::string &entity : _entities) {

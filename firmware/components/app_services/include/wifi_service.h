@@ -46,6 +46,28 @@ typedef struct {
     bool secure;                /*!< Needs a password */
 } wifi_service_ap_t;
 
+/** For finding out why the network is slow or gone. What is not known is empty or 0. */
+typedef struct {
+    char host[WIFI_SERVICE_SSID_MAX];   /*!< Name that the router gets, and with .local the one on the network */
+    uint8_t mac[6];
+    bool connected;             /*!< What follows is only set then */
+    char ssid[WIFI_SERVICE_SSID_MAX];
+    uint8_t bssid[6];           /*!< The access point */
+    uint8_t channel;
+    int8_t rssi;                /*!< dBm, not older than 2 seconds */
+    int8_t rssi_average;        /*!< Over the last minute or so */
+    const char *standard;       /*!< Such as "Wi-Fi 4" */
+    const char *security;
+    char ip[16];
+    char netmask[16];
+    char gateway[16];
+    char dns[2][16];
+    char dhcp_server[16];       /*!< Empty with a fixed address */
+    uint32_t lease_s;           /*!< How long that server lends the address */
+    uint32_t connected_s;
+    uint32_t joins;             /*!< Times it connected since the start */
+} wifi_service_details_t;
+
 /**
  * @brief  Bring up the Wi-Fi driver and switch it on again if it was on before
  *
@@ -61,6 +83,8 @@ esp_err_t wifi_service_init(void);
 esp_err_t wifi_service_set_enabled(bool enabled);
 
 void wifi_service_get_info(wifi_service_info_t *info);
+
+void wifi_service_get_details(wifi_service_details_t *details);
 
 /**
  * @brief  Change to a clearly stronger access point of the same network, when the signal is weak

@@ -79,6 +79,13 @@ lv_obj_t *create_section(lv_obj_t *column, const char *text);
 lv_obj_t *create_note(lv_obj_t *column);
 
 /**
+ * @brief  Something to read: a small grey heading over a white line, centred, so nothing reaches the curved edge
+ *
+ * @return The line
+ */
+lv_obj_t *create_fact(lv_obj_t *column, const char *heading, const char *text);
+
+/**
  * @brief  Options side by side in one pill, one of them picked
  *
  *         A tap picks an option and sends LV_EVENT_VALUE_CHANGED to cb; a disabled choice dims

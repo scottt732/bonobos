@@ -95,6 +95,24 @@ static void send_to_app(int id, systems::base::Context::AppEventType type)
     }
 }
 
+static size_t s_signal_sensor, s_network_sensor;
+
+/* Seldom, as Home Assistant keeps every change for days. Called every second. */
+static void tell_home_assistant(const wifi_service_info_t &wifi)
+{
+    static constexpr int PERIOD_S = 60;
+    static int countdown = 0;
+    if (wifi.state != WIFI_SERVICE_CONNECTED) {
+        countdown = 0;
+    } else if (--countdown <= 0) {
+        countdown = PERIOD_S;
+        wifi_service_details_t details;
+        wifi_service_get_details(&details);
+        ha_link::publish(s_signal_sensor, std::to_string(details.rssi_average));
+        ha_link::publish(s_network_sensor, details.ssid);
+    }
+}
+
 extern "C" void app_main(void)
 {
     host_link::keep_log();
@@ -146,6 +164,13 @@ extern "C" void app_main(void)
             ESP_LOGE(ESP_UTILS_LOG_TAG, "Wi-Fi init failed: %s", esp_err_to_name(err));
         } else {
             network = true;
+            s_signal_sensor = ha_link::add_sensor({
+                .id = "wifi_signal", .name = "Wi-Fi signal", .number = true, .unit = "dBm",
+                .device_class = "signal_strength", .step = 5,
+            });
+            s_network_sensor = ha_link::add_sensor({
+                .id = "wifi_network", .name = "Wi-Fi network", .icon = "mdi:wifi",
+            });
             if ((err = ha_link::start("BonobOS", BOARD_MODEL)) != ESP_OK) {
                 ESP_LOGE(ESP_UTILS_LOG_TAG, "Home Assistant link failed: %s", esp_err_to_name(err));
             }
@@ -284,6 +309,7 @@ extern "C" void app_main(void)
             wifi_service_info_t wifi;
             wifi_service_get_info(&wifi);
             updater::confirm_running(wifi.state == WIFI_SERVICE_CONNECTED);
+            tell_home_assistant(wifi);
         }, 1000, phone);
     }
 

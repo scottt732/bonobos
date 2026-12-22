@@ -196,6 +196,19 @@ lv_obj_t *create_note(lv_obj_t *column)
     return label;
 }
 
+lv_obj_t *create_fact(lv_obj_t *column, const char *heading, const char *text)
+{
+    lv_obj_t *label = create_label(column, app_fonts::get(16), COLOR_HINT);
+    lv_label_set_text(label, heading);
+    lv_obj_set_style_margin_top(label, 6, LV_PART_MAIN);
+    label = create_label(column, app_fonts::get(20), COLOR_TEXT);
+    lv_obj_set_width(label, CARD_WIDTH - 40);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_label_set_text(label, text);
+    return label;
+}
+
 static void choice_option_cb(lv_event_t *e)
 {
     lv_obj_t *option = lv_event_get_current_target_obj(e);
