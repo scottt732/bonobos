@@ -7,10 +7,14 @@ leave it by hand, it stays away until the next thing.
 
 ## Setting it up
 
-The device and xlinx meet at an MQTT broker. With the broker's settings in the variables that xlinx itself uses:
+The device and xlinx meet at an MQTT broker. Connect the cable, and use the variables that xlinx itself uses:
 
-    export XLINX_MQTT__HOST=broker.example XLINX_MQTT__USERNAME=... XLINX_MQTT__PASSWORD=...
+    export XLINX_MQTT__HOST=broker.example XLINX_MQTT__USERNAME=...
     tools/bonobos.py xlinx
+
+It asks for the password, unless `XLINX_MQTT__PASSWORD` is set. There is no option for it, because other programs can see
+a command line. Nothing else has to be set: `PRE_COMMIT_ALLOW_NO_CONFIG`, for one, is only for commits in the xlinx
+repository.
 
 | | |
 |---|---|
@@ -21,9 +25,10 @@ The device and xlinx meet at an MQTT broker. With the broker's settings in the v
 | `--prefix` | What the topics start with, `xlinx` unless set |
 | `--off` | Stop. The account stays stored but isn't used |
 
-The device restarts with the new settings. **Use the cable, or a network you trust**: over Wi-Fi the password is sent
-unencrypted, and so is everything on an `mqtt://` connection. They are kept in `config.json` on the device, which every
-app can read.
+The device restarts with the new settings. **A password needs the cable**: Wi-Fi would show it to others, so the tool and the
+device refuse that. Settings without one may go over Wi-Fi. The device never gives them back to a computer, but keeps them
+in `config.json`, which every app can read. On an `mqtt://` connection the device itself sends the password to the broker
+unencrypted.
 
 Then install the app `xlinx`. Until something is sent to it, it shows the device's name, such as `knob-3f2a`, by which
 xlinx knows it.

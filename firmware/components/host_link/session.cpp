@@ -339,6 +339,9 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
         if (!xlinx_link::allowed_key(key)) {
             return "That setting can't be changed.";
         }
+        if (key == "xlinx.password" && !text_of(in, "value").empty() && !_connection.is_cable()) {
+            return "The broker's password is only taken over the cable.";       // What is sent over Wi-Fi isn't secret
+        }
         return os_config::set(key.c_str(), text_of(in, "value")) ? nullptr : "The setting could not be saved.";
     }
 

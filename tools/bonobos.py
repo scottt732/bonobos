@@ -20,6 +20,7 @@ docs/computer-link.md.
 
 import argparse
 import contextlib
+import getpass
 import glob
 import hashlib
 import hmac
@@ -508,7 +509,7 @@ def store(args):
 
 def xlinx_settings(args, environment):
     """What the device keeps, from the variables the xlinx engine reads: HOST, PORT (1883 unless set), USE_TLS for
-    mqtts://, USERNAME and PASSWORD"""
+    mqtts://, USERNAME and PASSWORD. Without the last it asks."""
     if args.off:
         return {"xlinx.uri": ""}
     host = environment.get("XLINX_MQTT__HOST", "")
@@ -518,13 +519,20 @@ def xlinx_settings(args, environment):
     uri = args.uri or (f"{'mqtts' if tls else 'mqtt'}://{host}:{port}" if host else "")
     if not uri.startswith(("mqtt://", "mqtts://")):
         raise DeviceError("Set XLINX_MQTT__HOST, or pass --uri with mqtt:// or mqtts://.")
-    username = environment.get("XLINX_MQTT__USERNAME", "")
+    if "@" in uri:                          # Other programs can see a command line, and the shell keeps it
+        raise DeviceError("Leave the account out of the address, and set XLINX_MQTT__USERNAME instead.")
+    username = "" if args.anonymous else environment.get("XLINX_MQTT__USERNAME", "")
     if not username and not args.anonymous:
         raise DeviceError("Set XLINX_MQTT__USERNAME, or pass --anonymous for a broker without accounts.")
+    password = environment.get("XLINX_MQTT__PASSWORD") if username else ""
+    if password is None:
+        if not sys.stdin.isatty():
+            raise DeviceError("Set XLINX_MQTT__PASSWORD, or run this in a terminal to be asked.")
+        password = getpass.getpass(f"Password of {username} on {uri}: ")
     return {
         "xlinx.uri": uri,
-        "xlinx.username": "" if args.anonymous else username,
-        "xlinx.password": "" if args.anonymous else environment.get("XLINX_MQTT__PASSWORD", ""),
+        "xlinx.username": username,
+        "xlinx.password": password,
         "xlinx.prefix": args.prefix,
     }
 
@@ -532,6 +540,8 @@ def xlinx_settings(args, environment):
 def xlinx(args):
     values = xlinx_settings(args, os.environ)
     with connect(args) as device:
+        if values.get("xlinx.password") and not isinstance(device.connection, Cable):
+            raise DeviceError("Connect the cable for this: over Wi-Fi the broker's password could be read by others.")
         for key, value in values.items():
             device.request("config", key=key, value=value)
         device.request("restart")
