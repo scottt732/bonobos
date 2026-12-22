@@ -7,10 +7,10 @@
 namespace releases {
 
 static constexpr const char *HEADER = "bonobos firmware 1\n";
-static constexpr const char *BOARD = "board ";
+static constexpr const char *BOARD = "board ", *VERSION = "version ", *SIZE = "size ", *NOTE = "note ";
 static constexpr const char *FIRMWARE = "bonobos.bin";
 static constexpr const char *FILES = "files/";
-static constexpr size_t HASH_CHARS = 64, MAX_PATH = 160;
+static constexpr size_t HASH_CHARS = 64, MAX_PATH = 160, MAX_NOTES = 600;
 
 // Digits up to the first other character. Moves on past them.
 static std::optional<int> number(const char *&at)
@@ -79,6 +79,18 @@ bool replaceable(const std::string &path)
     return in(path, {"fonts/", "licenses/"});       // Someone may have added a wake word
 }
 
+// The rest of the next line, if it starts like this. Moves on past it.
+static std::optional<std::string> line(const std::string &list, size_t &at, const char *start)
+{
+    const size_t end = list.find('\n', at);
+    if (end == std::string::npos || list.compare(at, strlen(start), start) != 0) {
+        return std::nullopt;
+    }
+    std::string rest = list.substr(at + strlen(start), end - at - strlen(start));
+    at = end + 1;
+    return rest;
+}
+
 std::optional<Release> read_list(const std::string &list, const std::string &board)
 {
     const std::string start = std::string(HEADER) + BOARD + board + "\n";
@@ -86,7 +98,22 @@ std::optional<Release> read_list(const std::string &list, const std::string &boa
         return std::nullopt;
     }
     Release release;
-    for (size_t at = start.size(), end; at < list.size(); at = end + 1) {
+    size_t at = start.size(), end;
+    const auto version = line(list, at, VERSION), size = line(list, at, SIZE);
+    const char *digits = size ? size->c_str() : "";
+    const auto bytes = number(digits);
+    if (!version || !read_version(*version) || !bytes || *digits) {
+        return std::nullopt;
+    }
+    release.version = *version;
+    release.size = *bytes;
+    while (const auto note = line(list, at, NOTE)) {
+        release.notes += (release.notes.empty() ? "" : "\n") + *note;
+    }
+    if (release.notes.size() > MAX_NOTES) {
+        return std::nullopt;
+    }
+    for (; at < list.size(); at = end + 1) {
         end = list.find('\n', at);
         if (end == std::string::npos || end < at + HASH_CHARS + 2 || list[at + HASH_CHARS] != ' ') {
             return std::nullopt;

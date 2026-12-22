@@ -196,6 +196,7 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(storage_service_init());
     card_files::start();
     if (flash_files::init() == ESP_OK) {
+        releases::recover();
         os_config::load();
         /* Its settings are in os_config. Without them it stays off. */
         if (network && (err = xlinx_link::start()) != ESP_OK && err != ESP_ERR_NOT_FOUND) {

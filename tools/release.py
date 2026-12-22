@@ -16,7 +16,6 @@ import argparse
 import functools
 import hashlib
 import http.server
-import json
 import os
 import re
 import shutil
@@ -27,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "sdk"))
-import store  # noqa: E402
+import store
 
 BUILD = ROOT / "firmware" / "build"
 OUT = BUILD / "release"
@@ -39,7 +38,7 @@ DESCRIPTION = 32                    # Where ESP-IDF's description of the app sta
 VERSION = slice(DESCRIPTION + 16, DESCRIPTION + 48)
 BOARD = slice(DESCRIPTION + 256, DESCRIPTION + 256 + 64)
 BOARD_MAGIC = b"BSOB"
-MAX_NOTES = 600
+MAX_NOTES = 500
 
 
 class ReleaseError(Exception):
@@ -69,9 +68,15 @@ def check(firmware, version, key_code):
         raise ReleaseError("The firmware has the path of your home folder in it. Don't publish it.")
 
 
-def listing(folder, board):
+def listing(folder, board, version, notes):
     lines = store.listing(folder).removeprefix(store.HEADER)
-    return f"{HEADER}board {board}\n{lines}"
+    size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
+    said = "".join(f"note {line.strip()}\n" for line in notes.splitlines() if line.strip())
+    return f"{HEADER}board {board}\nversion {version}\nsize {size}\n{said}{lines}"
+
+
+def version_in(folder):
+    return (folder / "signature").read_bytes().split(b"\n")[2].decode().removeprefix("version ")
 
 
 def pages(args):
@@ -89,12 +94,10 @@ def pages(args):
         shutil.copytree(BUILD / "apps_files" / name, folder / "files" / name, ignore=shutil.ignore_patterns(".*"))
     with tempfile.TemporaryDirectory() as temp:
         unsigned = Path(temp) / "list"
-        unsigned.write_text(listing(folder, board))
+        unsigned.write_text(listing(folder, board, version, args.notes))
         store.run(sys.executable, "-m", "espsecure", "sign-data", "--version", "2", "--keyfile", args.key,
                   "--output", folder / "signature", unsigned)
     size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
-    index = {"format": 1, "board": board, "version": version, "key": key_code, "size": size, "notes": args.notes}
-    (folder / "index.json").write_text(json.dumps(index, indent=1) + "\n")
     print(f"Made {folder}: {version}, {size / 1e6:.1f} MB")
 
 
@@ -107,20 +110,20 @@ def serve(args):
 
 
 def git(clone, *command, **options):
-    result = subprocess.run(["git", "-C", str(clone), *command], capture_output=True, text=True, **options)
+    result = subprocess.run(["git", "-C", str(clone), *command], capture_output=True, text=True, check=False, **options)
     if result.returncode != 0:
         raise ReleaseError(result.stderr.strip() or f"git {command[0]} failed")
     return result.stdout.strip()
 
 
 def commit(args):
-    made = [path.parent for path in OUT.glob("*/index.json")]
+    made = [path.parent for path in OUT.glob("*/signature")]
     if not made:
         raise ReleaseError("There is nothing to publish. Run `pages` first.")
     clone = args.clone.resolve()
     git(clone, "fetch", "--quiet", "origin")
     there = subprocess.run(["git", "-C", str(clone), "rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{BRANCH}"],
-                           capture_output=True, text=True).stdout.strip()
+                           capture_output=True, text=True, check=False).stdout.strip()
     with tempfile.TemporaryDirectory() as temp:
         # A work tree and index of its own, so that nothing in the clone changes but the branch
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(temp) / "index"), "GIT_WORK_TREE": str(OUT),
@@ -131,7 +134,7 @@ def commit(args):
             git(clone, "rm", "-r", "--cached", "--quiet", "--ignore-unmatch", folder.name, env=env)
             git(clone, "add", "--force", "--", str(folder), env=env)
         tree = git(clone, "write-tree", env=env)
-    versions = ", ".join(f"{folder.name} {json.loads((folder / 'index.json').read_text())['version']}" for folder in made)
+    versions = ", ".join(f"{folder.name} {version_in(folder)}" for folder in made)
     new = git(clone, "commit-tree", tree, "-m", f"Firmware for {versions}")
     git(clone, "update-ref", f"refs/heads/{BRANCH}", new)
     print(f"Committed {versions} on {BRANCH}. To publish it:\n    git -C {clone} push --force origin {BRANCH}")

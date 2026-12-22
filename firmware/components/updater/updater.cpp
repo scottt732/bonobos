@@ -94,6 +94,12 @@ const char *save(const uint8_t *firmware, size_t size, const std::function<bool(
     return esp_ota_set_boot_partition(slot) == ESP_OK ? nullptr : "The update could not be started.";
 }
 
+bool confirmed()
+{
+    esp_ota_img_states_t state;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK || state != ESP_OTA_IMG_PENDING_VERIFY;
+}
+
 void confirm_running(bool wifi_connected)
 {
     static bool s_done = false;

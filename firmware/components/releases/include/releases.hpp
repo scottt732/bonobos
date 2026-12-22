@@ -20,6 +20,12 @@ struct State {
 };
 
 /**
+ * Puts back what an update that didn't work out had replaced. Call before anything reads fonts from the flash, on a
+ * stack in internal RAM.
+ */
+void recover();
+
+/**
  * Looks once a day from now on. Call after github::start().
  *
  * @param busy  Says why the screen must not be covered now, or null. Called from other tasks.

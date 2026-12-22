@@ -22,6 +22,8 @@ struct File {
 };
 
 struct Release {
+    std::string version, notes;         // What is new in it, for a person
+    int size = 0;                       // Of all its files, in bytes
     File firmware;
     std::vector<File> files;            // For /flash, by their path there
 };

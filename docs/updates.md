@@ -1,8 +1,8 @@
 # Updates from the internet
 
 Settings > Update looks once a day for newer firmware, and with *Check now*. It installs after a tap on *Install*. The
-screen shows the progress, and *Cancel* until the last moment. Nothing on the device changes before all of it has
-arrived and is right. New firmware that doesn't get going is undone by the next restart, as with updates from a computer.
+screen shows the progress, and *Cancel* until the last moment. New firmware that doesn't get going is undone by the next
+restart, as with updates from a computer.
 
 ## Where they come from
 
@@ -16,20 +16,25 @@ arrived and is right. New firmware that doesn't get going is undone by the next 
 There is a folder for each board, by its name in `boards/`:
 
     waveshare_esp32_p4_knob/
-        index.json      What a device reads first: version, size, notes for people
-        signature       Signed list of the files below with their SHA-256, starting with the board's name
+        signature       Signed list of the files below with their SHA-256. Starts with the board, version, size and notes.
         bonobos.bin     The firmware, which is signed as well
         files/          fonts, licenses and wakewords, as they go on the device
 
 ## What a device takes
 
-- Only firmware signed with the key of the one it runs. The key in the index is only for a clear message.
+- Only what is signed with the key of the firmware it runs, including the notes that it shows.
 - Only for its own board. The list and the image both say which one that is.
-- Only a higher version, such as `v0.3.0` or `v0.2.0-31-g1234567` after `v0.2.0-27-gabcdef0`. The image's own version
-  counts, not the index's.
+- Only a higher version, such as `v0.3.0` or `v0.2.0-31-g1234567` after `v0.2.0-27-gabcdef0`. The image has to
+  say the same version. A build from a changed or other branch with as many commits counts as equal, so a device with
+  one isn't offered anything until the number is higher.
 
-It downloads only the files that differ, then saves the firmware, then the files. Fonts and licenses that a release
-doesn't have go away. Wake words stay, as somebody may have added one. Settings and apps are left alone.
+It downloads only the files that differ and saves those first, then the firmware. What they replace is kept in
+`/flash/.update` until the new firmware has shown that it works. If it doesn't, or the update stops half-way, the next start
+puts the old files back. After that, fonts and licenses that the release doesn't have go away. Wake words stay, as somebody
+may have added one. Settings and apps are left alone.
+
+Each device asks the source once a day, so with the default one that is a request to GitHub, without anything about the
+device or its owner.
 
 ## Publishing
 

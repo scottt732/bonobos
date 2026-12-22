@@ -8,7 +8,8 @@ using namespace releases;
 static int failures = 0;
 #define CHECK(what) do { if (!(what)) { std::printf("line %d: %s\n", __LINE__, #what); failures++; } } while (0)
 
-static const std::string H(64, 'a'), START = "bonobos firmware 1\nboard knob\n";
+static const std::string H(64, 'a'), BOARD = "bonobos firmware 1\nboard knob\n",
+                         START = BOARD + "version v0.3.0\nsize 6000000\n";
 
 int main()
 {
@@ -29,7 +30,13 @@ int main()
                              H + " files/wakewords/hey_jarvis.tflite\n", "knob");
     CHECK(release && release->firmware.hash == H && release->files.size() == 2);
     CHECK(release && release->files[0].path == "fonts/DM Serif Display.ttf");
-    CHECK(read_list(START + H + " bonobos.bin\n", "knob"));
+    CHECK(release && release->version == "v0.3.0" && release->size == 6000000 && release->notes.empty());
+    release = read_list(START + "note Two\nnote lines\n" + H + " bonobos.bin\n", "knob");
+    CHECK(release && release->notes == "Two\nlines" && release->files.empty());
+    for (const char *wrong : {"", "version v0.3.0\n", "size 5\n", "version x\nsize 5\n", "version v0.3.0\nsize 5x\n", "version v0.3.0\nsize -5\n"}) {
+        CHECK(!read_list(BOARD + wrong + H + " bonobos.bin\n", "knob"));
+    }
+    CHECK(!read_list(START + "note " + std::string(601, 'n') + "\n" + H + " bonobos.bin\n", "knob"));
 
     CHECK(!read_list(START + H + " bonobos.bin\n", "other"));                   // Another board
     CHECK(!read_list(START + H + " bonobos.bin\n", "kno") && !read_list(START + H + " bonobos.bin\n", ""));
