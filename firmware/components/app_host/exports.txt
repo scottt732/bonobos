@@ -301,6 +301,7 @@ lv_group_remove_obj
 lv_group_send_data
 lv_group_set_editing
 lv_image_buf_get_transformed_area
+lv_image_cache_drop
 lv_image_class
 lv_image_create
 lv_image_get_pivot
