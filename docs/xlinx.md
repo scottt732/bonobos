@@ -30,8 +30,8 @@ device refuse that. Settings without one may go over Wi-Fi. The device never giv
 in `config.json`, which every app can read. On an `mqtt://` connection the device itself sends the password to the broker
 unencrypted.
 
-Then install the app `xlinx`. Until something is sent to it, it shows the device's name, such as `knob-3f2a`, by which
-xlinx knows it.
+Then install the app `xlinx`. While there is nothing to control, it shows a QR code of https://xlinx.net/start, which says
+what else is needed.
 
 ## Touch and dial
 
