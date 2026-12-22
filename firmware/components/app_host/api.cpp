@@ -351,7 +351,7 @@ void bos_xlinx_scene_info(bos_xlinx_scene_info_t *info)
 {
     const xlinx::LinkState::View &v = xlinx_view();
     *info = {};
-    strlcpy(info->type, v.state.scene_type.c_str(), sizeof info->type);
+    strlcpy(info->type, v.state.unreadable ? "unreadable" : v.state.scene_type.c_str(), sizeof info->type);
     info->selected_index = -1;
     info->total = -1;
     if (const auto &g = v.state.gallery) {

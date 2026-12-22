@@ -55,7 +55,9 @@ private:
     double _gap = SLOW_MS;
 };
 
-// The selection the knob shows: the scene's, plus its own turns the app hasn't applied yet
+// What the knob shows: the scene's selection or value, moved by its own turns the app hasn't applied yet. Each
+// message stops at the ends by itself, as the engine will do it: at the end of a list, 5 further and then 2 back
+// shows 2 back. What wasn't sent yet counts as one message.
 class Selection {
 public:
     static constexpr uint32_t DISCARD_MS = 1000;
@@ -63,8 +65,9 @@ public:
     // A different or missing boot id acknowledges nothing
     void scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot);
     int shown(int lo, int hi, uint32_t now_ms);
-    int pending(uint32_t now_ms);
+    double moved(double from, double step, double lo, double hi, uint32_t now_ms);
     void clear();
+    void drop_unsent();
     // Gives the turns shown before they were sent (numbered UNSENT) the number they went out with
     void renumber(uint32_t n);
     static constexpr uint32_t UNSENT = 0xFFFFFFFFu;

@@ -27,6 +27,7 @@ struct LinkConfig {
 // The device side of the protocol, without a network: the caller moves the bytes
 class LinkState {
 public:
+    static constexpr size_t MAX_MESSAGE = 32 * 1024;    // A longer one isn't read
     struct View {
         bool connected = false;
         DeviceState state;
@@ -42,6 +43,7 @@ public:
     std::vector<Outgoing> on_connected();
     std::vector<std::string> subscriptions() const;
     void on_disconnected();
+    // For a message above MAX_MESSAGE only its length matters: data may be null
     bool on_message(const std::string &topic, const char *data, size_t len);
 
     void turn(int steps, uint32_t now_ms);
@@ -49,6 +51,8 @@ public:
     void gesture(const char *name, const std::string &target, uint32_t now_ms);
     // On another component than the screen, such as the device's menu
     void gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms);
+    // A button. held: it was a long press
+    void press(const char *component, bool held, uint32_t now_ms);
     std::vector<Outgoing> tick(uint32_t now_ms);
     View view(uint32_t now_ms);
     // The number view() would carry, without copying the state; read it every frame
@@ -57,6 +61,7 @@ public:
 private:
     void changed() { ++_version; }
     Outgoing dial(int steps);
+    Mark act();
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
 

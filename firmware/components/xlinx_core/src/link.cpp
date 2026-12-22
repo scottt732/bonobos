@@ -15,7 +15,6 @@ namespace xlinx {
 namespace {
 
 constexpr const char *TAG = "xlinx";
-constexpr size_t MAX_MESSAGE = 32 * 1024;
 
 struct Shared {
     std::unique_ptr<LinkState> state;
@@ -67,8 +66,12 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
             s_shared->topic.assign(event->topic, event->topic_len);
             s_shared->body.clear();
         }
-        if (event->total_data_len > static_cast<int>(MAX_MESSAGE)) {
-            return;                         // Too large for a scene: ignore it
+        if (event->total_data_len > static_cast<int>(LinkState::MAX_MESSAGE)) {
+            if (event->current_data_offset == 0) {      // Never kept, but the screen should say so
+                Locked locked;
+                s_shared->state->on_message(s_shared->topic, nullptr, event->total_data_len);
+            }
+            return;
         }
         s_shared->body.append(event->data, event->data_len);
         if (event->current_data_offset + event->data_len >= event->total_data_len) {
@@ -154,6 +157,14 @@ void Link::gesture(const char *component, const char *name, const std::string &t
     if (s_shared) {
         Locked locked;
         s_shared->state->gesture(component, name, target, now_ms());
+    }
+}
+
+void Link::press(const char *component, bool held)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->press(component, held, now_ms());
     }
 }
 

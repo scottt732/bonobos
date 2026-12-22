@@ -43,7 +43,6 @@ static void selection_moves_ahead_and_settles()
     CHECK(s.shown(0, 239, 20) == 8);        // moves at once
     // The app processed 118: its scene already includes the 5
     s.scene(8, Mark{"9c41e0", 118}, "9c41e0");
-    CHECK(s.pending(30) == 0);
     CHECK(s.shown(0, 239, 30) == 8);        // no double count
 }
 
@@ -64,7 +63,6 @@ static void unacknowledged_deltas_expire()
     s.sent(1, -3, 0);
     CHECK(s.shown(0, 99, 999) == 7);
     CHECK(s.shown(0, 99, 1000) == 10);      // dropped after a second
-    CHECK(s.pending(1000) == 0);
 }
 
 static void clamps()
@@ -77,7 +75,25 @@ static void clamps()
     CHECK(s.shown(0, 9, 0) == 9);
     CHECK(s.shown(0, -1, 0) == 0);          // empty gallery
     s.clear();
-    CHECK(s.pending(0) == 0);
+    CHECK(s.shown(0, 9, 0) == 0);
+}
+
+static void each_message_stops_at_the_ends_by_itself()
+{
+    Selection s;
+    s.scene(8, std::nullopt, "b");
+    s.sent(1, 5, 0);
+    s.sent(2, -2, 0);
+    CHECK(s.shown(0, 9, 0) == 7);           // 2 back from the end, as the engine will do it
+    s.sent(Selection::UNSENT, 5, 0);
+    s.sent(Selection::UNSENT, -3, 0);
+    CHECK(s.shown(0, 9, 0) == 9);           // not sent yet, they are one message: 2 on
+    s.renumber(3);
+    s.sent(Selection::UNSENT, -1, 0);
+    CHECK(s.shown(0, 9, 0) == 8);
+    CHECK(s.moved(90, 10, 0, 100, 0) == 90);
+    s.drop_unsent();
+    CHECK(s.shown(0, 9, 0) == 9);
 }
 
 int main()
@@ -94,6 +110,7 @@ int main()
     ack_from_another_boot_acknowledges_nothing();
     unacknowledged_deltas_expire();
     clamps();
+    each_message_stops_at_the_ends_by_itself();
     if (failures) {
         return 1;
     }

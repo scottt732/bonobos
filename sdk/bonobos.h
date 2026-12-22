@@ -201,7 +201,8 @@ typedef struct {
 void bos_xlinx_status(bos_xlinx_status_t *status);
 
 typedef struct {
-    char type[24];                  /* "gallery", "list", "panel" or "value", or empty for the engine's own */
+    char type[24];                  /* "gallery", "list", "panel" or "value", or empty for the engine's own.
+                                     * "unreadable": something came damaged or too long */
     int count;                      /* Items to read with bos_xlinx_item(0 .. count - 1), in a gallery or list */
     int selected_index;             /* What to show, as an index among all the items, or -1. The one to draw is
                                        bos_xlinx_item(selected_index - window_start). It includes turns that the

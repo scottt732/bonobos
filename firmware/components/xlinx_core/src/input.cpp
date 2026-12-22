@@ -64,6 +64,11 @@ int Pace::steps(int detents, double most, uint32_t now_ms)
 
 void Selection::sent(uint32_t n, int delta, uint32_t now_ms)
 {
+    if (n == UNSENT && !_sent.empty() && _sent.back().n == UNSENT) {
+        _sent.back().delta += delta;
+        _sent.back().at_ms = now_ms;
+        return;
+    }
     _sent.push_back({n, delta, now_ms});
 }
 
@@ -85,22 +90,24 @@ void Selection::expire(uint32_t now_ms)
                 _sent.end());
 }
 
-int Selection::pending(uint32_t now_ms)
+double Selection::moved(double from, double step, double lo, double hi, uint32_t now_ms)
 {
     expire(now_ms);
-    int sum = 0;
+    double at = std::clamp(from, lo, hi);
     for (const Sent &s : _sent) {
-        sum += s.delta;
+        at = std::clamp(at + step * s.delta, lo, hi);
     }
-    return sum;
+    return at;
 }
 
 int Selection::shown(int lo, int hi, uint32_t now_ms)
 {
-    if (hi < lo) {
-        return lo;
-    }
-    return std::clamp(_base + pending(now_ms), lo, hi);
+    return hi < lo ? lo : static_cast<int>(moved(_base, 1, lo, hi, now_ms));
+}
+
+void Selection::drop_unsent()
+{
+    _sent.erase(std::remove_if(_sent.begin(), _sent.end(), [](const Sent &s) { return s.n == UNSENT; }), _sent.end());
 }
 
 void Selection::renumber(uint32_t n)

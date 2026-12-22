@@ -327,8 +327,53 @@ static void the_devices_menu()
     CHECK(link.view(1).menu_input == 2);
 }
 
+static void a_message_that_cannot_be_shown_says_so()
+{
+    LinkState link = make();
+    link.on_connected();
+    CHECK(!link.view(0).state.unreadable);  // nothing came yet
+    const auto good = gallery(3, 0);
+    for (const char *bad : {"{nope", "[]", R"({"scene":7})", R"({"scene":{"type":"value","min":9,"max":1}})",
+                            R"({"scene":{"type":"list"}})"}) {
+        send(link, good);
+        CHECK(!link.view(0).state.unreadable && link.view(0).shown == 3);
+        const uint32_t before = link.version(0);
+        send(link, bad);
+        CHECK(link.view(0).state.unreadable && !link.view(0).state.drawable() && link.view(0).shown == -1);
+        CHECK(link.version(0) != before);
+    }
+    send(link, good);
+    CHECK(link.on_message(STATE, nullptr, LinkState::MAX_MESSAGE + 1));     // too long to keep
+    CHECK(link.view(0).state.unreadable && !link.view(0).state.drawable());
+    send(link, good + std::string(LinkState::MAX_MESSAGE - good.size(), ' '));
+    CHECK(!link.view(0).state.unreadable && link.view(0).shown == 3);
+    send(link, "");
+    CHECK(!link.view(0).state.unreadable && !link.view(0).state.drawable());
+    send(link, R"({"scene":{"type":"hologram"}})");
+    CHECK(!link.view(0).state.unreadable);
+}
+
+static void a_press_says_if_it_was_long()
+{
+    LinkState link = make();
+    link.on_connected();
+    link.turn(1, 0);
+    link.press("press", false, 5);
+    link.press("press", true, 900);
+    const auto out = link.tick(900);
+    CHECK(out.size() == 3 && has(out[0], "\"delta\":1"));
+    CHECK(out.size() == 3 && out[1].payload == R"({"control":"press","payload":{"long":false},"input":{"boot":"9c41e0","n":2}})");
+    CHECK(out.size() == 3 && has(out[2], R"("long":true)") && has(out[2], "\"n\":3"));
+    CHECK(link.view(900).menu_input == 0);
+    link.on_disconnected();
+    link.press("press", false, 1000);
+    CHECK(link.tick(1000).empty());
+}
+
 int main()
 {
+    a_message_that_cannot_be_shown_says_so();
+    a_press_says_if_it_was_long();
     connect_announces_and_subscribes();
     turns_merge_count_and_move_ahead();
     the_same_control_of_another_app_is_another_scene();

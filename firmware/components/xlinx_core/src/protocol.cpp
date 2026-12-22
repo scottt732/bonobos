@@ -220,12 +220,18 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
             state.panel = panel_of(scene);
         } else if (state.scene_type == "value") {
             state.value = value_of(scene);
-        } else if (state.scene_id == "binding") {
+        }
+        const bool known = state.scene_type == "gallery" || state.scene_type == "list" || state.scene_type == "panel" ||
+                           state.scene_type == "value";
+        state.unreadable = known && !state.drawable();
+        if (state.scene_id == "binding" && !known) {
             state.bound_app_id = text_of(scene, "bound_app_id");
         }
         state.of = text_of(scene, "of");
         state.notice = notice_of(scene);
         state.menu = menu_of(scene);
+    } else {
+        state.unreadable = true;
     }
     return state;
 }
@@ -236,6 +242,16 @@ std::string dial_payload(int delta, const Mark &input)
     cJSON_AddStringToObject(root.root, "control", "dial");
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddNumberToObject(payload, "delta", delta);
+    cJSON_AddItemToObject(root.root, "input", input_object(input));
+    return print(root.root);
+}
+
+std::string press_payload(const char *control, bool held, const Mark &input)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddStringToObject(root.root, "control", control);
+    cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
+    cJSON_AddBoolToObject(payload, "long", held);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }

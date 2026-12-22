@@ -21,6 +21,7 @@ public:
     static void turn(int steps);
     static void gesture(const char *name, const std::string &target = {});
     static void gesture(const char *component, const char *name, const std::string &target);
+    static void press(const char *component, bool held);
     static LinkState::View view();
     // LinkState::View::version without the copy: copy the view only when this changes
     static uint32_t version();

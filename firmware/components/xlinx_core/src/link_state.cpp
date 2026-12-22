@@ -41,6 +41,7 @@ void LinkState::on_disconnected()
     _connected = false;
     _ready.clear();
     _merger = StepMerger();
+    _selection.drop_unsent();
     changed();
 }
 
@@ -62,7 +63,12 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     }
     const std::string before = about(_state);
     const uint32_t acknowledged = _acknowledged;
-    _state = parse_device_state(data, len).value_or(DeviceState{});
+    std::optional<DeviceState> state;
+    if (len <= MAX_MESSAGE) {
+        state = parse_device_state(data, len);
+    }
+    _state = std::move(state).value_or(DeviceState{});
+    _state.unreadable = _state.unreadable || (!state && len > 0);
     const std::optional<Mark> mark = ack_of(_state);
     _acknowledged = mark && mark->boot == _counter.boot() ? mark->n : 0;
     // Another scene. If a gesture made here opened it, the turns after that gesture are meant for it. If
@@ -120,15 +126,30 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
     if (!_connected || !component || !*component || !name || !*name) {
         return;
     }
-    // A tap means what is shown, so the turns that led there go first
+    const Mark mark = act();
+    if (std::strcmp(component, TOUCH) != 0) {
+        _menu_input = mark.n;
+    }
+    _ready.push_back({_topics.input(), gesture_payload(component, name, target, mark), false, 0});
+}
+
+void LinkState::press(const char *component, bool held, uint32_t)
+{
+    if (!_connected || !component || !*component) {
+        return;
+    }
+    const Mark mark = act();
+    _ready.push_back({_topics.input(), press_payload(component, held, mark), false, 0});
+}
+
+// The number of a gesture or a press. It means what is shown, so the turns that led there go first.
+Mark LinkState::act()
+{
     if (auto steps = _merger.flush()) {
         _ready.push_back(dial(*steps));
     }
     _last_gesture = _counter.next();
-    if (std::strcmp(component, TOUCH) != 0) {
-        _menu_input = _last_gesture;
-    }
-    _ready.push_back({_topics.input(), gesture_payload(component, name, target, Mark{_counter.boot(), _last_gesture}), false, 0});
+    return Mark{_counter.boot(), _last_gesture};
 }
 
 std::vector<Outgoing> LinkState::tick(uint32_t now_ms)
@@ -161,7 +182,7 @@ int LinkState::shown(uint32_t now_ms)
 double LinkState::value(uint32_t now_ms)
 {
     const auto &v = _state.value;
-    return v ? std::clamp(v->value + v->step * _selection.pending(now_ms), v->min, v->max) : 0;
+    return v ? _selection.moved(v->value, v->step, v->min, v->max, now_ms) : 0;
 }
 
 uint32_t LinkState::version(uint32_t now_ms)

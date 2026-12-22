@@ -25,6 +25,9 @@ struct DeviceState {
     std::string scene_type;         // The scene's `type`, or empty (the `binding` base has none)
     std::string of;                 // Whose scene it is: another one is another scene, also if all else is alike
     int depth = 0;
+    // Something came that can't be shown, being damaged or too long: say so, instead of an empty screen. Not for a
+    // scene type this SDK doesn't know, nor when there is nothing at all.
+    bool unreadable = false;
     std::string bound_app_id;       // From the `binding` base scene, else empty
     // At most one of these, by scene_type
     std::optional<Gallery> gallery;
@@ -38,9 +41,11 @@ struct DeviceState {
     bool drawable() const { return gallery || rows || panel || value; }
 };
 
+// None for what isn't a JSON object
 std::optional<DeviceState> parse_device_state(const char *json, size_t len);
 
 std::string dial_payload(int delta, const Mark &input);
+std::string press_payload(const char *control, bool held, const Mark &input);
 // target: the id of the entry it was made on, or empty
 std::string gesture_payload(const char *control, const char *gesture, const std::string &target, const Mark &input);
 
