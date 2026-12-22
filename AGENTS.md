@@ -139,7 +139,7 @@ In `prvInitialiseNewTask`, at a good address near `0x4ff5a7c0`, mostly at the fi
 undone ("The device went back to"). It is a fault of the chip that a setting of ESP-IDF 6.1 brings out, and depends on how the
 code happens to lie. `avoid_cache_livelock` in `main.cpp` changes the setting back:
 https://github.com/espressif/esp-idf/issues/19369. Without it, 2 of 3 first starts after an update failed, and 1 of 32 plain
-restarts. So test the start after an update, not just restarts. Remove it once ESP-IDF has a fix.
+restarts. With it, none of 10 after an update. So test the start after an update, not just restarts. Remove it once ESP-IDF has a fix.
 
 ## Finding a crash
 
