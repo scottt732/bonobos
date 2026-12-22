@@ -81,6 +81,16 @@ struct Face {
         icon.data_size = ICON * ICON * 4;
         icon.data = pixels.get();
     }
+
+    // An update's icon goes where the old one is, because the home screen draws from there. With the LVGL lock
+    void draw_as(const Face &newer)
+    {
+        if (pixels && newer.pixels) {
+            memcpy(pixels.get(), newer.pixels.get(), icon.data_size);
+            lv_image_cache_drop(&icon);
+            lv_obj_invalidate(lv_screen_active());
+        }
+    }
 };
 
 esp_brookesia::systems::base::App::Config base_config(const Face &face)
@@ -111,7 +121,11 @@ public:
     void stay(bool stay);
     bool show();
     void leave();
-    void updated() { _updated = _program != nullptr; }
+    void updated(const Face &newer)
+    {
+        _updated = _program != nullptr;
+        _face->draw_as(newer);
+    }
     void start_again();                         // After a restart, if it stayed
     bool end();                                 // Closes it if it was only left. True once it can be removed.
     bool unload();                              // False while it is open
@@ -623,7 +637,7 @@ const char *install(const std::string &id)
     if (old == s_apps.end()) {
         add(std::move(face));
     } else {
-        (*old)->updated();
+        (*old)->updated(*face);
     }
     board_display_unlock();
     ESP_LOGI(TAG, "Installed %s %s", id.c_str(), package->version.c_str());
