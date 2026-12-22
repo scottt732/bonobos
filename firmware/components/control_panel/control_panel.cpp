@@ -51,6 +51,7 @@ static Pull s_pull;
 static lv_obj_t *s_apps_row;
 static OpenApps s_open_apps;
 static std::vector<int> s_listed;         // The ids in that row
+static uint32_t s_said_busy;              // Since when it says why not, instead. 0 for not.
 static bool s_open, s_dragged;
 static int s_pressed_y;
 
@@ -145,6 +146,7 @@ static void hide()
     lv_obj_clean(s_level);
     s_app_page = nullptr;
     lv_obj_clean(s_app);
+    lv_obj_clean(s_apps_row);           // An app's icon may go or change while nobody looks
     lv_image_set_src(s_glass, nullptr);
     lv_obj_add_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
     if (s_picture) {
@@ -167,13 +169,19 @@ static void show_app_menu()
     show_page(s_app);
 }
 
+static void take_picture()
+{
+    lv_draw_buf_t *old = std::exchange(s_picture, glass::take(lv_screen_active()));
+    lv_image_set_src(s_glass, s_picture);
+    lv_obj_set_flag(s_glass, LV_OBJ_FLAG_HIDDEN, !s_picture);
+    if (old) {
+        glass::free(old);
+    }
+}
+
 static void prepare()
 {
-    s_picture = glass::take(lv_screen_active());
-    if (s_picture) {
-        lv_image_set_src(s_glass, s_picture);
-        lv_obj_remove_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
-    }
+    take_picture();
     refresh();
     if (s_menu.fill) {
         show_app_menu();
@@ -435,6 +443,7 @@ static lv_obj_t *create_level(const char *symbol, int x, lv_event_cb_t cb)
 }
 
 static constexpr int APP_ICON = 64, APP_STEP = 106, APPS_Y = 286, APPS_HEIGHT = 100;
+static constexpr uint32_t BUSY_MS = 2500;
 
 // Later, as this may delete what was tapped
 template <void (*ACTION)(int)>
@@ -446,9 +455,23 @@ static void tapped_app(lv_event_t *e)
     }
 }
 
+// What an app is doing must finish first, so say so instead of nothing. True if there is such a reason.
+static bool say_busy()
+{
+    const char *reason = s_busy ? s_busy() : nullptr;
+    if (reason) {
+        lv_obj_clean(s_apps_row);
+        lv_obj_t *label = round_ui::create_label(s_apps_row, app_fonts::get(16), COLOR_STATE);
+        lv_label_set_text(label, reason);
+        lv_obj_center(label);
+        s_said_busy = std::max<uint32_t>(lv_tick_get(), 1);
+    }
+    return reason;
+}
+
 static void show_app(int id)
 {
-    if (s_open) {
+    if (s_open && !say_busy()) {
         close(true);
         s_open_apps.show(id);
     }
@@ -456,9 +479,14 @@ static void show_app(int id)
 
 static void close_app(int id)
 {
+    if (s_open && say_busy()) {
+        return;
+    }
     s_open_apps.close(id);
     if (s_open) {
-        s_under = lv_screen_active();       // It may have been the one below. The panel stays, to close more.
+        if (std::exchange(s_under, lv_screen_active()) != lv_screen_active()) {
+            take_picture();                 // It was the one below. The panel stays, to close more.
+        }
         refresh();
     }
 }
@@ -506,6 +534,13 @@ static void refresh_apps()
 {
     if (!s_open_apps.list) {
         return;
+    }
+    if (s_said_busy) {
+        if (lv_tick_elaps(s_said_busy) < BUSY_MS && lv_obj_get_child_count(s_apps_row) > 0) {
+            return;
+        }
+        s_said_busy = 0;
+        lv_obj_clean(s_apps_row);
     }
     const std::vector<OpenApp> apps = s_open_apps.list();
     std::vector<int> ids;
