@@ -32,6 +32,7 @@
 #define ROAM_WAIT_MIN_US    (60LL * 1000 * 1000)        // Between looks: doubles while there is nothing better
 #define ROAM_WAIT_MAX_US    (16LL * 60 * 1000 * 1000)
 #define ROAM_WAIT_POOR_US   (2LL * 60 * 1000 * 1000)    // The longest with a poor signal
+#define ROAM_BACK_US        (10LL * 60 * 1000 * 1000)   // Not back to the one just left before this
 
 static const char *TAG = "wifi";
 
@@ -58,6 +59,8 @@ static int s_signal;                    // Smoothed, in dBm. 0 for not measured.
 static int s_looked_at_signal;
 static int64_t s_next_look;
 static int64_t s_look_wait = ROAM_WAIT_MIN_US;
+static uint8_t s_left[6];               // The access point left last for a better one
+static int64_t s_left_at;               // 0 for none
 
 static bool load_enabled(void)
 {
@@ -224,20 +227,28 @@ static void roam(void)
     wifi_ap_record_t ap = {};
     const bool connected = s_state == WIFI_SERVICE_CONNECTED && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
     const wifi_ap_record_t *best = NULL;
+    int own = s_signal;                 // As this look heard it, to compare like with like
     if (connected) {
         ESP_LOGI(TAG, "Signal %d dBm from ..%02x:%02x on channel %u. Heard %u of this network:", s_signal, ap.bssid[4], ap.bssid[5],
                  ap.primary, count);
     }
     for (int i = 0; connected && i < count; i++) {
         ESP_LOGI(TAG, "  ..%02x:%02x on channel %u: %d dBm", records[i].bssid[4], records[i].bssid[5], records[i].primary, records[i].rssi);
-        if (memcmp(records[i].bssid, ap.bssid, sizeof(ap.bssid)) != 0 && strcmp((char *)records[i].ssid, (char *)ap.ssid) == 0 &&
+        if (memcmp(records[i].bssid, ap.bssid, sizeof(ap.bssid)) == 0) {
+            own = records[i].rssi;
+        } else if (strcmp((char *)records[i].ssid, (char *)ap.ssid) == 0 &&
                 (!best || records[i].rssi > best->rssi)) {
             best = &records[i];
         }
     }
     const int gain = s_signal <= ROAM_POOR ? ROAM_GAIN_POOR : ROAM_GAIN;
-    if (best && best->rssi >= s_signal + gain && s_may_roam()) {
+    // Two that are about as strong would otherwise take turns, each time with seconds without a connection
+    const bool just_left = best && s_left_at && esp_timer_get_time() - s_left_at < ROAM_BACK_US &&
+                           memcmp(best->bssid, s_left, sizeof(s_left)) == 0;
+    if (best && best->rssi >= own + (just_left ? 2 * ROAM_GAIN : gain) && s_may_roam()) {
         ESP_LOGI(TAG, "Changing to the best other one");
+        memcpy(s_left, ap.bssid, sizeof(s_left));
+        s_left_at = esp_timer_get_time();
         s_signal = 0;
         s_retries = 0;
         set_state(WIFI_SERVICE_CONNECTING, WIFI_SERVICE_FAIL_NONE);
