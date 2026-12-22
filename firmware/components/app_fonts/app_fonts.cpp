@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
+#include <map>
 #include <sys/stat.h>
 
 #include "board_app.h"
@@ -59,10 +60,25 @@ const lv_font_t *built_in(int size)
     }
 }
 
+// The built-in ones have little more than ASCII, so what they lack comes from the font for text
+static const lv_font_t *with_symbols(int size)
+{
+    static std::map<const lv_font_t *, lv_font_t> s_copies;     // The originals can't be written to
+    const lv_font_t *original = built_in(size);
+    if (s_text == &lv_font_montserrat_20) {
+        return original;
+    }
+    const auto [copy, added] = s_copies.try_emplace(original, *original);
+    if (added) {
+        copy->second.fallback = s_text;
+    }
+    return &copy->second;
+}
+
 const lv_font_t *get(int size)
 {
-    const lv_font_t *font = s_typeface ? s_typeface->get(size, built_in(size)) : nullptr;
-    return font ? font : built_in(size);
+    const lv_font_t *font = s_typeface ? s_typeface->get(size, with_symbols(size)) : nullptr;
+    return font ? font : with_symbols(size);
 }
 
 const lv_font_t *text()
