@@ -70,6 +70,31 @@ static void launcher_dial_cb(int steps, void *user_ctx)
     launcher->scrollToPage(std::clamp(launcher->getActiveScreenIndex() + steps, 0, last_page));
 }
 
+/* The apps that are open, for the control panel. All with the LVGL lock. */
+static Phone *s_phone;
+
+static std::vector<control_panel::OpenApp> list_open_apps()
+{
+    std::vector<control_panel::OpenApp> apps;
+    auto &manager = s_phone->getManager();
+    for (int i = 0; i < manager.getRunningAppCount(); i++) {
+        if (const systems::base::App *app = manager.getRunningAppByIdenx(i)) {
+            apps.push_back({app->getId(), app->getName(), app->getLauncherIcon().resource});
+        }
+    }
+    std::sort(apps.begin(), apps.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
+    return apps;
+}
+
+static void send_to_app(int id, systems::base::Context::AppEventType type)
+{
+    systems::base::Context::AppEventData event = {.id = id, .type = type, .data = nullptr};
+    // One that moves a faucet, say, must finish first
+    if (!app_host::busy() && s_phone->getManager().getRunningAppById(id)) {
+        s_phone->sendAppEvent(&event);
+    }
+}
+
 extern "C" void app_main(void)
 {
     host_link::keep_log();
@@ -211,6 +236,12 @@ extern "C" void app_main(void)
         home_screen::start(*phone);
         ESP_ERROR_CHECK(dial_service_attach(launcher_dial_cb, phone));
         control_panel::start(app_host::busy);
+        s_phone = phone;
+        control_panel::set_open_apps({
+            list_open_apps,
+            [](int id) { send_to_app(id, systems::base::Context::AppEventType::START); },
+            [](int id) { send_to_app(id, systems::base::Context::AppEventType::STOP); },
+        });
         phone->getManager().setGestureBlocker(control_panel::is_shown);
         voice::create_ui();
         voice::set_busy_check(app_host::busy);

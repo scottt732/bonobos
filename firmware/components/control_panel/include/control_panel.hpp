@@ -1,8 +1,9 @@
 #pragma once
 
+#include <vector>
 #include "lvgl.h"
 
-// Wi-Fi, Bluetooth, the wake word, volume and brightness, pulled down from the top edge. Over an app that
+// Volume, brightness, Wi-Fi, Bluetooth, the wake word and the apps that are open, pulled down from the top edge. Over an app that
 // has a menu of its own, that comes first, with a way on to these.
 // All of it with the LVGL lock held.
 namespace control_panel {
@@ -15,6 +16,18 @@ void set_hidden(bool hidden);
 
 // Also while it moves
 bool is_shown();
+
+struct OpenApp {
+    int id;
+    const char *name;
+    const void *icon;           // For lv_image_set_src(), or null
+};
+struct OpenApps {
+    std::vector<OpenApp> (*list)();             // As many as fit in a row: three
+    void (*show)(int id);
+    void (*close)(int id);
+};
+void set_open_apps(const OpenApps &apps);
 
 struct Menu {
     void (*fill)(lv_obj_t *page) = nullptr;     // Each time it is pulled down. Null for no menu.

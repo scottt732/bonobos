@@ -48,6 +48,9 @@ static LevelRing s_ring;
 static Menu s_menu;
 static lv_obj_t *s_under;           // The screen it was opened over
 static Pull s_pull;
+static lv_obj_t *s_apps_row;
+static OpenApps s_open_apps;
+static std::vector<int> s_listed;         // The ids in that row
 static bool s_open, s_dragged;
 static int s_pressed_y;
 
@@ -90,8 +93,11 @@ static void show(const Tile &tile, bool on, uint32_t color, const char *state)
     set_text(tile.state, state);
 }
 
+static void refresh_apps();
+
 static void refresh()
 {
+    refresh_apps();
     wifi_service_info_t wifi;
     wifi_service_get_info(&wifi);
     show(s_wifi, wifi.state != WIFI_SERVICE_OFF, 0x2F7BFF,
@@ -396,7 +402,7 @@ static void draw_sun(lv_obj_t *parent, int x)
 
 static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb_t cb)
 {
-    static constexpr int Y = 104;
+    static constexpr int Y = 128;
     Tile tile;
     tile.button = create_button(TILE, TILE, x, Y, cb);
     if (symbol) {
@@ -414,7 +420,7 @@ static Tile create_tile(const char *name, const char *symbol, int x, lv_event_cb
 // Returns the label for its value
 static lv_obj_t *create_level(const char *symbol, int x, lv_event_cb_t cb)
 {
-    lv_obj_t *button = create_button(138, 64, x, 302, cb);
+    lv_obj_t *button = create_button(138, 54, x, 62, cb);
     if (symbol) {
         lv_obj_t *icon = round_ui::create_label(button, app_fonts::built_in(26), round_ui::COLOR_TEXT);
         lv_label_set_text(icon, symbol);
@@ -426,6 +432,100 @@ static lv_obj_t *create_level(const char *symbol, int x, lv_event_cb_t cb)
     lv_label_set_text(value, "");
     lv_obj_align(value, LV_ALIGN_RIGHT_MID, -2, 0);
     return value;
+}
+
+static constexpr int APP_ICON = 64, APP_STEP = 106, APPS_Y = 286, APPS_HEIGHT = 100;
+
+// Later, as this may delete what was tapped
+template <void (*ACTION)(int)>
+static void tapped_app(lv_event_t *e)
+{
+    if (s_open && !s_dragged) {
+        buzz();
+        lv_async_call([](void *id) { ACTION(static_cast<int>(reinterpret_cast<intptr_t>(id))); }, lv_event_get_user_data(e));
+    }
+}
+
+static void show_app(int id)
+{
+    if (s_open) {
+        close(true);
+        s_open_apps.show(id);
+    }
+}
+
+static void close_app(int id)
+{
+    s_open_apps.close(id);
+    if (s_open) {
+        s_under = lv_screen_active();       // It may have been the one below. The panel stays, to close more.
+        refresh();
+    }
+}
+
+static void add_app(const OpenApp &app, int x)
+{
+    void *id = reinterpret_cast<void *>(static_cast<intptr_t>(app.id));
+    lv_obj_t *icon = lv_image_create(s_apps_row);
+    lv_obj_set_size(icon, APP_ICON, APP_ICON);
+    lv_image_set_inner_align(icon, LV_IMAGE_ALIGN_CONTAIN);
+    lv_obj_set_style_radius(icon, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(icon, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(icon, app.icon ? LV_OPA_TRANSP : LV_OPA_20, LV_PART_MAIN);
+    if (app.icon) {
+        lv_image_set_src(icon, app.icon);
+    }
+    lv_obj_align(icon, LV_ALIGN_TOP_MID, x, 10);
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(icon, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_event_cb(icon, tapped_app<show_app>, LV_EVENT_CLICKED, id);
+
+    lv_obj_t *name = round_ui::create_label(s_apps_row, app_fonts::get(16), COLOR_STATE);
+    lv_obj_set_size(name, APP_STEP - 6, lv_font_get_line_height(app_fonts::get(16)));
+    lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_text_align(name, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_label_set_text(name, app.name);
+    lv_obj_align(name, LV_ALIGN_TOP_MID, x, 10 + APP_ICON + 4);
+
+    lv_obj_t *cross = round_ui::create_plain(s_apps_row);
+    lv_obj_set_size(cross, 30, 30);
+    lv_obj_set_style_radius(cross, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(cross, lv_color_hex(0x3A3D48), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(cross, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_align(cross, LV_ALIGN_TOP_MID, x + 32, 0);
+    lv_obj_set_ext_click_area(cross, 8);
+    lv_obj_add_flag(cross, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(cross, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_add_event_cb(cross, tapped_app<close_app>, LV_EVENT_CLICKED, id);
+    lv_obj_t *symbol = round_ui::create_label(cross, app_fonts::built_in(16), round_ui::COLOR_TEXT);
+    lv_label_set_text(symbol, LV_SYMBOL_CLOSE);
+    lv_obj_center(symbol);
+}
+
+static void refresh_apps()
+{
+    if (!s_open_apps.list) {
+        return;
+    }
+    const std::vector<OpenApp> apps = s_open_apps.list();
+    std::vector<int> ids;
+    for (const OpenApp &app : apps) {
+        ids.push_back(app.id);
+    }
+    if (ids == s_listed && lv_obj_get_child_count(s_apps_row) > 0) {
+        return;
+    }
+    s_listed = ids;
+    lv_obj_clean(s_apps_row);
+    if (apps.empty()) {
+        lv_obj_t *label = round_ui::create_label(s_apps_row, app_fonts::get(16), COLOR_STATE);
+        lv_label_set_text(label, "No open apps");
+        lv_obj_center(label);
+    }
+    const int count = static_cast<int>(apps.size());
+    for (int i = 0; i < count; i++) {
+        add_app(apps[i], (2 * i - count + 1) * APP_STEP / 2);
+    }
 }
 
 static lv_obj_t *create_page()
@@ -461,6 +561,7 @@ void start(const char *(*busy)())
     lv_obj_remove_flag(s_glass, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
     s_device = create_page();
+    lv_obj_add_flag(s_device, LV_OBJ_FLAG_EVENT_BUBBLE);        // So that a push up can start on a button
     s_level = create_page();
     lv_obj_add_flag(s_level, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_level, level_cb, LV_EVENT_ALL, nullptr);
@@ -472,6 +573,11 @@ void start(const char *(*busy)())
 
     s_volume = create_level(LevelRing::VOLUME.symbol, -78, tapped<open_level<LevelRing::VOLUME>>);
     s_brightness = create_level(nullptr, 78, tapped<open_level<LevelRing::BRIGHTNESS>>);
+
+    s_apps_row = round_ui::create_plain(s_device);
+    lv_obj_set_size(s_apps_row, SCREEN, APPS_HEIGHT);
+    lv_obj_set_pos(s_apps_row, 0, APPS_Y);
+    lv_obj_add_flag(s_apps_row, LV_OBJ_FLAG_EVENT_BUBBLE);
 
     // Above the pages: a push up from here closes the panel even where a page has other uses for swiping
     lv_obj_t *grip = round_ui::create_plain(s_panel);
@@ -507,6 +613,11 @@ void set_hidden(bool hidden)
     if (hidden) {
         close(true);
     }
+}
+
+void set_open_apps(const OpenApps &apps)
+{
+    s_open_apps = apps;
 }
 
 void set_menu(const Menu &menu)
