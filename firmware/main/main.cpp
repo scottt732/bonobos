@@ -108,7 +108,7 @@ static void tell_home_assistant(const wifi_service_info_t &wifi)
         countdown = PERIOD_S;
         wifi_service_details_t details;
         wifi_service_get_details(&details);
-        ha_link::publish(s_signal_sensor, std::to_string(details.rssi_average));
+        ha_link::publish(s_signal_sensor, details.rssi_average ? std::to_string(details.rssi_average) : "");
         ha_link::publish(s_network_sensor, details.ssid);
     }
 }

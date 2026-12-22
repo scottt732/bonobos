@@ -21,7 +21,7 @@ LV_IMG_DECLARE(wifi_4);
 namespace esp_brookesia::apps {
 
 static constexpr uint32_t REFRESH_MS = 500;
-static constexpr uint32_t SCAN_PERIOD_MS = 15000;
+static constexpr uint32_t SCAN_PERIOD_MS = 30000;     // A search takes some 4 s, in which everything else is slow
 static constexpr uint32_t SCAN_RETRY_MS = 2000;     // A scan can't start while a connection is set up
 static constexpr uint32_t WATCHED_MS = 60000;        // After the last touch or turn
 static const char *TAG = "WlanPage";

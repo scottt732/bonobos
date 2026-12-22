@@ -54,7 +54,7 @@ typedef struct {
     char ssid[WIFI_SERVICE_SSID_MAX];
     uint8_t bssid[6];           /*!< The access point */
     uint8_t channel;
-    int8_t rssi;                /*!< dBm, not older than 2 seconds */
+    int8_t rssi;                /*!< dBm, from the last 10 seconds, or 2 while watched. 0 for not measured. */
     int8_t rssi_average;        /*!< Over the last minute or so */
     const char *standard;       /*!< Such as "Wi-Fi 4" */
     const char *security;
@@ -85,6 +85,11 @@ esp_err_t wifi_service_set_enabled(bool enabled);
 void wifi_service_get_info(wifi_service_info_t *info);
 
 void wifi_service_get_details(wifi_service_details_t *details);
+
+/**
+ * @brief  Measure the signal more often, for as long as someone looks at it
+ */
+void wifi_service_watch_signal(bool on);
 
 /**
  * @brief  Change to a clearly stronger access point of the same network, when the signal is weak

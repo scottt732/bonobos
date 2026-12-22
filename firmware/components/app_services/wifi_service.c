@@ -24,8 +24,7 @@
 #define NVS_KEY_ENABLED     "wifi_en"
 #define QUICK_RETRIES       3
 #define RETRY_PERIOD_US     (30 * 1000 * 1000)  // After the quick retries, a dropped network is tried this often
-#define RSSI_REFRESH_US     (10 * 1000 * 1000)
-#define DETAILS_REFRESH_US  (2 * 1000 * 1000)
+#define WATCH_US            (2 * 1000 * 1000)   // While someone looks at the signal. Otherwise ROAM_CHECK_US.
 #define SCAN_RECORDS_MAX    32
 /* A search has to leave the channel in use. In between it goes back for this long, so that data still flows. */
 #define SCAN_HOME_MS        100
@@ -51,14 +50,14 @@ static wifi_service_state_t s_state = WIFI_SERVICE_OFF;
 static wifi_service_fail_t s_fail;
 static char s_ssid[WIFI_SERVICE_SSID_MAX];
 static char s_ip[16];
-static int8_t s_rssi;
-static int64_t s_rssi_at;
+static wifi_ap_record_t s_ap;   // The access point in use, as last heard. All 0 until then.
 static int s_retries;
 static wifi_service_ap_t s_aps[WIFI_SERVICE_SCAN_MAX];
 static int s_ap_count;
 static uint32_t s_scan_generation;
 static esp_timer_handle_t s_retry_timer;
 static esp_timer_handle_t s_roam_timer;
+static esp_timer_handle_t s_watch_timer;
 static bool (*volatile s_may_roam)(void);
 static volatile bool s_looking;         // The scan that runs is for roaming
 static int s_signal;                    // Smoothed, in dBm. 0 for not measured.
@@ -183,11 +182,30 @@ static wifi_service_fail_t fail_from_reason(uint8_t reason)
     }
 }
 
+/* Waits for the co-processor, which can take long just when Wi-Fi is bad. So never on the display's task. */
+static bool hear_ap(wifi_ap_record_t *ap)
+{
+    if (s_state != WIFI_SERVICE_CONNECTED || s_scanning || esp_wifi_sta_get_ap_info(ap) != ESP_OK) {
+        return false;
+    }
+    taskENTER_CRITICAL(&s_lock);
+    s_ap = *ap;
+    taskEXIT_CRITICAL(&s_lock);
+    return true;
+}
+
+static void watch_cb(void *arg)
+{
+    (void)arg;
+    wifi_ap_record_t ap = {};
+    hear_ap(&ap);
+}
+
 static void roam_check_cb(void *arg)
 {
     (void)arg;
     wifi_ap_record_t ap = {};
-    if (s_state != WIFI_SERVICE_CONNECTED || s_scanning || esp_wifi_sta_get_ap_info(&ap) != ESP_OK) {
+    if (!hear_ap(&ap)) {
         return;
     }
     s_signal = s_signal ? (s_signal * 3 + ap.rssi) / 4 : ap.rssi;
@@ -373,11 +391,11 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         s_state = WIFI_SERVICE_CONNECTED;
         s_fail = WIFI_SERVICE_FAIL_NONE;
         snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&event->ip_info.ip));
+        s_ap = ap;
         if (have_ap) {
-            s_rssi = ap.rssi;
             strlcpy(s_ssid, (const char *)ap.ssid, sizeof(s_ssid));
         }
-        s_rssi_at = s_connected_at = esp_timer_get_time();
+        s_connected_at = esp_timer_get_time();
         s_joins++;
         taskEXIT_CRITICAL(&s_lock);
         s_signal = 0;
@@ -411,6 +429,8 @@ esp_err_t wifi_service_init(void)
     if (esp_wifi_get_mac(WIFI_IF_STA, mac) == ESP_OK) {
         snprintf(host, sizeof(host), "bonobos-%02x%02x%02x", mac[3], mac[4], mac[5]);
         esp_netif_set_hostname(s_netif, host);
+    } else {
+        ESP_LOGW(TAG, "No address yet, so no host name");
     }
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, event_handler, NULL), TAG,
                         "Register Wi-Fi events failed");
@@ -428,6 +448,12 @@ esp_err_t wifi_service_init(void)
     };
     ESP_RETURN_ON_ERROR(esp_timer_create(&roam_args, &s_roam_timer), TAG, "Create roam timer failed");
     ESP_RETURN_ON_ERROR(esp_timer_start_periodic(s_roam_timer, ROAM_CHECK_US), TAG, "Start roam timer failed");
+    const esp_timer_create_args_t watch_args = {
+        .callback = watch_cb,
+        .name = "wifi_watch",
+        .skip_unhandled_events = true,
+    };
+    ESP_RETURN_ON_ERROR(esp_timer_create(&watch_args, &s_watch_timer), TAG, "Create watch timer failed");
     s_initialized = true;
 
     get_saved_ssid(s_ssid);
@@ -476,19 +502,10 @@ esp_err_t wifi_service_set_enabled(bool enabled)
 
 void wifi_service_get_info(wifi_service_info_t *info)
 {
-    // The signal is fetched from the co-processor now and then, not on every call
-    const int64_t now = esp_timer_get_time();
-    if (s_state == WIFI_SERVICE_CONNECTED && now - s_rssi_at > RSSI_REFRESH_US) {
-        wifi_ap_record_t ap = {};
-        if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
-            s_rssi = ap.rssi;
-        }
-        s_rssi_at = now;
-    }
     taskENTER_CRITICAL(&s_lock);
     info->state = s_state;
     info->fail = s_fail;
-    info->rssi = s_rssi;
+    info->rssi = s_ap.rssi;
     strlcpy(info->ssid, s_ssid, sizeof(info->ssid));
     strlcpy(info->ip, s_ip, sizeof(info->ip));
     taskEXIT_CRITICAL(&s_lock);
@@ -530,10 +547,31 @@ static void get_dns(esp_netif_dns_type_t type, char *text, size_t size)
     }
 }
 
+/* On the network's own task, as switching Wi-Fi off frees what this reads */
+static esp_err_t get_dhcp(void *context)
+{
+    wifi_service_details_t *details = context;
+    const struct netif *lwip = esp_netif_get_netif_impl(s_netif);
+    const struct dhcp *dhcp = lwip ? netif_dhcp_data(lwip) : NULL;
+    if (dhcp) {
+        ip4addr_ntoa_r(ip_2_ip4(&dhcp->server_ip_addr), details->dhcp_server, sizeof(details->dhcp_server));
+        details->lease_s = dhcp->offered_t0_lease;
+    }
+    return ESP_OK;
+}
+
+void wifi_service_watch_signal(bool on)
+{
+    if (s_watch_timer) {
+        esp_timer_stop(s_watch_timer);
+        if (on) {
+            esp_timer_start_periodic(s_watch_timer, WATCH_US);
+        }
+    }
+}
+
 void wifi_service_get_details(wifi_service_details_t *details)
 {
-    static wifi_ap_record_t ap;                 // Asking the co-processor on every call would be too much
-    static int64_t asked_at;
     memset(details, 0, sizeof(*details));
     details->standard = details->security = "";
     if (!s_initialized) {
@@ -544,21 +582,14 @@ void wifi_service_get_details(wifi_service_details_t *details)
         strlcpy(details->host, host, sizeof(details->host));
     }
     esp_netif_get_mac(s_netif, details->mac);
-    const int64_t now = esp_timer_get_time();
     taskENTER_CRITICAL(&s_lock);
+    const wifi_ap_record_t ap = s_ap;
     details->joins = s_joins;
     details->connected = s_state == WIFI_SERVICE_CONNECTED;
     const int64_t connected_at = s_connected_at;
     taskEXIT_CRITICAL(&s_lock);
     if (!details->connected) {
         return;
-    }
-    if (asked_at < connected_at || now - asked_at > DETAILS_REFRESH_US) {
-        wifi_ap_record_t fresh = {};
-        if (esp_wifi_sta_get_ap_info(&fresh) == ESP_OK) {
-            ap = fresh;
-        }
-        asked_at = now;
     }
     strlcpy(details->ssid, (const char *)ap.ssid, sizeof(details->ssid));
     memcpy(details->bssid, ap.bssid, sizeof(details->bssid));
@@ -567,7 +598,7 @@ void wifi_service_get_details(wifi_service_details_t *details)
     details->rssi_average = s_signal ? s_signal : ap.rssi;
     details->standard = standard_name(&ap);
     details->security = security_name(ap.authmode);
-    details->connected_s = (now - connected_at) / 1000000;
+    details->connected_s = (esp_timer_get_time() - connected_at) / 1000000;
 
     esp_netif_ip_info_t ip = {};
     if (esp_netif_get_ip_info(s_netif, &ip) == ESP_OK) {
@@ -578,11 +609,8 @@ void wifi_service_get_details(wifi_service_details_t *details)
     get_dns(ESP_NETIF_DNS_MAIN, details->dns[0], sizeof(details->dns[0]));
     get_dns(ESP_NETIF_DNS_BACKUP, details->dns[1], sizeof(details->dns[1]));
     esp_netif_dhcp_status_t status = ESP_NETIF_DHCP_INIT;
-    const struct netif *lwip = esp_netif_get_netif_impl(s_netif);
-    const struct dhcp *dhcp = lwip ? netif_dhcp_data(lwip) : NULL;
-    if (esp_netif_dhcpc_get_status(s_netif, &status) == ESP_OK && status == ESP_NETIF_DHCP_STARTED && dhcp) {
-        ip4addr_ntoa_r(ip_2_ip4(&dhcp->server_ip_addr), details->dhcp_server, sizeof(details->dhcp_server));
-        details->lease_s = dhcp->offered_t0_lease;
+    if (esp_netif_dhcpc_get_status(s_netif, &status) == ESP_OK && status == ESP_NETIF_DHCP_STARTED) {
+        esp_netif_tcpip_exec(get_dhcp, details);
     }
 }
 

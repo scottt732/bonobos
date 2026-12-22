@@ -63,6 +63,7 @@ WlanDetailsView::WlanDetailsView(lv_obj_t *parent, lv_event_cb_t back_cb, void *
     // Network names may be Chinese
     lv_obj_set_style_text_font(_facts[NETWORK], app_fonts::text(), LV_PART_MAIN);
     round_ui::create_title(_root, "Diagnostics", back_cb, user_data);
+    wifi_service_watch_signal(true);
     refresh();
     _timer = lv_timer_create([](lv_timer_t *timer) {
         static_cast<WlanDetailsView *>(lv_timer_get_user_data(timer))->refresh();
@@ -71,6 +72,7 @@ WlanDetailsView::WlanDetailsView(lv_obj_t *parent, lv_event_cb_t back_cb, void *
 
 WlanDetailsView::~WlanDetailsView()
 {
+    wifi_service_watch_signal(false);
     lv_timer_delete(_timer);
     lv_obj_delete(_root);
 }
@@ -110,7 +112,7 @@ void WlanDetailsView::refresh()
         return;
     }
     snprintf(text, sizeof(text), "%d dBm, %s", info.rssi, rate(info.rssi));
-    set(SIGNAL, text);
+    set(SIGNAL, info.rssi ? text : "");
     print_mac(text, info.bssid);
     set(ACCESS_POINT, text);
     snprintf(text, sizeof(text), "%u at %s GHz%s%s", info.channel, info.channel <= 14 ? "2.4" : "5",
