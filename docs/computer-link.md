@@ -53,7 +53,7 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
 - Nothing can reach the device from outside, so Home Assistant connects to it over Wi-Fi only. IPv6 is not passed on,
   nor are other protocols such as ping.
 - Every app on the device can then reach what the computer reaches, except services that listen for the computer alone.
-- About 150 KB/s. No other program can use the cable at the same time, and the device tells other computers to wait.
+- The cable carries at most 200 KB/s. No other program can use the cable at the same time, and the device tells other computers to wait.
 
 Test: `python3 -m unittest discover tools`.
 
