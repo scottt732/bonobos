@@ -25,6 +25,7 @@ struct Box {
 // What a control is in right now. A skin says how each looks.
 enum State : uint8_t { FOCUSED = 1, HELD = 2, PRESSED = 4, DISABLED = 8, ON = 16, LOADING = 32, ERROR = 64 };
 
+enum class Side : uint8_t { Top, Bottom, Left, Right };
 enum class Align : uint8_t { Left, Center, Right };
 
 // How one box looks, after the skin, the variant, the tone and the state were taken into account
@@ -60,12 +61,14 @@ public:
     void circle(int cx, int cy, int radius, int width, uint32_t color);
     void arc(int cx, int cy, int radius, int width, float from, float to, uint32_t color, bool round_ends);
     void line(int x0, int y0, int x1, int y1, int width, uint32_t color, bool round_ends = true);
-    void fade(Box box, uint32_t color, bool downward);      // From the colour to nothing
+    void fade(Box box, uint32_t color, Side from);          // From the colour at this side to nothing
 
     // One line, its capitals in the middle of the box, cut if it is too long
     void text(const Face &face, const std::string &text, Box box, Align align, uint32_t color);
     // Lines from wrap_text(), from the top of the box
     void lines(const Face &face, const std::vector<std::string> &lines, Box box, Align align, uint32_t color);
+    // Scaled to fill the box, from its middle. The picture has to stay where it is.
+    void picture(const lv_image_dsc_t &picture, Box box, int radius);
     void icon(const Icon &icon, int cx, int cy, int size, uint32_t color, float weight = 1);
 
     // Skinned parts
@@ -88,5 +91,7 @@ private:
 // Where a point on a circle is
 int circle_x(int cx, float radius, float degrees);
 int circle_y(int cy, float radius, float degrees);
+// What has to be drawn again when this part of an arc changed
+Box arc_box(int cx, int cy, int radius, float from, float to, int margin);
 
 } // namespace kit

@@ -2,6 +2,7 @@
 # Builds LVGL and the kit for this computer and runs the tests. No board. Needs cmake, ninja, and what a firmware build
 # downloads: firmware/managed_components (`idf.py reconfigure`).
 #   run.sh                      the tests
+#                               XLINX_PROTOCOL=xlinx/protocol run.sh also checks what json.hpp writes. Needs uv
 #   run.sh pictures [name]      also draws ../pictures, or one of them. Needs uv
 set -e
 cd "$(dirname "$0")"
@@ -18,5 +19,13 @@ if [ "$1" = pictures ]; then
     uv run --quiet --with pillow python sheets.py "$drawn" "${KIT_PICTURES:-../pictures}"
     rm -r "$drawn"
 else
-    "$build/test_kit" "$font"
+    if [ -z "$XLINX_PROTOCOL" ]; then
+        exec "$build/test_kit" "$font"
+    fi
+    documents=$(mktemp -d)
+    "$build/test_kit" "$font" "$documents"
+    for one in "$documents"/*.json; do
+        uv run --quiet --with check-jsonschema check-jsonschema --schemafile "$XLINX_PROTOCOL/schemas/affordances.schema.json" "$one"
+    done
+    rm -r "$documents"
 fi

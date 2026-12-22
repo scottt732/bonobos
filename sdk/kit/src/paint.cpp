@@ -187,19 +187,31 @@ void Painter::line(int x0, int y0, int x1, int y1, int width, uint32_t color, bo
     lv_draw_line(_layer, &dsc);
 }
 
-void Painter::fade(Box box, uint32_t color, bool downward)
+void Painter::fade(Box box, uint32_t color, Side from)
 {
-    lv_draw_rect_dsc_t dsc;
-    lv_draw_rect_dsc_init(&dsc);
-    dsc.bg_color = lv_color_hex(color);
-    dsc.bg_opa = LV_OPA_COVER;
-    dsc.bg_grad.dir = LV_GRAD_DIR_VER;
-    dsc.bg_grad.stops_count = 2;
-    const lv_opa_t top = downward ? LV_OPA_COVER : LV_OPA_TRANSP;
-    dsc.bg_grad.stops[0] = {lv_color_hex(color), top, 0};
-    dsc.bg_grad.stops[1] = {lv_color_hex(color), static_cast<lv_opa_t>(LV_OPA_COVER - top), 255};
-    const lv_area_t area = place(box);
-    lv_draw_rect(_layer, &dsc, &area);
+    // In strips: LVGL's gradients with transparency shift the colour a little on 16-bit screens, and the edge shows
+    const bool across = from == Side::Left || from == Side::Right, first = from == Side::Top || from == Side::Left;
+    const int all = across ? box.w : box.h, each = LV_MAX(2, all / 16), before = opa;
+    for (int at = 0; at < all; at += each) {
+        const int thick = LV_MIN(each, all - at), start = first ? at : all - at - thick;
+        opa = before * (all - at) / all;
+        rect(across ? Box{box.x + start, box.y, thick, box.h} : Box{box.x, box.y + start, box.w, thick}, 0, color);
+    }
+    opa = before;
+}
+
+Box arc_box(int cx, int cy, int radius, float from, float to, int margin)
+{
+    int left = cx + radius, top = cy + radius, right = cx - radius, bottom = cy - radius;
+    for (float angle = LV_MIN(from, to);; angle += 15) {
+        const float now = LV_MIN(angle, LV_MAX(from, to));
+        const int x = circle_x(cx, static_cast<float>(radius), now), y = circle_y(cy, static_cast<float>(radius), now);
+        left = LV_MIN(left, x), right = LV_MAX(right, x), top = LV_MIN(top, y), bottom = LV_MAX(bottom, y);
+        if (angle >= LV_MAX(from, to)) {
+            break;
+        }
+    }
+    return {left - margin, top - margin, right - left + 2 * margin, bottom - top + 2 * margin};
 }
 
 void Painter::text(const Face &face, const std::string &text, Box box, Align align, uint32_t color)
@@ -231,6 +243,26 @@ void Painter::lines(const Face &face, const std::vector<std::string> &lines, Box
     for (size_t i = 0; i < lines.size(); i++) {
         text(face, lines[i], {box.x, box.y + static_cast<int>(i) * face.line, box.w, face.cap}, align, color);
     }
+}
+
+void Painter::picture(const lv_image_dsc_t &picture, Box box, int radius)
+{
+    const int w = picture.header.w, h = picture.header.h;
+    if (w <= 0 || h <= 0 || box.w <= 0 || box.h <= 0) {
+        return;
+    }
+    lv_draw_image_dsc_t dsc;
+    lv_draw_image_dsc_init(&dsc);
+    dsc.src = &picture;
+    dsc.opa = strength(100);
+    dsc.clip_radius = radius;
+    const int scale = LV_MAX(LV_SCALE_NONE * box.w / w, LV_SCALE_NONE * box.h / h);
+    if (scale != LV_SCALE_NONE) {
+        dsc.scale_x = dsc.scale_y = scale;
+        dsc.pivot = {w / 2, h / 2};
+    }
+    const lv_area_t area = place({box.cx() - w / 2, box.cy() - h / 2, w, h});
+    lv_draw_image(_layer, &dsc, &area);
 }
 
 void Painter::icon(const Icon &icon, int cx, int cy, int size, uint32_t color, float weight)

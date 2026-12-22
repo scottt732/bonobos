@@ -25,7 +25,7 @@ protected:
            std::function<void(float)> on_change);
     Result perform(const std::string &id, const Operation &operation) override;
     void put(float value, bool glide);                  // From a finger or the dial: calls back if it is another one
-    float part(float value) const { return _max > _min ? (value - _min) / (_max - _min) : 0; }
+    float fraction(float value) const { return _max > _min ? (value - _min) / (_max - _min) : 0; }
     std::string words(float value) const { return number_text(value, _step, _unit); }
     std::string widest() const;
 

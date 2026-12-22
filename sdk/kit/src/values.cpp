@@ -183,10 +183,10 @@ void Slider::paint(Painter &p)
     if (_icon) {
         p.icon(*_icon, theme().icon(Size::Medium) / 2, box.cy(), theme().icon(Size::Medium), readable(theme().colors().muted, behind(), 3));
     }
-    const float at = part(shown());
+    const float at = fraction(shown());
     const uint32_t color = theme().colors().primary.color;
     // On a symmetric scale the fill starts in the middle
-    const float zero = min() < 0 && max() > 0 ? part(0) : 0;
+    const float zero = min() < 0 && max() > 0 ? fraction(0) : 0;
     p.track(box, LV_MIN(zero, at), LV_MAX(zero, at), color);
     p.thumb(box.x + static_cast<int>(lroundf(LV_CLAMP(0.0f, at, 1.0f) * box.w)), box.cy(), theme().metrics.thumb, color);
 }
@@ -377,8 +377,8 @@ void Dial::paint(Painter &p)
     const int spare = t.metrics.tiny ? 0 : LV_MAX(0, (thumb - width) / 2);
     const int cx = size / 2, cy = size / 2, radius = size / 2 - spare - 1;
     const uint32_t color = t.tone(_options.tone).color;
-    const float at = part(shown());
-    const float zero = min() < 0 && max() > 0 ? part(0) : 0;
+    const float at = fraction(shown());
+    const float zero = min() < 0 && max() > 0 ? fraction(0) : 0;
     p.arc_track(cx, cy, radius, width, ARC_START, ARC_SWEEP, LV_MIN(zero, at), LV_MAX(zero, at), color);
     if (!t.metrics.tiny) {
         const float angle = ARC_START + ARC_SWEEP * LV_CLAMP(0.0f, at, 1.0f), middle = static_cast<float>(radius) - static_cast<float>(width) / 2;
@@ -410,7 +410,7 @@ void Dial::paint(Painter &p)
 void Dial::animated(const Tween &)
 {
     // Only the part of the arc that changed and the number are drawn again: a third of the pixels
-    const float from = part(_drawn), to = part(shown());
+    const float from = fraction(_drawn), to = fraction(shown());
     _drawn = shown();
     const int size = bounds().w;
     if (size <= 0 || theme().skin.states.focus == FocusMark::Glow) {
@@ -419,18 +419,8 @@ void Dial::animated(const Tween &)
     }
     const int inner = size * 6 / 10;
     invalidate(Box{(size - inner) / 2, size * 3 / 10, inner, size * 45 / 100});
-    const float a = ARC_START + ARC_SWEEP * LV_MIN(from, to), b = ARC_START + ARC_SWEEP * LV_MAX(from, to);
     const int reach = theme().metrics.thumb;
-    int left = size, top = size, right = 0, bottom = 0;
-    for (float angle = a;; angle += 15) {
-        const float now = LV_MIN(angle, b);
-        const int x = circle_x(size / 2, static_cast<float>(size) / 2 - static_cast<float>(reach) / 2, now), y = circle_y(size / 2, static_cast<float>(size) / 2 - static_cast<float>(reach) / 2, now);
-        left = LV_MIN(left, x), right = LV_MAX(right, x), top = LV_MIN(top, y), bottom = LV_MAX(bottom, y);
-        if (angle >= b) {
-            break;
-        }
-    }
-    invalidate(Box{left - reach, top - reach, right - left + 2 * reach, bottom - top + 2 * reach});
+    invalidate(arc_box(size / 2, size / 2, (size - reach) / 2, ARC_START + ARC_SWEEP * from, ARC_START + ARC_SWEEP * to, reach));
 }
 
 float Dial::at(int x, int y) const
@@ -458,7 +448,7 @@ bool Dial::touch(const Touch &touch)
     }
     stage()->focus(this, 0, true);
     // Not across the gap from one end to the other
-    if (!std::isnan(now) && fabsf(part(now) - part(value())) < 0.5f) {
+    if (!std::isnan(now) && fabsf(fraction(now) - fraction(value())) < 0.5f) {
         put(now, false);
     }
     return true;

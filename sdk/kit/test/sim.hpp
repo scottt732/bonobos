@@ -56,6 +56,7 @@ inline void start(int w, int h, const char *font_file)
             data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
         });
     }
+    finger = {};
     lv_display_set_resolution(display, w, h);
     lv_display_set_buffers(display, buffer.data(), nullptr, static_cast<uint32_t>(buffer.size()), LV_DISPLAY_RENDER_MODE_PARTIAL);
 }
@@ -97,7 +98,7 @@ inline void drag(int x, int y, int dx, int dy, int settle = 500)
     press(x, y);
     for (int i = 1; i <= 10; i++) {
         finger = {x + dx * i / 10, y + dy * i / 10};
-        run(15);
+        run(35);        // It is read every 33 ms
     }
     down = false;
     run(static_cast<uint32_t>(settle));

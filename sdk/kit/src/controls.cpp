@@ -456,6 +456,12 @@ Switch::Switch(lv_obj_t *parent, SwitchOptions options)
     set_width(options.width);
 }
 
+// As far in as the words of rows and sliders
+static int switch_pad(const Theme &theme)
+{
+    return theme.metrics.tiny ? 0 : theme.px(18);
+}
+
 Extent Switch::measure(int width)
 {
     const Extent size = switch_size(theme());
@@ -463,7 +469,7 @@ Extent Switch::measure(int width)
         return {size.w, size.h};
     }
     if (width == NATURAL) {
-        width = LV_MIN(theme().metrics.column(), text_width(theme().fonts.text, label()) + words_gap(theme()) + size.w);
+        width = LV_MIN(theme().metrics.column(), text_width(theme().fonts.text, label()) + words_gap(theme()) + size.w + 2 * switch_pad(theme()));
     }
     return {width, theme().metrics.tiny ? theme().control(Size::Medium) : LV_MAX(size.h, theme().control(Size::Small))};
 }
@@ -471,10 +477,12 @@ Extent Switch::measure(int width)
 void Switch::paint(Painter &p)
 {
     const Extent size = switch_size(theme());
-    const Box box = {bounds().w - size.w, (bounds().h - size.h) / 2, size.w, size.h};
+    const bool words = _shows_label && !label().empty();
+    const int pad = words ? switch_pad(theme()) : 0;
+    const Box box = {bounds().w - size.w - pad, (bounds().h - size.h) / 2, size.w, size.h};
     paint_switch(p, box, sway(), state() & PRESSED);
-    if (_shows_label) {
-        p.text(theme().fonts.text, label(), {0, 0, box.x - words_gap(theme()), bounds().h}, Align::Left, theme().colors().background.on);
+    if (words) {
+        p.text(theme().fonts.text, label(), {pad, 0, box.x - words_gap(theme()) - pad, bounds().h}, Align::Left, theme().colors().background.on);
     }
 }
 

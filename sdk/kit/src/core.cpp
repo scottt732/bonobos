@@ -425,7 +425,7 @@ void Component::handle(lv_event_t *e)
         const int stop = focused_stop();
         const States &states = theme().skin.states;
         if (code == LV_EVENT_DRAW_MAIN) {
-            if (stop >= 0 && held() && states.held_fills) {
+            if (stop >= 0 && held() && states.held_fills && !marks_focus()) {
                 const int by = focus_reach(theme()) / 2;
                 p.rect(stop_box(stop).inset(-by), stop_radius(stop) + by, mix(behind(), theme().colors().focus, 16));
             }
@@ -436,7 +436,7 @@ void Component::handle(lv_event_t *e)
             if (!_enabled && states.disabled_opa == 0) {
                 p.veil(bounds());
             }
-            if (stop >= 0) {
+            if (stop >= 0 && !marks_focus()) {
                 p.focus(stop_box(stop), stop_radius(stop), held());
             }
         }
@@ -563,6 +563,11 @@ void Stage::add(Component *one)
 
 void Stage::remove(Component *one)
 {
+    for (size_t i = _scopes.size(); i-- > 1;) {
+        if (_scopes[i].root == one->_obj) {
+            close_scope(_scopes[i].key);        // Deleted without being closed
+        }
+    }
     _all.erase(std::remove(_all.begin(), _all.end(), one), _all.end());
     _registry.remove(one);
     for (Scope &scope : _scopes) {
@@ -664,7 +669,11 @@ void Stage::hold(bool held)
         }, LET_GO_MS, this);
     }
     lv_timer_reset(_let_go);
-    lv_timer_resume(_let_go);
+    if (_scopes.back().focus && _scopes.back().focus->keeps_dial()) {
+        lv_timer_pause(_let_go);
+    } else {
+        lv_timer_resume(_let_go);
+    }
 }
 
 void Stage::focus(Component *on, int stop, bool held)
@@ -741,6 +750,7 @@ void Stage::turn(int steps)
     if (now < 0) {
         // The first one that is still on the screen, however far it was scrolled
         next = 0;
+        lv_obj_update_layout(_root);
         lv_area_t screen;
         lv_obj_get_coords(_root, &screen);
         while (next < count - 1 && middle_of(stops[static_cast<size_t>(next)].on->obj(), stops[static_cast<size_t>(next)].on->stop_box(stops[static_cast<size_t>(next)].stop)) < screen.y1 + _theme.metrics.control[1] / 2) {
@@ -817,7 +827,9 @@ bool Stage::back()
 void Stage::tapped_beside()
 {
     if (held()) {
-        let_go();
+        if (!lv_timer_get_paused(_let_go)) {
+            let_go();
+        }
     } else if (_shows_focus && focused()) {
         press();
     }
@@ -833,7 +845,7 @@ bool Stage::scroll(int steps)
     for (uint32_t i = 0; i < count && !found; i++) {
         lv_obj_t *child = lv_obj_get_child(_scopes.back().root, static_cast<int32_t>(i));
         Component *one = Component::of(child);
-        found = one ? one->as_page() : nullptr;
+        found = one && one->part() == Part::Page ? static_cast<Page *>(one) : nullptr;
     }
     return found && found->scroll_by(steps * _theme.px(72));
 }
@@ -865,6 +877,15 @@ void Stage::close_scope(uint32_t key)
             redraw_focus();
             return;
         }
+    }
+}
+
+void Stage::aim()
+{
+    std::vector<Stop> stops;
+    collect(_scopes.back().root, stops);
+    if (!stops.empty()) {
+        focus(stops[0].on, stops[0].stop, stops[0].on->keeps_dial());
     }
 }
 
@@ -924,6 +945,7 @@ Page::Page(lv_obj_t *parent, PageOptions options) : Component(parent, "page", {}
     lv_obj_set_scroll_dir(obj(), LV_DIR_VER);
     lv_obj_set_scrollbar_mode(obj(), LV_SCROLLBAR_MODE_OFF);
     _column = in_a_column(obj());
+    _paints_behind = _options.height > 0;
 }
 
 Ref<Page> page(lv_obj_t *parent, PageOptions options)
@@ -935,8 +957,8 @@ Page *page_around(lv_obj_t *obj)
 {
     for (; obj; obj = lv_obj_get_parent(obj)) {
         Component *one = Component::of(obj);
-        if (Page *page = one ? one->as_page() : nullptr) {
-            return page;
+        if (one && one->part() == Part::Page) {
+            return static_cast<Page *>(one);
         }
     }
     return nullptr;
@@ -945,7 +967,7 @@ Page *page_around(lv_obj_t *obj)
 Extent Page::measure(int)
 {
     const Metrics &m = theme().metrics;
-    return {m.width, m.height};
+    return {m.width, _options.height ? _options.height : m.height};
 }
 
 // The baseline of the title is where a round screen is wide enough for some words
@@ -957,6 +979,7 @@ static int title_middle(const Theme &theme)
 void Page::restyled()
 {
     style();
+    _ground = theme().colors().surface.color;
 }
 
 void Page::style()
@@ -983,6 +1006,13 @@ void Page::set_title(std::string title)
 
 void Page::paint(Painter &p)
 {
+    if (_options.height) {
+        Look look = card_look(theme(), theme().colors().background.color);
+        look.deep = false;
+        p.box({0, 0, bounds().w, bounds().h + theme().px(60)}, theme().px(34), look);
+        const int y = theme().px(14) - lv_obj_get_scroll_y(obj()), w = theme().px(56);
+        p.rect({(bounds().w - w) / 2, y, w, theme().px(5)}, theme().control_radius(theme().px(5)), readable(theme().colors().outline, look.fill, 2));
+    }
     if (!_options.title.empty()) {
         const int y = title_middle(theme()) - lv_obj_get_scroll_y(obj());
         const Face &face = theme().metrics.tiny ? theme().fonts.small : theme().fonts.title;
@@ -998,12 +1028,12 @@ void Page::paint_after(Painter &p)
         return;
     }
     const int high = theme().px(64);
-    const uint32_t color = theme().colors().background.color;
-    if (lv_obj_get_scroll_y(obj()) > 0) {
-        p.fade({0, 0, bounds().w, high}, color, true);
+    const uint32_t color = _options.height ? _ground : theme().colors().background.color;
+    if (!_options.height && lv_obj_get_scroll_y(obj()) > 0) {
+        p.fade({0, 0, bounds().w, high}, color, Side::Top);
     }
     if (lv_obj_get_scroll_bottom(obj()) > 0) {
-        p.fade({0, bounds().h - high, bounds().w, high}, color, false);
+        p.fade({0, bounds().h - high, bounds().w, high}, color, Side::Bottom);
     }
 }
 

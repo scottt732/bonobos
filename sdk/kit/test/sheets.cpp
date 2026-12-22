@@ -2,8 +2,7 @@
 #include <functional>
 #include <string>
 #include <vector>
-#include "kit/controls.hpp"
-#include "kit/values.hpp"
+#include "kit/kit.hpp"
 #include "sim.hpp"
 
 using namespace kit;
@@ -123,6 +122,151 @@ static std::vector<Specimen> specimens()
     add("sparkline", 240, [](lv_obj_t *in, Stage &) {
         sparkline(in, {.values = {3, 4, 3.5f, 5, 6, 5.2f, 7, 6.4f, 8, 7.5f}});
         sparkline(in, {.values = {3, 6, 4, 8, 5, 9, 7}, .bars = true});
+    });
+    add("badge", 150, [](lv_obj_t *in, Stage &) {
+        lv_obj_t *line = in_a_row(in);
+        badge(line, {.text = "3"});
+        badge(line, {.text = "New", .tone = Tone::Success});
+        badge(line, {.text = "99+", .tone = Tone::Danger});
+        badge(line, {});
+        line = in_a_row(in);
+        badge(line, {.text = "Beta", .variant = Variant::Soft});
+        badge(line, {.text = "Paused", .tone = Tone::Warning, .variant = Variant::Outline});
+    });
+    add("avatar", 120, [](lv_obj_t *in, Stage &) {
+        lv_obj_t *line = in_a_row(in, 20);
+        avatar(line, {.name = "Ada Byron", .size = Size::Large, .dot = true});
+        avatar(line, {.name = "Max", .tone = Tone::Success});
+        avatar(line, {.icon = &icons::person, .tone = Tone::Neutral});
+    });
+    add("card", 340, [](lv_obj_t *in, Stage &) {
+        card(in, {.title = "Kitchen", .text = "Two lights are on, and the window is open.", .icon = &icons::bulb});
+        lv_obj_t *inside = card(in, {.title = "Heating"})->content();
+        slider(inside, {.id = "heat", .value = 60, .icon = &icons::flame});
+    });
+    add("row", 420, [](lv_obj_t *in, Stage &stage) {
+        section(in, "Home", "4 devices");
+        lv_obj_t *rows = card(in, {.gap = 0, .flush = true})->content();
+        row(rows, {.label = "Wi-Fi", .value = "Attic", .icon = &icons::wifi, .trailing = Trailing::Chevron, .on_press = [] {}});
+        const auto lit = row(rows, {.label = "Porch", .detail = "On until sunrise", .icon = &icons::bulb, .tone = Tone::Primary, .trailing = Trailing::Switch, .on = true});
+        row(rows, {.label = "Ada Byron", .avatar = "Ada Byron", .trailing = Trailing::Check, .on = true});
+        row(rows, {.label = "Forget", .icon = &icons::trash, .tone = Tone::Danger, .on_press = [] {}});
+        stage.turn_to(lit.get(), 0);
+    });
+    add("divider", 110, [](lv_obj_t *in, Stage &) {
+        divider(in);
+        divider(in, "or");
+    });
+    add("text", 220, [](lv_obj_t *in, Stage &) {
+        text(in, {.text = "Good morning", .title = true});
+        text(in, {.text = "It will rain from four until about seven, so take a coat.", .muted = true});
+    });
+    add("alert", 360, [](lv_obj_t *in, Stage &) {
+        alert(in, {.title = "Update ready", .text = "It takes two minutes.", .can_close = true});
+        alert(in, {.title = "Saved", .tone = Tone::Success});
+        alert(in, {.title = "Battery low", .text = "The front door lock has a week left.", .tone = Tone::Warning});
+    });
+    add("empty", 270, [](lv_obj_t *in, Stage &) { empty(in, {.icon = &icons::bell, .title = "All quiet", .text = "Messages from your home will be here."}); });
+    add("timeline", 270, [](lv_obj_t *in, Stage &) {
+        timeline(in, {{.title = "Picked up", .detail = "In Berlin", .time = "9:12"},
+                      {.title = "On the way", .detail = "Three stops before you", .time = "13:40"},
+                      {.title = "Delivered", .done = false}});
+    });
+    add("steps", 120, [](lv_obj_t *in, Stage &) { steps(in, {"Cart", "Address", "Pay", "Done"}, 2); });
+    add("breadcrumb", 90, [](lv_obj_t *in, Stage &) {
+        breadcrumb(in, "Folder", {{"home", "Home", &icons::home}, {"", "Music"}, {"", "Albums"}, {"", "Live"}});
+    });
+    add("table", 260, [](lv_obj_t *in, Stage &) {
+        table(in, {.head = {"City", "High", "Low"}, .rows = {{"Oslo", "4", "-2"}, {"Lisbon", "17", "11"}, {"San Francisco", "15", "9"}, {"Tokyo", "12", "5"}},
+                   .align = {Align::Left, Align::Right, Align::Right}});
+    });
+    add("tabs", 200, [](lv_obj_t *in, Stage &) {
+        tabs(in, {.label = "View", .choices = {{"", "Lights"}, {"", "Heat"}, {"", "Music"}}, .chosen = 1});
+        tabs(in, {.label = "Day", .choices = {{"", "Monday"}, {"", "Tuesday"}, {"", "Wednesday"}, {"", "Thursday"}}, .chosen = 1});
+    });
+    add("dots", 60, [](lv_obj_t *in, Stage &) { dots(in, 5, 2); });
+    add("carousel", 260, [](lv_obj_t *in, Stage &) {
+        const auto pages = carousel(in, {.label = "Rooms"});
+        for (const char *room : {"Kitchen", "Attic", "Garden"}) {
+            stat(pages->add_page(room), {.label = room, .value = "21", .unit = "\xC2\xB0" "C"});
+        }
+    });
+    const auto screen = [&](const char *name, std::function<void(lv_obj_t *, Stage &)> fill) { all.push_back({name, 466, 466, std::move(fill)}); };
+    screen("list", [](lv_obj_t *root, Stage &stage) {
+        const auto places = list(root, "Go to", {{.label = "Living room", .icon = &icons::home, .chosen = true}, {.label = "Kitchen", .icon = &icons::flame},
+                                                 {.label = "Bathroom", .icon = &icons::drop}, {.label = "Garden", .icon = &icons::sun},
+                                                 {.label = "Forget all", .icon = &icons::trash, .tone = Tone::Danger}}, {});
+        places->show(2);
+        stage.aim();
+    });
+    add("wheel", 230, [](lv_obj_t *in, Stage &) {
+        wheel(in, {.label = "Brew", .items = {"Filter", "Espresso", "Lungo", "Ristretto"}, .chosen = 1});
+    });
+    add("select", 200, [](lv_obj_t *in, Stage &) {
+        select(in, {.label = "Output", .choices = {{"", "Kitchen speaker", &icons::speaker}, {"", "Headphones"}}});
+        select(in, {.choices = {{"", "One"}}, .chosen = -1});
+    });
+    add("menu", 100, [](lv_obj_t *in, Stage &) {
+        lv_obj_t *line = in_a_row(in);
+        menu(line, {.label = "Share", .icon = &icons::share, .items = {{.label = "Copy"}}});
+        menu(line, {.icon = &icons::more, .items = {{.label = "Copy"}}});
+    });
+    screen("radial", [](lv_obj_t *root, Stage &stage) {
+        const auto ring = radial(root, {.label = "Mode", .items = {{.label = "Heat", .icon = &icons::flame}, {.label = "Cool", .icon = &icons::snow}, {.label = "Dry", .icon = &icons::drop},
+                                                                   {.label = "Fan", .icon = &icons::refresh}, {.label = "Sleep", .icon = &icons::moon}, {.label = "Off", .icon = &icons::power}}});
+        lv_obj_center(ring->obj());
+        stage.turn_to(ring.get(), 1);
+    });
+    add("accordion", 300, [](lv_obj_t *in, Stage &) {
+        accordion(in, {.label = "Filter", .icon = &icons::drop, .text = "Rinse it every week, and change it when the light turns red.", .open = true});
+        accordion(in, {.label = "Water", .icon = &icons::info});
+        accordion(in, {.label = "Beans"});
+    });
+    screen("dialog", [](lv_obj_t *root, Stage &stage) {
+        stat(root, {.label = "Behind", .value = "42"});
+        dialog(stage, {.title = "Delete this recipe?", .text = "It is gone from all your devices.", .icon = &icons::trash, .tone = Tone::Danger,
+                       .buttons = {{.label = "Keep"}, {.label = "Delete", .tone = Tone::Danger}}});
+        stage.turn(0);
+    });
+    screen("sheet", [](lv_obj_t *root, Stage &stage) {
+        lv_obj_t *in = in_a_column(root);
+        button(in, {.label = "Behind"});
+        const auto open = sheet(stage, {.title = "Lamp"});
+        slider(open->content(), {.label = "Brightness", .value = 60, .unit = "%"});
+        toggle(open->content(), {.label = "Follow the sun", .on = true, .width = FILL});
+        segmented(open->content(), {.label = "Colour", .choices = {{"", "Warm"}, {"", "Cool"}}, .width = FILL});
+    });
+    screen("popover", [](lv_obj_t *root, Stage &) {
+        const auto one = button(root, {.label = "Volume", .icon = &icons::speaker});
+        lv_obj_align(one->obj(), LV_ALIGN_CENTER, 0, 70);
+        lv_obj_t *in = popover(*one)->content();
+        slider(in, {.label = "Kitchen", .value = 30});
+        toggle(in, {.label = "Mute", .width = FILL});
+    });
+    screen("toast", [](lv_obj_t *root, Stage &stage) {
+        lv_obj_center(button(root, {.label = "Archive"})->obj());
+        toast(stage, {.text = "Moved to the archive", .icon = &icons::check, .action = "Undo", .ms = 100000});
+    });
+    add("hint", 200, [](lv_obj_t *in, Stage &) { hint(*icon_button(in, icons::heart, "Like", {}), "Like this song", 100000); });
+    screen("keypad", [](lv_obj_t *root, Stage &) {
+        const auto keys = keypad(root, {.label = "Enter the code"});
+        lv_obj_align(keys->obj(), LV_ALIGN_CENTER, 0, 0);
+        keys->activate(4);
+        keys->activate(1);
+    });
+    add("time_picker", 230, [](lv_obj_t *in, Stage &stage) {
+        const auto wake = time_picker(in, {.label = "Wake up", .hour = 6, .minute = 45, .step = 5});
+        stage.focus(wake.get(), 0, true);
+    });
+    screen("color_picker", [](lv_obj_t *root, Stage &) { lv_obj_center(color_picker(root, {.label = "Lamp", .hue = 200, .light = 55})->obj()); });
+    screen("calendar", [](lv_obj_t *root, Stage &) {
+        const auto days = calendar(root, {.date = {2026, 12, 22}, .marked = [](const Date &day) { return day.day % 9 == 4; }});
+        lv_obj_align(days->obj(), LV_ALIGN_CENTER, 0, 10);
+    });
+    add("transport", 130, [](lv_obj_t *in, Stage &) { transport(in, {.playing = true, .on_previous = [] {}, .on_next = [] {}}); });
+    screen("now_playing", [](lv_obj_t *root, Stage &) {
+        now_playing(root, {.title = "Night Drive", .artist = "The Lanterns", .seconds = 230, .at = 84, .on_seek = [](float) {},
+                           .transport = {.playing = true, .on_previous = [] {}, .on_next = [] {}}});
     });
     return all;
 }

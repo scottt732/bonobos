@@ -26,7 +26,7 @@ std::string make_id(const std::string &label)
         } else if (!id.empty() && id.back() != '-') {
             id += '-';
         }
-        if (id.size() == 56) {      // Leaves room for a number
+        if (id.size() == 48) {      // Leaves room for a number and what components add
             break;
         }
     }

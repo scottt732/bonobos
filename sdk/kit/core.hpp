@@ -105,6 +105,8 @@ struct Extent {
     int w, h;
 };
 
+enum class Part : uint8_t { Other, Page, Row, Accordion, Toast };       // For those that have to know each other
+
 struct Touch {
     enum Phase : uint8_t { Down, Drag, Up, Cancel } phase;
     int x, y;                   // In the component
@@ -132,13 +134,15 @@ public:
     virtual void activate(int) {}                       // A press, or a tap, on a stop
     virtual void turned(int) {}                         // While it holds the dial
     virtual bool next_part() { return false; }          // A press while it holds the dial: true if there is more to set
+    virtual bool keeps_dial() const { return false; }   // It is all there is for the dial, so it never lets go
+    virtual bool marks_focus() const { return false; }  // It draws its own mark
     virtual void stop_reached(int) {}                   // The focus came to one of its stops
 
     void describe(std::vector<Affordance> &) const override {}
     Result operate(const std::string &id, const Operation &operation) final;
     bool offered() const override;
     static Component *of(lv_obj_t *obj);                // nullptr for objects that aren't ours
-    virtual Page *as_page() { return nullptr; }
+    virtual Part part() const { return Part::Other; }
 
 protected:
     Component(lv_obj_t *parent, std::string id, std::string label);
@@ -246,6 +250,7 @@ public:
 
     void tapped_beside();
     void changed();
+    void aim();                                 // Puts the dial on the first control of what was just opened
 
 private:
     friend class Component;
@@ -293,6 +298,7 @@ struct PageOptions {
     std::string title;
     int gap = -1;               // Between rows. -1: the theme's
     bool centered = false;      // For a few things: in the middle of the screen
+    int height = 0;             // 0: the whole screen. Otherwise it is a sheet at its bottom
 };
 
 class Page final : public Component {
@@ -303,7 +309,7 @@ public:
     void scroll_to(const Component &one, int stop, bool animated);
     bool scroll_by(int pixels);                         // False at the end
     void scroll_to_top();
-    Page *as_page() override { return this; }
+    Part part() const override { return Part::Page; }
 
 protected:
     Extent measure(int width) override;
