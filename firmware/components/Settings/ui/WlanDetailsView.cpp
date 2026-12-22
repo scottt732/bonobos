@@ -16,7 +16,7 @@ namespace esp_brookesia::apps {
 static constexpr uint32_t REFRESH_MS = 2000;
 static constexpr const char *UNKNOWN = "-";
 static constexpr const char *HEADINGS[] = {
-    "Signal", "Network", "Access point", "Channel", "Security", "IP address", "DHCP", "Subnet mask", "Gateway", "DNS",
+    "Signal", "Last change of access point", "Network", "Access point", "Channel", "Security", "IP address", "DHCP", "Subnet mask", "Gateway", "DNS",
     "Host name", "MAC address", "Connected",
 };
 
@@ -59,6 +59,9 @@ WlanDetailsView::WlanDetailsView(lv_obj_t *parent, lv_event_cb_t back_cb, void *
     lv_obj_set_style_pad_row(_column, 2, LV_PART_MAIN);
     for (int i = 0; i < FACTS; i++) {
         _facts[i] = round_ui::create_fact(_column, HEADINGS[i], UNKNOWN);
+        if (i == SIGNAL) {
+            create_points();
+        }
     }
     // Network names may be Chinese
     lv_obj_set_style_text_font(_facts[NETWORK], app_fonts::text(), LV_PART_MAIN);
@@ -75,6 +78,51 @@ WlanDetailsView::~WlanDetailsView()
     wifi_service_watch_signal(false);
     lv_timer_delete(_timer);
     lv_obj_delete(_root);
+}
+
+// "• 4E:79  channel 1    -61 dBm", with the dot at the one in use
+void WlanDetailsView::create_points()
+{
+    static constexpr int DOT = 10;
+    _points_heading = round_ui::create_label(_column, app_fonts::get(16), round_ui::COLOR_HINT);
+    lv_label_set_text(_points_heading, "Access points in range");
+    lv_obj_set_style_margin_top(_points_heading, 6, LV_PART_MAIN);
+    for (Point &point : _points) {
+        point.row = round_ui::create_plain(_column);
+        lv_obj_set_size(point.row, round_ui::CARD_WIDTH - 20, LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(point.row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(point.row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(point.row, 10, LV_PART_MAIN);
+        lv_obj_set_style_pad_ver(point.row, 3, LV_PART_MAIN);
+        point.dot = round_ui::create_plain(point.row);
+        lv_obj_set_size(point.dot, DOT, DOT);
+        lv_obj_set_style_radius(point.dot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(point.dot, lv_color_hex(round_ui::COLOR_ACCENT), LV_PART_MAIN);
+        point.name = round_ui::create_label(point.row, app_fonts::get(20), round_ui::COLOR_TEXT);
+        lv_obj_set_flex_grow(point.name, 1);
+        point.signal = round_ui::create_label(point.row, app_fonts::get(20), round_ui::COLOR_TEXT);
+    }
+}
+
+void WlanDetailsView::refresh_points()
+{
+    wifi_service_point_t points[WIFI_SERVICE_POINTS_MAX];
+    const int count = wifi_service_get_points(points, WIFI_SERVICE_POINTS_MAX);
+    lv_obj_set_flag(_points_heading, LV_OBJ_FLAG_HIDDEN, count == 0);
+    for (int i = 0; i < WIFI_SERVICE_POINTS_MAX; i++) {
+        const Point &shown = _points[i];
+        lv_obj_set_flag(shown.row, LV_OBJ_FLAG_HIDDEN, i >= count);
+        if (i >= count) {
+            continue;
+        }
+        const wifi_service_point_t &point = points[i];
+        lv_label_set_text_fmt(shown.name, "%02X:%02X  channel %u", point.bssid[4], point.bssid[5], point.channel);
+        lv_label_set_text_fmt(shown.signal, "%d dBm", point.rssi);
+        lv_obj_set_style_bg_opa(shown.dot, point.in_use ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
+        const lv_color_t color = lv_color_hex(point.in_use ? round_ui::COLOR_TEXT : round_ui::COLOR_HINT);
+        lv_obj_set_style_text_color(shown.name, color, LV_PART_MAIN);
+        lv_obj_set_style_text_color(shown.signal, color, LV_PART_MAIN);
+    }
 }
 
 void WlanDetailsView::dial(int steps)
@@ -96,6 +144,13 @@ void WlanDetailsView::refresh()
     wifi_service_get_details(&info);
     char text[LINE], time[32];
 
+    refresh_points();
+    if (info.changed) {
+        print_time(time, sizeof(time), info.changed_s);
+        snprintf(text, sizeof(text), "From %02X:%02X, %s%s", info.changed_from[4], info.changed_from[5],
+                 info.changed_s < 60 ? "just now" : time, info.changed_s < 60 ? "" : " ago");
+    }
+    set(CHANGED, info.changed ? text : "None since the start");
     set(HOST, info.host);
     print_mac(text, info.mac);
     set(MAC, text);

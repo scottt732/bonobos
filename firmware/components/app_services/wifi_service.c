@@ -26,6 +26,9 @@
 #define RETRY_PERIOD_US     (30 * 1000 * 1000)  // After the quick retries, a dropped network is tried this often
 #define WATCH_US            (2 * 1000 * 1000)   // While someone looks at the signal. Otherwise ROAM_CHECK_US.
 #define SCAN_RECORDS_MAX    32
+#define WATCH_LOOK_EVERY    3                   // Times of WATCH_US. Only on channels where this network was heard,
+#define WATCH_LOOK_FULL     10                  // but every so many looks on all
+#define POINT_KEPT_US       (30LL * 1000 * 1000)
 /* A search has to leave the channel in use. In between it goes back for this long, so that data still flows. */
 #define SCAN_HOME_MS        100
 /* Looking for a better access point of the same network, while the signal is weak and nothing needs it */
@@ -69,6 +72,15 @@ static int64_t s_left_at;               // 0 for none
 static esp_netif_t *s_netif;
 static int64_t s_connected_at;
 static uint32_t s_joins;
+static struct {
+    wifi_service_point_t point;
+    int64_t heard_at;                   // 0 for a free place
+} s_points[WIFI_SERVICE_POINTS_MAX];
+static volatile bool s_watching;
+static int s_watch_ticks;
+static uint8_t s_better[6];             // What the last look found, while watching
+static uint8_t s_changed_from[6];
+static int64_t s_changed_at;            // 0 for never
 
 static bool load_enabled(void)
 {
@@ -191,6 +203,70 @@ static bool hear_ap(wifi_ap_record_t *ap)
     taskENTER_CRITICAL(&s_lock);
     s_ap = *ap;
     taskEXIT_CRITICAL(&s_lock);
+    s_signal = s_signal ? (s_signal * 3 + ap->rssi) / 4 : ap->rssi;
+    return true;
+}
+
+/* Remembers which access points of this network there are */
+static void note_points(const wifi_ap_record_t *records, int count)
+{
+    const int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_lock);
+    for (int i = 0; i < count; i++) {
+        if (strcmp((const char *)records[i].ssid, s_ssid) != 0) {
+            continue;
+        }
+        int place = 0;                  // Its own, or the one heard longest ago
+        for (int j = 0; j < WIFI_SERVICE_POINTS_MAX; j++) {
+            if (s_points[j].heard_at && memcmp(s_points[j].point.bssid, records[i].bssid, sizeof(records[i].bssid)) == 0) {
+                place = j;
+                break;
+            }
+            if (s_points[j].heard_at < s_points[place].heard_at) {
+                place = j;
+            }
+        }
+        wifi_service_point_t *point = &s_points[place].point;
+        memcpy(point->bssid, records[i].bssid, sizeof(point->bssid));
+        point->channel = records[i].primary;
+        point->rssi = records[i].rssi;
+        s_points[place].heard_at = now;
+    }
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+/* Where it is worth looking for this network. 0 for everywhere. */
+static uint16_t known_channels(void)
+{
+    uint16_t channels = 0;
+    taskENTER_CRITICAL(&s_lock);
+    for (int i = 0; i < WIFI_SERVICE_POINTS_MAX; i++) {
+        if (s_points[i].heard_at && s_points[i].point.channel <= 14) {
+            channels |= 1 << s_points[i].point.channel;
+        }
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    return channels;
+}
+
+/* Looks for access points of the network in use. roam() has them when done. */
+static bool look(const wifi_ap_record_t *ap, uint16_t channels)
+{
+    uint8_t ssid[sizeof(ap->ssid)];
+    memcpy(ssid, ap->ssid, sizeof(ssid));
+    const wifi_scan_config_t scan = {
+        .ssid = ssid,
+        // Bluetooth has the same radio about half of the time, so with less most access points stay unheard
+        .scan_time.active = {.min = 80, .max = 150},
+        .home_chan_dwell_time = SCAN_HOME_MS,
+        .channel_bitmap.ghz_2_channels = channels,
+    };
+    s_looking = true;
+    s_scanning = true;
+    if (esp_wifi_scan_start(&scan, false) != ESP_OK) {
+        s_looking = s_scanning = false;
+        return false;
+    }
     return true;
 }
 
@@ -198,7 +274,13 @@ static void watch_cb(void *arg)
 {
     (void)arg;
     wifi_ap_record_t ap = {};
-    hear_ap(&ap);
+    if (!hear_ap(&ap) || !s_may_roam || !s_may_roam()) {
+        return;
+    }
+    const int tick = s_watch_ticks++;
+    if (tick % WATCH_LOOK_EVERY == 0) {
+        look(&ap, tick % (WATCH_LOOK_EVERY * WATCH_LOOK_FULL) == 0 ? 0 : known_channels());
+    }
 }
 
 static void roam_check_cb(void *arg)
@@ -208,7 +290,6 @@ static void roam_check_cb(void *arg)
     if (!hear_ap(&ap)) {
         return;
     }
-    s_signal = s_signal ? (s_signal * 3 + ap.rssi) / 4 : ap.rssi;
     const int64_t now = esp_timer_get_time();
     if (s_signal > ROAM_BELOW) {
         return;
@@ -220,18 +301,7 @@ static void roam_check_cb(void *arg)
     if (now < s_next_look || !s_may_roam || !s_may_roam()) {
         return;
     }
-    uint8_t ssid[sizeof(ap.ssid)];
-    memcpy(ssid, ap.ssid, sizeof(ssid));
-    const wifi_scan_config_t scan = {
-        .ssid = ssid,
-        // Bluetooth has the same radio about half of the time, so with less most access points stay unheard
-        .scan_time.active = {.min = 80, .max = 150},
-        .home_chan_dwell_time = SCAN_HOME_MS,
-    };
-    s_looking = true;
-    s_scanning = true;
-    if (esp_wifi_scan_start(&scan, false) != ESP_OK) {
-        s_looking = s_scanning = false;
+    if (!look(&ap, 0)) {
         return;
     }
     s_looked_at_signal = s_signal;
@@ -250,6 +320,7 @@ static void roam(void)
         count = 0;
         esp_wifi_clear_ap_list();
     }
+    note_points(records, count);
     s_looking = s_scanning = false;
     wifi_ap_record_t ap = {};
     const bool connected = s_state == WIFI_SERVICE_CONNECTED && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
@@ -272,7 +343,17 @@ static void roam(void)
     // Two that are about as strong would otherwise take turns, each time with seconds without a connection
     const bool just_left = best && s_left_at && esp_timer_get_time() - s_left_at < ROAM_BACK_US &&
                            memcmp(best->bssid, s_left, sizeof(s_left)) == 0;
-    if (best && best->rssi >= own + (just_left ? 2 * ROAM_GAIN : gain) && s_may_roam()) {
+    bool better = s_signal && s_signal <= ROAM_BELOW && best && best->rssi >= own + (just_left ? 2 * ROAM_GAIN : gain);
+    if (s_watching) {
+        // With a look every few seconds, one that was heard well by chance would do. So twice in a row.
+        const bool again = better && memcmp(best->bssid, s_better, sizeof(s_better)) == 0;
+        memset(s_better, 0, sizeof(s_better));
+        if (better) {
+            memcpy(s_better, best->bssid, sizeof(s_better));
+        }
+        better = again;
+    }
+    if (better && s_may_roam && s_may_roam()) {
         ESP_LOGI(TAG, "Changing to the best other one");
         memcpy(s_left, ap.bssid, sizeof(s_left));
         s_left_at = esp_timer_get_time();
@@ -291,6 +372,11 @@ static void roam(void)
     free(records);
 }
 
+static int compare_points(const void *a, const void *b)
+{
+    return ((const wifi_service_point_t *)b)->rssi - ((const wifi_service_point_t *)a)->rssi;
+}
+
 static int compare_rssi(const void *a, const void *b)
 {
     return ((const wifi_ap_record_t *)b)->rssi - ((const wifi_ap_record_t *)a)->rssi;
@@ -305,6 +391,7 @@ static void collect_scan(void)
         count = 0;
         esp_wifi_clear_ap_list();
     }
+    note_points(records, count);
     qsort(records, count, sizeof(*records), compare_rssi);
     wifi_service_ap_t aps[WIFI_SERVICE_SCAN_MAX];
     int n = 0;
@@ -391,6 +478,15 @@ static void event_handler(void *arg, esp_event_base_t base, int32_t id, void *da
         s_state = WIFI_SERVICE_CONNECTED;
         s_fail = WIFI_SERVICE_FAIL_NONE;
         snprintf(s_ip, sizeof(s_ip), IPSTR, IP2STR(&event->ip_info.ip));
+        if (have_ap && s_ap.ssid[0] && strcmp((const char *)ap.ssid, (const char *)s_ap.ssid) == 0 &&
+                memcmp(ap.bssid, s_ap.bssid, sizeof(ap.bssid)) != 0) {
+            memcpy(s_changed_from, s_ap.bssid, sizeof(s_changed_from));
+            s_changed_at = esp_timer_get_time();
+        }
+        if (have_ap && strcmp((const char *)ap.ssid, (const char *)s_ap.ssid) != 0) {
+            memset(s_points, 0, sizeof(s_points));      // Of another network
+            s_changed_at = 0;
+        }
         s_ap = ap;
         if (have_ap) {
             strlcpy(s_ssid, (const char *)ap.ssid, sizeof(s_ssid));
@@ -562,8 +658,10 @@ static esp_err_t get_dhcp(void *context)
 
 void wifi_service_watch_signal(bool on)
 {
+    s_watching = on;
     if (s_watch_timer) {
         esp_timer_stop(s_watch_timer);
+        s_watch_ticks = 0;
         if (on) {
             esp_timer_start_periodic(s_watch_timer, WATCH_US);
         }
@@ -587,6 +685,9 @@ void wifi_service_get_details(wifi_service_details_t *details)
     details->joins = s_joins;
     details->connected = s_state == WIFI_SERVICE_CONNECTED;
     const int64_t connected_at = s_connected_at;
+    details->changed = s_changed_at != 0;
+    details->changed_s = (esp_timer_get_time() - s_changed_at) / 1000000;
+    memcpy(details->changed_from, s_changed_from, sizeof(details->changed_from));
     taskEXIT_CRITICAL(&s_lock);
     if (!details->connected) {
         return;
@@ -612,6 +713,30 @@ void wifi_service_get_details(wifi_service_details_t *details)
     if (esp_netif_dhcpc_get_status(s_netif, &status) == ESP_OK && status == ESP_NETIF_DHCP_STARTED) {
         esp_netif_tcpip_exec(get_dhcp, details);
     }
+}
+
+int wifi_service_get_points(wifi_service_point_t *points, int max)
+{
+    const int64_t now = esp_timer_get_time();
+    int n = 0;
+    taskENTER_CRITICAL(&s_lock);
+    const bool connected = s_state == WIFI_SERVICE_CONNECTED;
+    if (connected && max > 0) {
+        // This one is measured more often than the rest
+        points[n] = (wifi_service_point_t) {.channel = s_ap.primary, .rssi = s_ap.rssi, .in_use = true};
+        memcpy(points[n].bssid, s_ap.bssid, sizeof(s_ap.bssid));
+        n++;
+    }
+    for (int i = 0; i < WIFI_SERVICE_POINTS_MAX && n < max; i++) {
+        const wifi_service_point_t *point = &s_points[i].point;
+        if (s_points[i].heard_at && now - s_points[i].heard_at < POINT_KEPT_US &&
+                !(connected && memcmp(point->bssid, s_ap.bssid, sizeof(s_ap.bssid)) == 0)) {
+            points[n++] = *point;
+        }
+    }
+    taskEXIT_CRITICAL(&s_lock);
+    qsort(points, n, sizeof(*points), compare_points);
+    return n;
 }
 
 void wifi_service_set_roaming(bool (*allowed)(void))

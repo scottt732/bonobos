@@ -17,6 +17,7 @@ extern "C" {
 #define WIFI_SERVICE_SSID_MAX       33      /*!< 32 bytes and the terminator */
 #define WIFI_SERVICE_PASSWORD_MAX   64
 #define WIFI_SERVICE_SCAN_MAX       16
+#define WIFI_SERVICE_POINTS_MAX     8
 
 typedef enum {
     WIFI_SERVICE_OFF,           /*!< Switched off */
@@ -46,6 +47,14 @@ typedef struct {
     bool secure;                /*!< Needs a password */
 } wifi_service_ap_t;
 
+/** An access point of the network in use */
+typedef struct {
+    uint8_t bssid[6];
+    uint8_t channel;
+    int8_t rssi;                /*!< dBm */
+    bool in_use;
+} wifi_service_point_t;
+
 /** For finding out why the network is slow or gone. What is not known is empty or 0. */
 typedef struct {
     char host[WIFI_SERVICE_SSID_MAX];   /*!< Name that the router gets, and with .local the one on the network */
@@ -66,6 +75,9 @@ typedef struct {
     uint32_t lease_s;           /*!< How long that server lends the address */
     uint32_t connected_s;
     uint32_t joins;             /*!< Times it connected since the start */
+    bool changed;               /*!< To another access point of this network, since the start */
+    uint8_t changed_from[6];
+    uint32_t changed_s;         /*!< How long ago */
 } wifi_service_details_t;
 
 /**
@@ -87,7 +99,18 @@ void wifi_service_get_info(wifi_service_info_t *info);
 void wifi_service_get_details(wifi_service_details_t *details);
 
 /**
- * @brief  Measure the signal more often, for as long as someone looks at it
+ * @brief  Access points of the network in use that were heard within the last half minute, strongest first
+ *
+ *         Only complete while watched: otherwise nothing looks for them as long as the signal is good.
+ *
+ * @return Number of access points copied
+ */
+int wifi_service_get_points(wifi_service_point_t *points, int max);
+
+/**
+ * @brief  Measure the signal and look for other access points more often, for as long as someone watches
+ *
+ *         Changing to a better one then doesn't wait for minutes either.
  */
 void wifi_service_watch_signal(bool on);
 

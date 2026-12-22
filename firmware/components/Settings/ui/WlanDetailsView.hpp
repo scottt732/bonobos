@@ -6,6 +6,7 @@
 #pragma once
 
 #include "lvgl.h"
+#include "wifi_service.h"
 
 namespace esp_brookesia::apps {
 
@@ -21,15 +22,21 @@ public:
 
 private:
     enum Fact {
-        SIGNAL, NETWORK, ACCESS_POINT, CHANNEL, SECURITY, IP, DHCP, NETMASK, GATEWAY, DNS, HOST, MAC, CONNECTED, FACTS
+        SIGNAL, CHANGED, NETWORK, ACCESS_POINT, CHANNEL, SECURITY, IP, DHCP, NETMASK, GATEWAY, DNS, HOST, MAC, CONNECTED, FACTS
     };
 
     lv_obj_t *_root = nullptr;
     lv_obj_t *_column = nullptr;
     lv_obj_t *_facts[FACTS] = {};
+    lv_obj_t *_points_heading = nullptr;
+    struct Point {
+        lv_obj_t *row, *dot, *name, *signal;
+    } _points[WIFI_SERVICE_POINTS_MAX] = {};        // In range, the strongest first
     lv_timer_t *_timer = nullptr;
 
+    void create_points();
     void refresh();
+    void refresh_points();
     void set(Fact fact, const char *text);
 };
 
