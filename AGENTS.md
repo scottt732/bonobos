@@ -133,12 +133,13 @@ An unexplained freeze looks like a broken device. Before you use it:
 - **Wi-Fi power saving can't be turned off** while Bluetooth is on, so answers take up to 200 ms.
 - **One good run proves little over Wi-Fi.** The stall came in about one of four. Repeat it.
 
-## Not explained yet
+## "Store access fault" before `app_main`
 
-Once, right after `esptool` installed a test build, the device crashed three times in
-`prvInitialiseNewTask` while creating the main task, before any of our code, and then started normally
-("Store access fault" near `0x4ff5a7c0`). It did not happen again in 26 starts. If you see it, keep the
-log and add to this.
+In `prvInitialiseNewTask`, at a good address near `0x4ff5a7c0`, mostly at the first start after an update, which then gets
+undone ("The device went back to"). It is a fault of the chip that a setting of ESP-IDF 6.1 brings out, and depends on how the
+code happens to lie. `avoid_cache_livelock` in `main.cpp` changes the setting back:
+https://github.com/espressif/esp-idf/issues/19369. Without it, 2 of 3 first starts after an update failed, and 1 of 32 plain
+restarts. So test the start after an update, not just restarts. Remove it once ESP-IDF has a fix.
 
 ## Finding a crash
 

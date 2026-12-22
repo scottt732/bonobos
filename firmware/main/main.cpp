@@ -17,6 +17,7 @@
 #include "nvs_flash.h"
 #include "esp_wifi.h"
 #include "esp_extconn.h"
+#include "hal/cache_ll.h"
 
 #include "board_app.h"
 #include "audio_service.h"
@@ -113,6 +114,17 @@ static void tell_home_assistant(const wifi_service_info_t &wifi)
         ha_link::publish(s_signal_sensor, details.rssi_average ? std::to_string(details.rssi_average) : "");
         ha_link::publish(s_network_sensor, details.ssid);
     }
+}
+
+/*
+ * ESP-IDF 6.1 picks a cache setting with which the ESP32-P4 can fail to reach its memory while the other core waits in a
+ * short loop: "Store access fault" at good addresses, mostly at the first start after an update, which undoes the update.
+ * This sets the L1 data cache back to what the chip starts with, before the second core matters. Not needed any more once
+ * ESP-IDF has its own fix: https://github.com/espressif/esp-idf/issues/19369
+ */
+__attribute__((constructor(101))) static void avoid_cache_livelock()
+{
+    cache_ll_preload_set_strategy(1, CACHE_TYPE_DATA, CACHE_LL_ID_ALL, CACHE_LL_PRELOAD_UNTIL_FETCH_DONE);
 }
 
 extern "C" void app_main(void)
