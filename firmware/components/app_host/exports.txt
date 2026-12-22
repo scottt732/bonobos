@@ -558,6 +558,11 @@ lv_point_set
 lv_point_swap
 lv_point_to_precise
 lv_point_transform
+lv_qrcode_create
+lv_qrcode_set_dark_color
+lv_qrcode_set_light_color
+lv_qrcode_set_size
+lv_qrcode_update
 lv_roller_class
 lv_roller_set_selected
 lv_scale_class
