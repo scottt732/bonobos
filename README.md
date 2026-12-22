@@ -53,8 +53,9 @@ The firmware build makes the app SDK in `firmware/build/sdk`. Stores download it
 
 ## Home Assistant
 
-The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, allow it
-under "Allow the device to perform Home Assistant actions". No token or password is stored on the device.
+The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, and to
+choose the assistant on the device, allow it under "Allow the device to perform Home Assistant actions". No token or
+password is stored on the device.
 
 **The connection is not encrypted yet**, so use it only in a network you trust.
 
@@ -63,9 +64,10 @@ under "Allow the device to perform Home Assistant actions". No token or password
 - Swipe down from the top edge, over any app, for Wi-Fi, Bluetooth, the microphone and **Ask**.
 - Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
   (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
-- Settings > Wake word picks up to three words that make the device listen. It finds them by itself and sends no sound
-  anywhere until then. Add your own on the memory card, in `wakewords`: a
-  [microWakeWord](https://github.com/kahrendt/microWakeWord) model (`.tflite`) and its `.json` with the same name.
+- Settings > Voice picks who answers in Home Assistant, and up to three wake words that make the device listen. It finds
+  them by itself and sends no sound anywhere until then. [More about talking to it](docs/voice.md).
+  Add your own on the memory card, in `wakewords`: a [microWakeWord](https://github.com/kahrendt/microWakeWord) model
+  (`.tflite`) and its `.json` with the same name.
   Or send it from a computer: `tools/bonobos.py wakeword <file.tflite>`.
   With [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) kiosks on the same network that have "wake word
   arbitration" on, only the device that heard the word best answers. It needs the same wake word on all of them.

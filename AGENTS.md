@@ -68,6 +68,13 @@ An unexplained freeze looks like a broken device. Before you use it:
   deletes them.
 - The numbers in `Features` are those the models were trained with. Changing any of them makes every model deaf.
 
+## Assistants
+
+- Home Assistant keeps which assistant answers, in a `select` entity on this device. `voice/assistant_choice.cpp` asks for it
+  with a template and changes it there. Nothing about it is stored here.
+- There is such a select for each wake word, but Home Assistant only uses another one than the first when the request says which
+  word was heard. `ha_link` doesn't send that yet, so Settings > Voice offers the first one only.
+
 ## Apps
 
 - The home screen is one ordered list (`AppLauncher::_order`); `arrange()` places every icon from it. Don't put an

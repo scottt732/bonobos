@@ -20,13 +20,13 @@
 #include "round_ui.hpp"
 #include "ui/AboutPage.hpp"
 #include "ui/AppearancePage.hpp"
-#include "ui/WakeWordPage.hpp"
 #include "ui/BluetoothPage.hpp"
 #include "ui/LevelPage.hpp"
 #include "ui/LicensesPage.hpp"
 #include "ui/StoragePage.hpp"
 #include "ui/UpdatePage.hpp"
 #include "ui/VibrationPage.hpp"
+#include "ui/VoicePage.hpp"
 #include "ui/WlanPage.hpp"
 
 LV_IMG_DECLARE(sound);
@@ -70,7 +70,7 @@ namespace esp_brookesia::apps
             .level = LevelRing::BRIGHTNESS,
         }));
         _pages.emplace_back(new AppearancePage());
-        _pages.emplace_back(new WakeWordPage());
+        _pages.emplace_back(new VoicePage());
         _pages.emplace_back(new VibrationPage());
         _pages.emplace_back(new StoragePage());
         _pages.emplace_back(new UpdatePage());
