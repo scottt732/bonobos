@@ -128,7 +128,8 @@ An unexplained freeze looks like a broken device. Before you use it:
   first. Below about -75 it hardly works. Three feet and another USB port once made 20 dB of difference.
 - It looks for a stronger access point when below -67 dBm and idle (`wifi_service.c`): more often, and for less gain, below
   -75. The log lists every one it heard. Changing takes about 5 s, and Home Assistant comes back some seconds later. The
-  radio only has 2.4 GHz.
+  radio only has 2.4 GHz. While Settings > WLAN > Diagnostics is open it looks every 6 s: walk around with that page open to
+  see it change.
 - **Wi-Fi power saving can't be turned off** while Bluetooth is on, so answers take up to 200 ms.
 - **One good run proves little over Wi-Fi.** The stall came in about one of four. Repeat it.
 
