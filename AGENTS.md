@@ -86,6 +86,8 @@ An unexplained freeze looks like a broken device. Before you use it:
 - `bos_menu` gives an app its own page in the pull-down panel. What it fills in is deleted before the app leaves memory.
 - That page is also deleted when someone goes on to the device's own panel, not only when the panel closes. Delete what
   belongs to it at its `LV_EVENT_DELETE`. Calling `bos_menu` while it is there closes the panel.
+- What counts as a pull from the top edge is in `control_panel/pull.hpp`, with a test. Try changes there on the device too:
+  swipe sideways and down in an app, close below the edge.
 - The glass behind the panel is one blurred picture taken when the pull starts (0.1 s). Don't blur per frame.
 - Leaving an app with Home only pauses it; Back closes it. Three run at once, then the oldest is closed.
 - PSRAM in use after loading pictures is given back about two minutes later, so wait before calling it a leak.
@@ -124,8 +126,9 @@ An unexplained freeze looks like a broken device. Before you use it:
   in one run, not in two, and give up on a stalled transfer instead of waiting (`pictures.cpp`).
 - **A weak signal looks like a bug elsewhere**: choppy speech, lost connections, slow installs. Look for `dBm` in the log
   first. Below about -75 it hardly works. Three feet and another USB port once made 20 dB of difference.
-- It looks for a stronger access point when below -67 dBm and idle (`wifi_service.c`). Changing takes about 5 s, and Home
-  Assistant comes back some seconds later.
+- It looks for a stronger access point when below -67 dBm and idle (`wifi_service.c`): more often, and for less gain, below
+  -75. The log lists every one it heard. Changing takes about 5 s, and Home Assistant comes back some seconds later. The
+  radio only has 2.4 GHz.
 - **Wi-Fi power saving can't be turned off** while Bluetooth is on, so answers take up to 200 ms.
 - **One good run proves little over Wi-Fi.** The stall came in about one of four. Repeat it.
 

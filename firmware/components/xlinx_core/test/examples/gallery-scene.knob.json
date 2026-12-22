@@ -2,10 +2,10 @@
   "type": "gallery",
   "affordance": "grid",
   "items": [
-    { "id": "e0", "label": "Zero", "image": "http://192.0.2.1:8000/images/7d092f51d0fc868d70e9f09646bcf9aa75ec3b98.jpg" },
-    { "id": "e1", "label": "One", "image": "http://192.0.2.1:8000/images/99791dd4907e2cb4aeb7117f22392bbf59ced4bf.jpg" },
-    { "id": "e2", "label": "Two", "image": "http://192.0.2.1:8000/images/f666e130b866a2c0ccc99584f6a4fd60b1c56fc3.jpg" },
-    { "id": "e3", "label": "Three", "image": "http://192.0.2.1:8000/images/4709a873fc4f665e383a3fc7ac3ab9003a463b3f.jpg" },
+    { "id": "e0", "label": "Zero", "image": "http://192.0.2.1:8000/images/7d092f51d0fc868d70e9f09646bcf9aa75ec3b98.jpg", "preview": { "width": 1200, "height": 1600 } },
+    { "id": "e1", "label": "One", "image": "http://192.0.2.1:8000/images/99791dd4907e2cb4aeb7117f22392bbf59ced4bf.jpg", "preview": { "width": 800, "height": 800 } },
+    { "id": "e2", "label": "Two", "image": "http://192.0.2.1:8000/images/f666e130b866a2c0ccc99584f6a4fd60b1c56fc3.jpg", "preview": { "width": 1600, "height": 900 } },
+    { "id": "e3", "label": "Three", "image": "http://192.0.2.1:8000/images/4709a873fc4f665e383a3fc7ac3ab9003a463b3f.jpg", "preview": { "width": 1000, "height": 1500 } },
     { "id": "e4", "label": "Four", "image": null }
   ],
   "selected_index": 3,

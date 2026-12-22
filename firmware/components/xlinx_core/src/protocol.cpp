@@ -73,6 +73,13 @@ std::optional<Mark> mark_of(const cJSON *item)
     return Mark{std::move(boot), static_cast<uint32_t>(std::min<double>(value, UINT32_MAX))};    // More than all we sent is all of it
 }
 
+Preview preview_of(const cJSON *item)
+{
+    const cJSON *preview = cJSON_GetObjectItemCaseSensitive(item, "preview");
+    Preview p{int_of(preview, "width", 0), int_of(preview, "height", 0), text_of(preview, "blurhash")};
+    return p.width > 0 && p.height > 0 ? p : Preview{};
+}
+
 Gallery gallery_of(const cJSON *scene)
 {
     Gallery g;
@@ -80,7 +87,7 @@ Gallery gallery_of(const cJSON *scene)
     const cJSON *items = list_of(scene, "items");
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, items) {
-        g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image")});
+        g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image"), preview_of(item)});
     }
     g.selected_index = int_of(scene, "selected_index", 0);
     g.window_start = int_of(scene, "window_start", 0);

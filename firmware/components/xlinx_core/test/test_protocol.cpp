@@ -60,6 +60,8 @@ static void gallery_state()
     CHECK(g.items[0].id == "e0" && g.items[0].label == "Zero");
     CHECK(g.items[0].image.rfind("http://", 0) == 0);
     CHECK(g.items[4].image.empty());                        // "image": null
+    CHECK(g.items[2].preview.width == 1600 && g.items[2].preview.height == 900 && g.items[2].preview.blurhash.empty());
+    CHECK(g.items[4].preview.width == 0);
     CHECK(g.selected_index == 3 && g.window_start == 0 && g.total == 240 && g.more);
     CHECK(g.ack && g.ack->boot == "9c41e0" && g.ack->n == 118);
     CHECK(!g.app_away);

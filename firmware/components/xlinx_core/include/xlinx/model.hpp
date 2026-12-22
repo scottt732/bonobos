@@ -15,10 +15,17 @@ struct Mark {
     uint32_t n = 0;
 };
 
+// What to show until a picture is there
+struct Preview {
+    int width = 0, height = 0;      // Only their ratio matters. 0 when not known
+    std::string blurhash;           // Or empty
+};
+
 struct GalleryItem {
     std::string id;
     std::string label;
     std::string image;              // A short http:// address on the engine's image proxy ({base}/images/{key}.jpg), or empty
+    Preview preview = {};
 };
 
 // The engine's `gallery` scene. selected_index and window_start are absolute.

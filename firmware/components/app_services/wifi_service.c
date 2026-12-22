@@ -26,9 +26,12 @@
 /* Looking for a better access point of the same network, while the signal is weak and nothing needs it */
 #define ROAM_CHECK_US       (10 * 1000 * 1000)
 #define ROAM_BELOW          (-67)               // dBm. Better than this is good enough to stay.
+#define ROAM_POOR           (-75)               // dBm. From here on pages and pictures take seconds.
 #define ROAM_GAIN           8                   // dB. Less is not worth the seconds without a connection.
+#define ROAM_GAIN_POOR      5                   // With a poor signal it is
 #define ROAM_WAIT_MIN_US    (60LL * 1000 * 1000)        // Between looks: doubles while there is nothing better
 #define ROAM_WAIT_MAX_US    (16LL * 60 * 1000 * 1000)
+#define ROAM_WAIT_POOR_US   (2LL * 60 * 1000 * 1000)    // The longest with a poor signal
 
 static const char *TAG = "wifi";
 
@@ -191,7 +194,8 @@ static void roam_check_cb(void *arg)
     memcpy(ssid, ap.ssid, sizeof(ssid));
     const wifi_scan_config_t scan = {
         .ssid = ssid,
-        .scan_time.active = {.min = 30, .max = 70},
+        // Bluetooth has the same radio about half of the time, so with less most access points stay unheard
+        .scan_time.active = {.min = 80, .max = 150},
         .home_chan_dwell_time = 100,            // So that what goes on meanwhile doesn't notice
     };
     s_looking = true;
@@ -201,8 +205,10 @@ static void roam_check_cb(void *arg)
         return;
     }
     s_looked_at_signal = s_signal;
+    const int64_t longest = s_signal <= ROAM_POOR ? ROAM_WAIT_POOR_US : ROAM_WAIT_MAX_US;
+    s_look_wait = s_look_wait > longest ? longest : s_look_wait;
     s_next_look = now + s_look_wait;
-    s_look_wait = s_look_wait * 2 > ROAM_WAIT_MAX_US ? ROAM_WAIT_MAX_US : s_look_wait * 2;
+    s_look_wait = s_look_wait * 2 > longest ? longest : s_look_wait * 2;
 }
 
 /* After that scan */
@@ -218,18 +224,20 @@ static void roam(void)
     wifi_ap_record_t ap = {};
     const bool connected = s_state == WIFI_SERVICE_CONNECTED && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
     const wifi_ap_record_t *best = NULL;
+    if (connected) {
+        ESP_LOGI(TAG, "Signal %d dBm from ..%02x:%02x on channel %u. Heard %u of this network:", s_signal, ap.bssid[4], ap.bssid[5],
+                 ap.primary, count);
+    }
     for (int i = 0; connected && i < count; i++) {
+        ESP_LOGI(TAG, "  ..%02x:%02x on channel %u: %d dBm", records[i].bssid[4], records[i].bssid[5], records[i].primary, records[i].rssi);
         if (memcmp(records[i].bssid, ap.bssid, sizeof(ap.bssid)) != 0 && strcmp((char *)records[i].ssid, (char *)ap.ssid) == 0 &&
                 (!best || records[i].rssi > best->rssi)) {
             best = &records[i];
         }
     }
-    if (connected) {
-        ESP_LOGI(TAG, "Signal %d dBm on channel %u. The best other access point: %d dBm on channel %u", s_signal, ap.primary,
-                 best ? best->rssi : 0, best ? best->primary : 0);
-    }
-    if (best && best->rssi >= s_signal + ROAM_GAIN && s_may_roam()) {
-        ESP_LOGI(TAG, "Changing to that one");
+    const int gain = s_signal <= ROAM_POOR ? ROAM_GAIN_POOR : ROAM_GAIN;
+    if (best && best->rssi >= s_signal + gain && s_may_roam()) {
+        ESP_LOGI(TAG, "Changing to the best other one");
         s_signal = 0;
         s_retries = 0;
         set_state(WIFI_SERVICE_CONNECTING, WIFI_SERVICE_FAIL_NONE);

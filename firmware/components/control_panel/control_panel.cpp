@@ -11,6 +11,7 @@
 #include "dial_service.h"
 #include "level_ring.hpp"
 #include "os_config.hpp"
+#include "pull.hpp"
 #include "round_ui.hpp"
 #include "voice.hpp"
 #include "wifi_service.h"
@@ -20,8 +21,7 @@ using namespace esp_brookesia::apps;
 namespace control_panel {
 
 static constexpr int SCREEN = round_ui::SCREEN;
-static constexpr int EDGE_WIDTH = 260, EDGE_HEIGHT = round_ui::STATUS_BAR_HEIGHT;     // Above everything apps have
-static constexpr int OPEN_AT = 110;                         // Pulled this far, it opens by itself
+static constexpr int EDGE_WIDTH = 260;
 static constexpr int CLOSE_AT = 60;                         // Pushed up this far, it closes
 static constexpr int DRAG = 12;                             // Less is a tap
 static constexpr int FLICK = 5;                             // Pixels since the last reading
@@ -47,14 +47,20 @@ static lv_draw_buf_t *s_picture;
 static LevelRing s_ring;
 static Menu s_menu;
 static lv_obj_t *s_under;           // The screen it was opened over
-static bool s_open, s_pulling, s_dragged;
+static Pull s_pull;
+static bool s_open, s_dragged;
 static int s_pressed_y;
 
-static int finger_y()
+static lv_point_t finger()
 {
     lv_point_t point = {};
     lv_indev_get_point(lv_indev_active(), &point);
-    return point.y;
+    return point;
+}
+
+static int finger_y()
+{
+    return finger().y;
 }
 
 static int finger_speed()
@@ -204,7 +210,7 @@ static void close(bool at_once = false)
         s_open = false;
         dial_service_detach(dial_cb, nullptr);
     }
-    s_pulling = false;
+    s_pull.cancel();
     if (at_once) {
         lv_anim_delete(s_panel, nullptr);
         move_to(-SCREEN);
@@ -218,11 +224,10 @@ static void edge_cb(lv_event_t *e)
 {
     switch (lv_event_get_code(e)) {
     case LV_EVENT_PRESSED:
-        s_pulling = !s_busy || !s_busy();
-        s_pressed_y = finger_y();
+        s_pull.press(finger().x, finger().y, !s_busy || !s_busy());
         break;
     case LV_EVENT_PRESSING:
-        if (s_pulling && finger_y() - s_pressed_y > DRAG) {
+        if (s_pull.move(finger().x, finger().y)) {
             if (lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN)) {
                 prepare();
             }
@@ -232,10 +237,11 @@ static void edge_cb(lv_event_t *e)
         break;
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
-        if (s_pulling && !lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN)) {
-            finger_y() > OPEN_AT || finger_speed() > FLICK ? open() : close();
+        if (s_pull.release(finger_y(), finger_speed())) {
+            open();
+        } else if (!s_open && !lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN)) {
+            close();
         }
-        s_pulling = false;
         break;
     default:
         break;
@@ -436,7 +442,7 @@ void start(const char *(*busy)())
     voice::set_enabled(os_config::get(MICROPHONE) != "off");
 
     s_edge = round_ui::create_plain(lv_layer_top());
-    lv_obj_set_size(s_edge, EDGE_WIDTH, EDGE_HEIGHT);
+    lv_obj_set_size(s_edge, EDGE_WIDTH, Pull::EDGE);
     lv_obj_align(s_edge, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_add_flag(s_edge, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_edge, edge_cb, LV_EVENT_ALL, nullptr);
