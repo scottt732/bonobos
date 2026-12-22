@@ -247,15 +247,20 @@ static std::optional<Release> kept_release()
 // put in that folder gets out of it.
 static void put_back()
 {
+    bool all = true;
     if (const auto release = kept_release()) {
         for (const File &file : release->files) {
             const std::string kept = std::string(KEPT_FILES) + "/" + file.path;
             if (exists(kept)) {
-                ESP_LOGW(TAG, "Putting back %s: %s", file.path.c_str(), move(kept, file.path) ? "done" : "failed");
+                const bool moved = move(kept, file.path);
+                ESP_LOGW(TAG, "Putting back %s: %s", file.path.c_str(), moved ? "done" : "failed");
+                all = all && moved;
             }
         }
     }
-    forget_replaced();
+    if (all) {                  // Otherwise the next start tries again
+        forget_replaced();
+    }
 }
 
 void recover()
