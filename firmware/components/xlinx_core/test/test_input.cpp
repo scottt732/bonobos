@@ -92,8 +92,9 @@ static void each_message_stops_at_the_ends_by_itself()
     s.sent(Selection::UNSENT, -1, 0);
     CHECK(s.shown(0, 9, 0) == 8);
     CHECK(s.moved(90, 10, 0, 100, 0) == 90);
-    s.drop_unsent();
-    CHECK(s.shown(0, 9, 0) == 9);
+    s.scene(4, std::nullopt, "b");
+    s.forget_turns();
+    CHECK(s.shown(0, 9, 0) == 4);           // what the engine said last
 }
 
 int main()

@@ -77,6 +77,7 @@ private:
     uint32_t _acknowledged = 0;             // By the last scene, of this boot's inputs
     DeviceState _state;
     bool _connected = false;
+    bool _old = false;                      // The scene is from before a break, so a tap on it may mean something else
     uint32_t _version = 1;
     int _last_shown = -1;
     double _last_value = 0;

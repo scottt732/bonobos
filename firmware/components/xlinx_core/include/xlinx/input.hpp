@@ -68,7 +68,8 @@ public:
     int shown(int lo, int hi, uint32_t now_ms);
     double moved(double from, double step, double lo, double hi, uint32_t now_ms);
     void clear();
-    void drop_unsent();
+    // After a break nobody knows which of them arrived
+    void forget_turns() { _sent.clear(); }
     // Gives the turns shown before they were sent (numbered UNSENT) the number they went out with
     void renumber(uint32_t n);
     static constexpr uint32_t UNSENT = 0xFFFFFFFFu;

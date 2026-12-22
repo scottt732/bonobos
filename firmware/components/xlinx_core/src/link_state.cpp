@@ -39,9 +39,10 @@ std::vector<std::string> LinkState::subscriptions() const
 void LinkState::on_disconnected()
 {
     _connected = false;
+    _old = true;
     _ready.clear();
     _merger = StepMerger();
-    _selection.drop_unsent();
+    _selection.forget_turns();
     changed();
 }
 
@@ -61,6 +62,7 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     if (topic != _topics.state()) {
         return false;
     }
+    _old = false;
     const std::string before = about(_state);
     const uint32_t acknowledged = _acknowledged;
     std::optional<DeviceState> state;
@@ -123,7 +125,7 @@ void LinkState::gesture(const char *name, const std::string &target, uint32_t no
 
 void LinkState::gesture(const char *component, const char *name, const std::string &target, uint32_t)
 {
-    if (!_connected || !component || !*component || !name || !*name) {
+    if (!_connected || !component || !*component || !name || !*name || (_old && std::strcmp(component, TOUCH) == 0)) {
         return;
     }
     const Mark mark = act();
@@ -135,7 +137,7 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
 
 void LinkState::press(const char *component, bool held, uint32_t)
 {
-    if (!_connected || !component || !*component) {
+    if (!_connected || _old || !component || !*component) {
         return;
     }
     const Mark mark = act();

@@ -105,11 +105,6 @@ int Selection::shown(int lo, int hi, uint32_t now_ms)
     return hi < lo ? lo : static_cast<int>(moved(_base, 1, lo, hi, now_ms));
 }
 
-void Selection::drop_unsent()
-{
-    _sent.erase(std::remove_if(_sent.begin(), _sent.end(), [](const Sent &s) { return s.n == UNSENT; }), _sent.end());
-}
-
 void Selection::renumber(uint32_t n)
 {
     for (Sent &s : _sent) {
