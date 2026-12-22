@@ -299,7 +299,21 @@ def connect(args):
     if not device.about["known"]:
         device.close()
         raise DeviceError("This computer is not allowed yet. Run `pair` first.")
+    if not key_fits(device):
+        raise DeviceError("The device has another key for this computer. Run `pair` again.")
     return device
+
+
+def key_fits(device):
+    """Whether both have the same key. If not, the device hangs up."""
+    try:
+        device.request("ping")
+        return True
+    except NoAnswer:
+        raise
+    except DeviceError:
+        device.leave()
+        return False
 
 
 # Commands
@@ -309,7 +323,11 @@ def pair(args):
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     remembered = load()
     name = args.name or socket.gethostname().removesuffix(".local")
-    with Device(Network(args.address), remembered) as device:
+    device = Device(Network(args.address), remembered)
+    if device.about["known"] and not key_fits(device):
+        # Without telling who this is, so that the device takes a new key
+        device = Device(Network(args.address))
+    with device:
         if not device.about["known"]:
             private = ec.generate_private_key(ec.SECP256R1())
             ours = private.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
