@@ -92,6 +92,17 @@ bos_ui_row
 bos_ui_scroll
 bos_ui_set_enabled
 bos_ui_title
+bos_xlinx_entry
+bos_xlinx_item
+bos_xlinx_list
+bos_xlinx_menu
+bos_xlinx_notice
+bos_xlinx_panel
+bos_xlinx_scene_info
+bos_xlinx_status
+bos_xlinx_touch
+bos_xlinx_turn
+bos_xlinx_value
 calloc
 ceil
 ceilf
@@ -141,6 +152,7 @@ lv_anim_start
 lv_arc_class
 lv_arc_create
 lv_arc_get_value
+lv_arc_set_angles
 lv_arc_set_bg_angles
 lv_arc_set_bg_end_angle
 lv_arc_set_bg_start_angle
@@ -299,8 +311,10 @@ lv_image_set_scale
 lv_image_set_src
 lv_image_src_get_type
 lv_indev_active
+lv_indev_get_gesture_dir
 lv_indev_get_point
 lv_indev_get_vect
+lv_indev_wait_release
 lv_keyboard_class
 lv_keyboard_def_event_cb
 lv_label_class
@@ -498,6 +512,7 @@ lv_obj_set_style_layout
 lv_obj_set_style_margin_bottom
 lv_obj_set_style_margin_top
 lv_obj_set_style_max_height
+lv_obj_set_style_max_width
 lv_obj_set_style_min_width
 lv_obj_set_style_opa
 lv_obj_set_style_outline_width

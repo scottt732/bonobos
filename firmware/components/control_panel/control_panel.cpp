@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <utility>
 #include "app_fonts.hpp"
 #include "bt_service.h"
 #include "glass.hpp"
@@ -39,6 +40,7 @@ static const char *(*s_busy)();
 static lv_obj_t *s_edge, *s_panel, *s_glass;
 // Only one of these shows
 static lv_obj_t *s_device, *s_level, *s_app;
+static lv_obj_t *s_app_page;       // What the app filled in, in s_app, while it is there
 static Tile s_wifi, s_bluetooth, s_wake_word;
 static lv_obj_t *s_volume, *s_brightness;       // Their labels
 static lv_draw_buf_t *s_picture;
@@ -129,6 +131,7 @@ static void hide()
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
     s_ring.remove();
     lv_obj_clean(s_level);
+    s_app_page = nullptr;
     lv_obj_clean(s_app);
     lv_image_set_src(s_glass, nullptr);
     lv_obj_add_flag(s_glass, LV_OBJ_FLAG_HIDDEN);
@@ -140,12 +143,14 @@ static void hide()
 
 static void show_app_menu()
 {
-    lv_obj_t *page = round_ui::create_plain(s_app);
-    lv_obj_set_size(page, SCREEN, SCREEN);
-    s_menu.fill(page);
+    s_app_page = round_ui::create_plain(s_app);
+    lv_obj_set_size(s_app_page, SCREEN, SCREEN);
+    s_menu.fill(s_app_page);
     round_ui::create_title(s_app, "Device", [](lv_event_t *) {
         buzz();
         show_page(s_device);
+        // There is no way back, so the app may know now that its menu was left
+        lv_obj_delete(std::exchange(s_app_page, nullptr));
     }, nullptr);
     show_page(s_app);
 }
@@ -500,7 +505,7 @@ void set_hidden(bool hidden)
 
 void set_menu(const Menu &menu)
 {
-    if (lv_obj_get_child_count(s_app) > 0) {
+    if (s_app_page) {
         close(true);            // The program that made it may be about to leave memory
     }
     s_menu = menu;

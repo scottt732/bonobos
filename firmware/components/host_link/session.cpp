@@ -23,9 +23,11 @@
 #include "freertos/task.h"
 #include "keys.hpp"
 #include "notice.hpp"
+#include "os_config.hpp"
 #include "log_keeper.hpp"
 #include "stores.hpp"
 #include "updater.hpp"
+#include "xlinx_settings.hpp"
 
 namespace host_link {
 
@@ -329,6 +331,15 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
             notice::hide();
         }
         return nullptr;
+    }
+
+    if (what == "config") {
+        // Only for xlinx, which uses them from the next start
+        const std::string key = text_of(in, "key");
+        if (!xlinx_link::allowed_key(key)) {
+            return "That setting can't be changed.";
+        }
+        return os_config::set(key.c_str(), text_of(in, "value")) ? nullptr : "The setting could not be saved.";
     }
 
     // The rest covers the screen

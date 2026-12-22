@@ -18,6 +18,8 @@ that needs newer firmware says so instead of starting.
 For sound, an app can buzz (`bos_buzz`), ring the alarm (`bos_chime`) or, since API 5, play up to 16 notes of its own
 (`bos_tones`). Both sounds use the speaker at the device's volume, and neither plays while someone talks to the device.
 
+Since API 6 an app can show what [xlinx](xlinx.md) sends to the device, and send touches and turns back (`bos_xlinx_*`).
+
 ## Folders
 
 The app flash (15 MB) has:

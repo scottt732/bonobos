@@ -1,0 +1,253 @@
+// sdks/esp-idf/xlinx/xlinx_core/src/protocol.cpp
+#include "xlinx/protocol.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include "cJSON.h"
+
+namespace xlinx {
+namespace {
+
+struct Json {
+    cJSON *root;
+    explicit Json(cJSON *r) : root(r) {}
+    ~Json() { cJSON_Delete(root); }
+    Json(const Json &) = delete;
+    Json &operator=(const Json &) = delete;
+};
+
+std::string text_of(const cJSON *object, const char *name)
+{
+    const char *value = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(object, name));
+    return value ? value : "";
+}
+
+double number_of(const cJSON *object, const char *name, double otherwise)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+    return cJSON_IsNumber(item) && std::isfinite(item->valuedouble) ? item->valuedouble : otherwise;
+}
+
+int int_of(const cJSON *object, const char *name, int otherwise)
+{
+    // Far from INT_MAX, so that adding turns can't overflow
+    return static_cast<int>(std::clamp(number_of(object, name, otherwise), -1e9, 1e9));
+}
+
+bool bool_of(const cJSON *object, const char *name)
+{
+    return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(object, name));
+}
+
+std::optional<Mark> mark_of(const cJSON *item)
+{
+    if (!cJSON_IsObject(item)) {
+        return std::nullopt;
+    }
+    const cJSON *n = cJSON_GetObjectItemCaseSensitive(item, "n");
+    std::string boot = text_of(item, "boot");
+    if (!cJSON_IsNumber(n) || boot.empty() || n->valuedouble < 0) {
+        return std::nullopt;
+    }
+    return Mark{std::move(boot), static_cast<uint32_t>(n->valuedouble)};
+}
+
+Gallery gallery_of(const cJSON *scene)
+{
+    Gallery g;
+    g.affordance = text_of(scene, "affordance");
+    const cJSON *items = cJSON_GetObjectItemCaseSensitive(scene, "items");
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, items) {
+        g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image")});
+    }
+    g.selected_index = int_of(scene, "selected_index", 0);
+    g.window_start = int_of(scene, "window_start", 0);
+    g.total = int_of(scene, "total", -1);
+    g.more = bool_of(scene, "more");
+    g.loading = bool_of(scene, "loading");
+    g.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
+    g.app_away = bool_of(scene, "app_away");
+    return g;
+}
+
+Rows rows_of(const cJSON *scene)
+{
+    Rows r;
+    r.affordance = text_of(scene, "affordance");
+    r.prompt = text_of(scene, "prompt");
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(scene, "items")) {
+        r.items.push_back({text_of(item, "id"), text_of(item, "label")});
+    }
+    r.selected_index = int_of(scene, "selected_index", 0);
+    r.window_start = int_of(scene, "window_start", 0);
+    r.total = int_of(scene, "total", -1);
+    r.more = bool_of(scene, "more");
+    r.loading = bool_of(scene, "loading");
+    r.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
+    r.app_away = bool_of(scene, "app_away");
+    return r;
+}
+
+Panel panel_of(const cJSON *scene)
+{
+    Panel p;
+    p.title = text_of(scene, "title");
+    p.text = text_of(scene, "text");
+    p.image = text_of(scene, "image");
+    const cJSON *entry = nullptr;
+    cJSON_ArrayForEach(entry, cJSON_GetObjectItemCaseSensitive(scene, "entries")) {
+        PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), std::nullopt, bool_of(entry, "enabled")};
+        const cJSON *on = cJSON_GetObjectItemCaseSensitive(entry, "on");
+        if (cJSON_IsBool(on)) {
+            e.on = cJSON_IsTrue(on);
+        }
+        p.entries.push_back(std::move(e));
+    }
+    p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);
+    p.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
+    p.app_away = bool_of(scene, "app_away");
+    return p;
+}
+
+// Nothing without a range to show it in
+std::optional<Value> value_of(const cJSON *scene)
+{
+    Value v;
+    v.affordance = text_of(scene, "affordance");
+    v.title = text_of(scene, "title");
+    v.image = text_of(scene, "image");
+    v.min = number_of(scene, "min", 0);
+    v.max = number_of(scene, "max", 0);
+    v.step = number_of(scene, "step", 1);
+    if (v.max < v.min || v.step <= 0) {
+        return std::nullopt;
+    }
+    v.fast_step = std::max(v.step, number_of(scene, "fast_step", v.step));
+    v.value = std::clamp(number_of(scene, "value", v.min), v.min, v.max);
+    v.unit = text_of(scene, "unit");
+    v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
+    v.app_away = bool_of(scene, "app_away");
+    return v;
+}
+
+std::optional<Notice> notice_of(const cJSON *scene)
+{
+    const cJSON *notice = cJSON_GetObjectItemCaseSensitive(scene, "notice");
+    Notice n{text_of(notice, "id"), text_of(notice, "text"), bool_of(notice, "ok")};
+    if (n.id.empty() || n.text.empty()) {
+        return std::nullopt;
+    }
+    return n;
+}
+
+std::optional<Menu> menu_of(const cJSON *scene)
+{
+    const cJSON *menu = cJSON_GetObjectItemCaseSensitive(scene, "menu");
+    if (!cJSON_IsObject(menu)) {
+        return std::nullopt;
+    }
+    return Menu{text_of(menu, "label"), bool_of(menu, "open"), mark_of(cJSON_GetObjectItemCaseSensitive(menu, "ack"))};
+}
+
+std::string print(cJSON *root)
+{
+    char *text = cJSON_PrintUnformatted(root);
+    std::string out = text ? text : "";
+    cJSON_free(text);
+    return out;
+}
+
+cJSON *input_object(const Mark &input)
+{
+    cJSON *mark = cJSON_CreateObject();
+    cJSON_AddStringToObject(mark, "boot", input.boot.c_str());
+    cJSON_AddNumberToObject(mark, "n", input.n);
+    return mark;
+}
+
+std::string wrap(const char *name, const cJSON *value)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddItemToObject(root.root, name, cJSON_Duplicate(value, true));
+    return print(root.root);
+}
+
+} // namespace
+
+std::optional<DeviceState> parse_device_state(const char *json, size_t len)
+{
+    if (!json || len == 0) {
+        return std::nullopt;
+    }
+    Json root(cJSON_ParseWithLength(json, len));
+    if (!cJSON_IsObject(root.root)) {
+        return std::nullopt;
+    }
+    DeviceState state;
+    state.scene_id = text_of(root.root, "scene_id");
+    state.depth = int_of(root.root, "scene_stack_depth", 0);
+    const cJSON *scene = cJSON_GetObjectItemCaseSensitive(root.root, "scene");
+    if (cJSON_IsObject(scene)) {
+        state.scene_type = text_of(scene, "type");
+        if (state.scene_type == "gallery") {
+            state.gallery = gallery_of(scene);
+        } else if (state.scene_type == "list" && cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(scene, "items"))) {
+            state.rows = rows_of(scene);
+        } else if (state.scene_type == "panel") {
+            state.panel = panel_of(scene);
+        } else if (state.scene_type == "value") {
+            state.value = value_of(scene);
+        } else if (state.scene_id == "binding") {
+            state.bound_app_id = text_of(scene, "bound_app_id");
+        }
+        state.notice = notice_of(scene);
+        state.menu = menu_of(scene);
+    }
+    return state;
+}
+
+std::string dial_payload(int delta, const Mark &input)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddStringToObject(root.root, "control", "dial");
+    cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
+    cJSON_AddNumberToObject(payload, "delta", delta);
+    cJSON_AddItemToObject(root.root, "input", input_object(input));
+    return print(root.root);
+}
+
+std::string gesture_payload(const char *control, const char *gesture, const std::string &target, const Mark &input)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddStringToObject(root.root, "control", control);
+    cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
+    cJSON_AddStringToObject(payload, "gesture", gesture);
+    if (!target.empty()) {
+        cJSON_AddStringToObject(payload, "target", target.c_str());
+    }
+    cJSON_AddItemToObject(root.root, "input", input_object(input));
+    return print(root.root);
+}
+
+std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id)
+{
+    Json root(cJSON_ParseWithLength(json, len));
+    const cJSON *components = cJSON_GetObjectItemCaseSensitive(root.root, "components");
+    const cJSON *surfaces = cJSON_GetObjectItemCaseSensitive(root.root, "surfaces");
+    if (!cJSON_IsArray(components) || !cJSON_IsArray(surfaces)) {
+        return std::nullopt;
+    }
+    Json metadata(cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(root.root, "metadata"), true));
+    if (!cJSON_IsObject(metadata.root)) {
+        cJSON_Delete(metadata.root);
+        metadata.root = cJSON_CreateObject();
+    }
+    cJSON_DeleteItemFromObjectCaseSensitive(metadata.root, "device_id");
+    cJSON_AddStringToObject(metadata.root, "device_id", device_id.c_str());
+    return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root)};
+}
+
+} // namespace xlinx

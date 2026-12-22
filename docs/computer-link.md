@@ -29,7 +29,9 @@ computer connects to the device). The device's log is silent while a computer us
 - `x`: the user pressed Cancel.
 
 The tag is a CRC-32 on the cable. Requests: `hello`, `ping`, `show`, `list`, `put`, `firmware`,
-`commit`, `remove`, `restart`, `service`, `done`, `pair`.
+`commit`, `remove`, `restart`, `service`, `done`, `pair`, `config`.
+
+`config` stores one of the four `xlinx.` settings and refuses all others ([xlinx](xlinx.md)).
 
 A file is received into memory, written beside the old one, and then takes its place. Computers can
 change only `fonts/` and `licenses/`; apps come with the app loader. Firmware must be signed.

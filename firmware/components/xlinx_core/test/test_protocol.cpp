@@ -1,0 +1,203 @@
+// sdks/esp-idf/xlinx/xlinx_core/test/test_protocol.cpp
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include "cJSON.h"
+#include "xlinx/protocol.hpp"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
+
+using namespace xlinx;
+
+static std::string read(const std::string &path)
+{
+    std::ifstream in(path);
+    std::stringstream text;
+    text << in.rdbuf();
+    if (text.str().empty()) {
+        std::fprintf(stderr, "missing %s\n", path.c_str());
+        ++failures;
+    }
+    return text.str();
+}
+
+static std::string example(const char *name) { return read(std::string(XLINX_EXAMPLES) + "/" + name); }
+
+static bool same_json(const std::string &a, const std::string &b)
+{
+    cJSON *x = cJSON_Parse(a.c_str()), *y = cJSON_Parse(b.c_str());
+    const bool same = x && y && cJSON_Compare(x, y, true);
+    cJSON_Delete(x);
+    cJSON_Delete(y);
+    return same;
+}
+
+static void topics()
+{
+    const Topics t{"xlinx", "knob-3f2a"};
+    CHECK(t.availability() == "xlinx/devices/knob-3f2a/v1/availability");
+    CHECK(t.capability("surfaces") == "xlinx/devices/knob-3f2a/v1/capabilities/surfaces");
+    CHECK(t.input() == "xlinx/devices/knob-3f2a/v1/input");
+    CHECK(t.state() == "xlinx/endpoints/device:knob-3f2a/v1/state");
+}
+
+static void gallery_state()
+{
+    const std::string state = "{\"scene_stack_depth\":1,\"scene_id\":\"gallery:grid\",\"scene\":" +
+                              example("gallery-scene.knob.json") + "}";
+    auto parsed = parse_device_state(state.data(), state.size());
+    CHECK(parsed && parsed->gallery);
+    if (!parsed || !parsed->gallery) {
+        return;
+    }
+    const Gallery &g = *parsed->gallery;
+    CHECK(parsed->depth == 1 && parsed->scene_id == "gallery:grid");
+    CHECK(parsed->scene_type == "gallery");
+    CHECK(g.affordance == "grid");
+    CHECK(g.items.size() == 5);
+    CHECK(g.items[0].id == "e0" && g.items[0].label == "Zero");
+    CHECK(g.items[0].image.rfind("http://", 0) == 0);
+    CHECK(g.items[4].image.empty());                        // "image": null
+    CHECK(g.selected_index == 3 && g.window_start == 0 && g.total == 240 && g.more);
+    CHECK(g.ack && g.ack->boot == "9c41e0" && g.ack->n == 118);
+    CHECK(!g.app_away);
+    CHECK(g.last_index() == 239);
+}
+
+// A newer engine may add fields to a gallery, and a board may name hints this SDK doesn't know
+static void newer_messages()
+{
+    std::string scene = example("gallery-scene.knob.json");
+    scene.insert(scene.find('{') + 1, R"("loading":true,"targets":[{"id":"details","label":"More"}],"notice":{"id":"1"},)");
+    const std::string state = "{\"scene_stack_depth\":1,\"scene_id\":\"gallery:grid\",\"scene\":" + scene + "}";
+    auto parsed = parse_device_state(state.data(), state.size());
+    CHECK(parsed && parsed->gallery && parsed->gallery->items.size() == 5);
+    CHECK(parsed && parsed->gallery && parsed->gallery->selected_index == 3);
+    CHECK(parsed && parsed->gallery && parsed->gallery->loading && !parsed->notice);
+
+    const std::string hints = example("device-components.hints.json");
+    std::string board = hints;
+    board.insert(board.find('{') + 1, R"("surfaces":[],)");
+    auto caps = capabilities_from_board(board.data(), board.size(), "knob-3f2a");
+    CHECK(caps && same_json(caps->components, hints));      // passed on as written, null hints too
+}
+
+static void binding_state_and_bad_text()
+{
+    const std::string base =
+        R"({"scene_stack_depth":1,"scene_id":"binding","scene":{"bound_app_id":"demo_menu","context_id":"default"}})";
+    auto parsed = parse_device_state(base.data(), base.size());
+    CHECK(parsed && !parsed->gallery && parsed->bound_app_id == "demo_menu");
+    const std::string pushed = R"({"scene_stack_depth":2,"scene_id":"menu","scene":{"type":"list"}})";
+    parsed = parse_device_state(pushed.data(), pushed.size());
+    CHECK(parsed && parsed->depth == 2 && !parsed->gallery);
+    CHECK(parsed && parsed->scene_type == "list");          // API 3 reports the type of any scene
+    CHECK(!parse_device_state("", 0));
+    CHECK(!parse_device_state("{nope", 5));
+    const std::string no_total =
+        R"({"scene_stack_depth":1,"scene_id":"gallery:g","scene":{"type":"gallery","affordance":"g","items":[{"id":"a","label":"A","image":null}],"selected_index":0,"window_start":4,"total":null,"more":false,"ack":null,"app_away":true}})";
+    parsed = parse_device_state(no_total.data(), no_total.size());
+    CHECK(parsed && parsed->gallery && parsed->gallery->total == -1 && !parsed->gallery->ack);
+    CHECK(parsed && parsed->gallery && parsed->gallery->app_away && parsed->gallery->last_index() == 4);
+}
+
+static std::optional<DeviceState> state_with(const std::string &scene)
+{
+    const std::string state = "{\"scene_stack_depth\":1,\"scene_id\":\"x\",\"scene\":" + scene + "}";
+    return parse_device_state(state.data(), state.size());
+}
+
+static void panel_list_and_value()
+{
+    auto s = state_with(example("panel-scene.element.json"));
+    CHECK(s && s->drawable() && s->panel && !s->notice);
+    if (s && s->panel) {
+        const Panel &p = *s->panel;
+        CHECK(p.title == "Three" && p.text == "A chair by the window" && p.image.rfind("http://", 0) == 0);
+        CHECK(p.entries.size() == 2 && p.entries[0].id == "save" && p.entries[0].enabled && !p.entries[0].on);
+        CHECK(p.entries.size() == 2 && p.entries[1].on && !*p.entries[1].on);
+        CHECK(p.selected_index == -1 && p.ack && p.ack->n == 131);
+    }
+    s = state_with(example("list-scene.chooser.json"));
+    CHECK(s && s->rows && s->notice);
+    if (s && s->rows && s->notice) {
+        CHECK(s->rows->prompt == "Save" && s->rows->items.size() == 2 && s->rows->items[1].label == "Bathrooms");
+        CHECK(s->rows->selected_index == 1 && s->rows->last_index() == 1 && !s->rows->loading);
+        CHECK(s->notice->text == "Saved to Bathrooms" && s->notice->ok);
+    }
+    s = state_with(example("value-scene.position.json"));
+    CHECK(s && s->value);
+    if (s && s->value) {
+        CHECK(s->value->value == 65 && s->value->max == 600 && s->value->step == 5 && s->value->unit == "s");
+        CHECK(s->value->image.empty());
+    }
+}
+
+static void damaged_scenes()
+{
+    // Nothing here may crash, nor show a number that isn't one
+    for (const char *scene : {R"({"type":"value"})", R"({"type":"value","min":9,"max":1,"step":1,"value":5})",
+                              R"({"type":"value","min":0,"max":10,"step":0,"value":5})", R"({"type":"list"})",
+                              R"({"type":"list","items":7})"}) {
+        auto s = state_with(scene);
+        CHECK(s && (!s->value || s->value->step > 0) && !s->rows);
+    }
+    auto s = state_with(R"({"type":"value","min":0,"max":10,"step":1,"value":"high"})");
+    CHECK(s && s->value && s->value->value == 0);
+    s = state_with(R"({"type":"value","min":0,"max":10,"step":1,"value":1e300})");
+    CHECK(s && s->value && s->value->value == 10);
+    s = state_with(R"({"type":"list","items":[3,{"id":4}],"selected_index":1e300,"total":null})");
+    CHECK(s && s->rows && s->rows->items.size() == 2 && s->rows->last_index() == 1);
+    s = state_with(R"({"type":"panel","entries":[],"selected_index":0,"notice":{"id":"1"}})");
+    CHECK(s && s->panel && s->panel->selected_index == -1 && !s->notice);
+    s = state_with(R"({"type":"panel","entries":"none"})");
+    CHECK(s && s->panel && s->panel->entries.empty());
+}
+
+static void inputs()
+{
+    CHECK(same_json(dial_payload(5, Mark{"9c41e0", 118}), example("device-input.turn.json")));
+    CHECK(same_json(gesture_payload("screen_touch", "swipe_right", "", Mark{"9c41e0", 120}),
+                    example("device-input.gesture.json")));
+    CHECK(same_json(gesture_payload("screen_touch", "tap", "save", Mark{"9c41e0", 133}),
+                    example("device-input.tap-target.json")));
+}
+
+static void capabilities()
+{
+    const std::string board = read(XLINX_BOARD);
+    auto caps = capabilities_from_board(board.data(), board.size(), "knob-3f2a");
+    CHECK(caps.has_value());
+    if (!caps) {
+        return;
+    }
+    cJSON *components = cJSON_Parse(caps->components.c_str());
+    cJSON *surfaces = cJSON_Parse(caps->surfaces.c_str());
+    cJSON *metadata = cJSON_Parse(caps->metadata.c_str());
+    CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(components, "components")) == 2);
+    CHECK(cJSON_GetArraySize(cJSON_GetObjectItem(surfaces, "surfaces")) == 1);
+    CHECK(std::string(cJSON_GetStringValue(cJSON_GetObjectItem(metadata, "device_id"))) == "knob-3f2a");
+    cJSON_Delete(components);
+    cJSON_Delete(surfaces);
+    cJSON_Delete(metadata);
+    CHECK(!capabilities_from_board("{\"components\":[]}", 17, "x"));   // no surfaces
+}
+
+int main()
+{
+    topics();
+    gallery_state();
+    newer_messages();
+    binding_state_and_bad_text();
+    panel_list_and_value();
+    damaged_scenes();
+    inputs();
+    capabilities();
+    if (failures) {
+        return 1;
+    }
+    std::puts("protocol: ok");
+    return 0;
+}

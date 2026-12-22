@@ -43,6 +43,7 @@
 #include "wallpaper.hpp"
 #include "voice.hpp"
 #include "wake_word.hpp"
+#include "xlinx_link.hpp"
 #include "esp_heap_caps.h"
 #include <algorithm>
 #include <memory>
@@ -106,6 +107,7 @@ extern "C" void app_main(void)
     }
 
     /* Bluetooth and Wi-Fi run on the ESP32 co-processor, which must be up first */
+    bool network = false;
     esp_extconn_config_t extconn_cfg = ESP_EXTCONN_CONFIG_DEFAULT();
     err = esp_extconn_init(&extconn_cfg);
     if (err != ESP_OK) {
@@ -118,6 +120,7 @@ extern "C" void app_main(void)
         if ((err = wifi_service_init()) != ESP_OK) {
             ESP_LOGE(ESP_UTILS_LOG_TAG, "Wi-Fi init failed: %s", esp_err_to_name(err));
         } else {
+            network = true;
             if ((err = ha_link::start("BonobOS", BOARD_MODEL)) != ESP_OK) {
                 ESP_LOGE(ESP_UTILS_LOG_TAG, "Home Assistant link failed: %s", esp_err_to_name(err));
             }
@@ -130,6 +133,10 @@ extern "C" void app_main(void)
     card_files::start();
     if (flash_files::init() == ESP_OK) {
         os_config::load();
+        /* Its settings are in os_config. Without them it stays off. */
+        if (network && (err = xlinx_link::start()) != ESP_OK && err != ESP_ERR_NOT_FOUND) {
+            ESP_LOGE(ESP_UTILS_LOG_TAG, "xlinx link failed: %s", esp_err_to_name(err));
+        }
     }
 
     ESP_UTILS_LOGI("Starting BonobOS");

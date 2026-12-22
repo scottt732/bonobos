@@ -17,6 +17,8 @@
 #include "round_ui.hpp"
 #include "settings.hpp"
 #include "control_panel.hpp"
+#include "xlinx/link.hpp"
+#include "xlinx_link.hpp"
 
 namespace round_ui = esp_brookesia::apps::round_ui;
 
@@ -296,4 +298,209 @@ lv_obj_t *bos_ui_note(lv_obj_t *column, const char *text)
 void bos_ui_set_enabled(lv_obj_t *control, bool enabled)
 {
     round_ui::set_enabled(control, enabled);
+}
+
+// xlinx
+
+// This copy needs no lock of its own: apps are only called with the display lock held, also from the dial's task.
+// What is read within one tick may come from different versions; the next tick puts that right.
+static xlinx::LinkState::View s_xlinx;
+
+static const xlinx::LinkState::View &xlinx_view()
+{
+    if (xlinx::Link::version() != s_xlinx.version) {
+        s_xlinx = xlinx::Link::view();
+    }
+    return s_xlinx;
+}
+
+// Cut between characters, so that half of one is never drawn
+template<size_t SIZE> static void copy_text(char (&to)[SIZE], const std::string &from)
+{
+    size_t length = std::min(from.size(), SIZE - 1);
+    if (length < from.size()) {
+        while (length > 0 && (static_cast<unsigned char>(from[length]) & 0xC0) == 0x80) {
+            --length;
+        }
+    }
+    std::memcpy(to, from.data(), length);
+    to[length] = 0;
+}
+
+// A cut address would fetch something else, and a cut id would name something else
+template<size_t SIZE> static bool copy_whole(char (&to)[SIZE], const std::string &from)
+{
+    const bool fits = from.size() < SIZE;
+    strlcpy(to, fits ? from.c_str() : "", SIZE);
+    return fits;
+}
+
+void bos_xlinx_status(bos_xlinx_status_t *status)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *status = {};
+    status->connected = v.connected;
+    status->depth = v.state.depth;
+    strlcpy(status->device_id, xlinx_link::device_id().c_str(), sizeof status->device_id);
+    strlcpy(status->scene_id, v.state.scene_id.c_str(), sizeof status->scene_id);
+    strlcpy(status->bound_app_id, v.state.bound_app_id.c_str(), sizeof status->bound_app_id);
+    status->version = v.version;
+}
+
+void bos_xlinx_scene_info(bos_xlinx_scene_info_t *info)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *info = {};
+    strlcpy(info->type, v.state.scene_type.c_str(), sizeof info->type);
+    info->selected_index = -1;
+    info->total = -1;
+    if (const auto &g = v.state.gallery) {
+        info->count = static_cast<int>(g->items.size());
+        info->selected_index = v.shown;
+        info->window_start = g->window_start;
+        info->total = g->total;
+        info->more = g->more;
+        info->app_away = g->app_away;
+    } else if (const auto &r = v.state.rows) {
+        info->count = static_cast<int>(r->items.size());
+        info->selected_index = v.shown;
+        info->window_start = r->window_start;
+        info->total = r->total;
+        info->more = r->more;
+        info->app_away = r->app_away;
+    }
+    info->version = v.version;
+}
+
+bool bos_xlinx_item(int index, bos_xlinx_item_t *item)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    if (const auto &r = v.state.rows) {
+        if (index < 0 || static_cast<size_t>(index) >= r->items.size()) {
+            return false;
+        }
+        copy_text(item->id, r->items[static_cast<size_t>(index)].id);
+        copy_text(item->label, r->items[static_cast<size_t>(index)].label);
+        item->image[0] = 0;
+        return true;
+    }
+    if (!v.state.gallery || index < 0 || static_cast<size_t>(index) >= v.state.gallery->items.size()) {
+        return false;
+    }
+    const xlinx::GalleryItem &from = v.state.gallery->items[static_cast<size_t>(index)];
+    copy_text(item->id, from.id);
+    copy_text(item->label, from.label);
+    copy_whole(item->image, from.image);
+    return true;
+}
+
+void bos_xlinx_turn(int steps)
+{
+    xlinx::Link::turn(steps);
+}
+
+bool bos_xlinx_list(bos_xlinx_list_t *list)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *list = {};
+    if (const auto &g = s.gallery) {
+        copy_text(list->affordance, g->affordance);
+        list->loading = g->loading;
+        return true;
+    }
+    if (const auto &r = s.rows) {
+        copy_text(list->affordance, r->affordance);
+        copy_text(list->prompt, r->prompt);
+        list->loading = r->loading;
+        return true;
+    }
+    return false;
+}
+
+bool bos_xlinx_panel(bos_xlinx_panel_t *panel)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *panel = {};
+    panel->selected_index = -1;
+    if (!v.state.panel) {
+        return false;
+    }
+    const xlinx::Panel &from = *v.state.panel;
+    copy_text(panel->title, from.title);
+    copy_text(panel->text, from.text);
+    copy_whole(panel->image, from.image);
+    panel->count = static_cast<int>(from.entries.size());
+    panel->selected_index = v.shown;
+    panel->app_away = from.app_away;
+    return true;
+}
+
+bool bos_xlinx_entry(int index, bos_xlinx_entry_t *entry)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *entry = {};
+    if (!s.panel || index < 0 || static_cast<size_t>(index) >= s.panel->entries.size()) {
+        return false;
+    }
+    const xlinx::PanelEntry &from = s.panel->entries[static_cast<size_t>(index)];
+    const bool named = copy_whole(entry->id, from.id);
+    copy_text(entry->label, from.label);
+    entry->enabled = from.enabled && named;
+    entry->has_state = from.on.has_value();
+    entry->on = from.on.value_or(false);
+    return true;
+}
+
+bool bos_xlinx_value(bos_xlinx_value_t *value)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *value = {};
+    if (!v.state.value) {
+        return false;
+    }
+    const xlinx::Value &from = *v.state.value;
+    copy_text(value->title, from.title);
+    copy_whole(value->image, from.image);
+    copy_text(value->unit, from.unit);
+    value->value = v.value;
+    value->min = from.min;
+    value->max = from.max;
+    value->step = from.step;
+    value->app_away = from.app_away;
+    return true;
+}
+
+bool bos_xlinx_notice(bos_xlinx_notice_t *notice)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *notice = {};
+    if (!s.notice || !copy_whole(notice->id, s.notice->id)) {
+        return false;
+    }
+    copy_text(notice->text, s.notice->text);
+    notice->ok = s.notice->ok;
+    return true;
+}
+
+bool bos_xlinx_menu(bos_xlinx_menu_t *menu)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *menu = {};
+    if (!v.state.menu) {
+        return false;
+    }
+    const xlinx::Menu &from = *v.state.menu;
+    copy_text(menu->label, from.label);
+    menu->open = from.open;
+    // Scenes from before a gesture keep arriving after it. Nothing made since the start leaves nothing to wait for.
+    menu->answered = v.menu_input == 0 || (from.ack && from.ack->boot == xlinx_link::boot() && from.ack->n >= v.menu_input);
+    return true;
+}
+
+void bos_xlinx_touch(const char *component, const char *gesture, const char *target)
+{
+    if (component && gesture) {
+        xlinx::Link::gesture(component, gesture, target ? target : "");
+        s_xlinx.version = 0;        // bos_xlinx_menu() needs its number, which alone doesn't raise the version
+    }
 }

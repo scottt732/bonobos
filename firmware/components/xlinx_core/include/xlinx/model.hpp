@@ -1,0 +1,116 @@
+// sdks/esp-idf/xlinx/xlinx_core/include/xlinx/model.hpp
+#pragma once
+
+// Plain data shared by the core and the renderer. No JSON, no ESP-IDF.
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace xlinx {
+
+// Which input an app has applied: the device's boot id and the input counter
+struct Mark {
+    std::string boot;
+    uint32_t n = 0;
+};
+
+struct GalleryItem {
+    std::string id;
+    std::string label;
+    std::string image;              // A short http:// address on the engine's image proxy ({base}/images/{key}.jpg), or empty
+};
+
+// The engine's `gallery` scene. selected_index and window_start are absolute.
+struct Gallery {
+    std::string affordance;
+    std::vector<GalleryItem> items; // items[i] is entry window_start + i
+    int selected_index = 0;
+    int window_start = 0;
+    int total = -1;                 // -1 when the app doesn't know
+    bool more = false;
+    bool loading = false;           // The page is still opening it
+    std::optional<Mark> ack;
+    bool app_away = false;
+
+    int last_index() const
+    {
+        if (total >= 0) {
+            return total - 1;
+        }
+        return window_start + static_cast<int>(items.size()) - 1;
+    }
+};
+
+struct Row {
+    std::string id;
+    std::string label;
+};
+
+// The engine's `list` scene: words to choose from. Indexes are absolute, as in a gallery.
+struct Rows {
+    std::string affordance;
+    std::string prompt;             // What is being chosen, or empty
+    std::vector<Row> items;
+    int selected_index = 0;
+    int window_start = 0;
+    int total = -1;
+    bool more = false;
+    bool loading = false;
+    std::optional<Mark> ack;
+    bool app_away = false;
+
+    int last_index() const
+    {
+        return total >= 0 ? total - 1 : window_start + static_cast<int>(items.size()) - 1;
+    }
+};
+
+struct PanelEntry {
+    std::string id;                 // What a tap on it names
+    std::string label;
+    std::optional<bool> on;         // Only for something that is on or off
+    bool enabled = false;
+};
+
+// The engine's `panel` scene: more about the subject, and what can be done with it
+struct Panel {
+    std::string title;
+    std::string text;
+    std::string image;
+    std::vector<PanelEntry> entries;
+    int selected_index = -1;        // -1: entries are tapped, and none is highlighted
+    std::optional<Mark> ack;
+    bool app_away = false;
+};
+
+// The engine's `value` scene: a number in a range
+struct Value {
+    std::string affordance;
+    std::string title;
+    std::string image;
+    double value = 0;
+    double min = 0;
+    double max = 0;
+    double step = 1;
+    double fast_step = 1;           // Per detent when turned fast; whole steps
+    std::string unit;
+    std::optional<Mark> ack;
+    bool app_away = false;
+};
+
+// The device's own menu, for a board with a control for it. None: opening it does nothing here.
+struct Menu {
+    std::string label;              // What it is for, such as "Save", or empty
+    bool open = false;              // This scene was opened through it, and is drawn in it
+    std::optional<Mark> ack;        // The last time it was opened or put away, as the engine heard it
+};
+
+// Something to say once, briefly, over any scene
+struct Notice {
+    std::string id;
+    std::string text;
+    bool ok = true;
+};
+
+} // namespace xlinx

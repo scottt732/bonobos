@@ -1,0 +1,41 @@
+{
+  "metadata": { "model": "ESP32-P4-Knob-Touch-AMOLED-1.75", "name": "BonobOS", "sdk": "xlinx-esp-idf/1" },
+  "components": [
+    { "id": "dial", "type": "encoder", "input": { "kind": "relative", "role": "relative_input" } },
+    {
+      "id": "screen_touch",
+      "type": "touch",
+      "input": {
+        "kind": "gesture",
+        "targets": true,
+        "gestures": {
+          "tap": "select",
+          "long_press": "back",
+          "swipe_right": "back",
+          "swipe_left": "details",
+          "swipe_down": "choose",
+          "swipe_up": "below"
+        }
+      }
+    },
+    { "id": "menu", "type": "menu", "input": { "kind": "gesture", "gestures": { "open": "menu", "close": "leave" } } }
+  ],
+  "surfaces": [
+    {
+      "id": "screen",
+      "role": "main_display",
+      "shape": "round",
+      "width": 466,
+      "height": 466,
+      "color": "rgb565",
+      "touch": true,
+      "text": { "panel_chars": 400 },
+      "scene_types": {
+        "gallery": { "image_formats": ["jpeg"], "max_image_side": 466, "window": 15 },
+        "list": { "window": 15 },
+        "panel": {},
+        "value": {}
+      }
+    }
+  ]
+}

@@ -28,6 +28,7 @@ set(software_licenses
     "lwIP|lwip|lwip/COPYING"
     "Mbed TLS|mbedtls|mbedtls/LICENSE"
     "mDNS|espressif__mdns|LICENSE"
+    "MQTT client|espressif__mqtt|LICENSE"
     "Newlib|esp_libc|COPYING.NEWLIB"
     "Picolibc|esp_libc|COPYING.picolibc"
     "QOI|espressif__qoi|qoi/LICENSE"

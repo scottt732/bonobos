@@ -51,6 +51,11 @@ so a device asks before it accepts a store it doesn't know.
 
 The firmware build makes the app SDK in `firmware/build/sdk`. Stores download it from this repository's releases.
 
+## Websites on the dial
+
+With [xlinx](docs/xlinx.md) running on a computer, the device controls websites: pictures, lists and videos on the screen,
+and what can be done with them in the menu that is pulled down from the top. It is off until you set it up.
+
 ## Home Assistant
 
 The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, allow it

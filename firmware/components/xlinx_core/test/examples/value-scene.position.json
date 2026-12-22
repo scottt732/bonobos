@@ -1,0 +1,17 @@
+{
+  "type": "value",
+  "affordance": "position",
+  "title": "How chairs are made",
+  "image": null,
+  "value": 65,
+  "min": 0,
+  "max": 600,
+  "step": 5,
+  "fast_step": 10,
+  "unit": "s",
+  "ack": {
+    "boot": "9c41e0",
+    "n": 140
+  },
+  "app_away": false
+}

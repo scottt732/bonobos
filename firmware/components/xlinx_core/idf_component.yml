@@ -1,0 +1,5 @@
+description: xlinx device SDK core (protocol, input, MQTT link)
+dependencies:
+  idf: ">=6.0"
+  espressif/mqtt: "^1.2.0"
+  espressif/cjson: "^1.7.19"

@@ -1,0 +1,30 @@
+{
+  "type": "list",
+  "affordance": "collections",
+  "prompt": "Save",
+  "items": [
+    {
+      "id": "r0",
+      "label": "Kitchens"
+    },
+    {
+      "id": "r1",
+      "label": "Bathrooms"
+    }
+  ],
+  "selected_index": 1,
+  "window_start": 0,
+  "total": 2,
+  "more": false,
+  "loading": false,
+  "ack": {
+    "boot": "9c41e0",
+    "n": 133
+  },
+  "app_away": false,
+  "notice": {
+    "id": "5f0c1d2e",
+    "text": "Saved to Bathrooms",
+    "ok": true
+  }
+}

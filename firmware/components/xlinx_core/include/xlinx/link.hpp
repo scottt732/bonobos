@@ -1,0 +1,29 @@
+// sdks/esp-idf/xlinx/xlinx_core/include/xlinx/link.hpp
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include "esp_err.h"
+#include "xlinx/link_state.hpp"
+
+namespace xlinx {
+
+struct LinkSettings {
+    std::string uri;                // mqtt://host:1883 or mqtts://…
+    std::string username;
+    std::string password;
+};
+
+// One connection per device. Every function may be called from any task and never waits for the network.
+class Link {
+public:
+    static esp_err_t start(LinkConfig config, LinkSettings settings);
+    static void turn(int steps);
+    static void gesture(const char *name, const std::string &target = {});
+    static void gesture(const char *component, const char *name, const std::string &target);
+    static LinkState::View view();
+    // LinkState::View::version without the copy: copy the view only when this changes
+    static uint32_t version();
+};
+
+} // namespace xlinx

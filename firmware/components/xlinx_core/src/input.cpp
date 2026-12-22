@@ -1,0 +1,121 @@
+// sdks/esp-idf/xlinx/xlinx_core/src/input.cpp
+#include "xlinx/input.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+namespace xlinx {
+
+std::string make_boot_id(uint32_t random)
+{
+    char text[7];
+    std::snprintf(text, sizeof text, "%06x", static_cast<unsigned>(random & 0xFFFFFFu));
+    return text;
+}
+
+void StepMerger::add(int steps, uint32_t now_ms)
+{
+    if (steps == 0) {
+        return;
+    }
+    if (!_open) {
+        _open = true;
+        _since = now_ms;
+    }
+    _pending += steps;
+}
+
+std::optional<int> StepMerger::take(uint32_t now_ms)
+{
+    if (!_open || now_ms - _since < WINDOW_MS) {
+        return std::nullopt;
+    }
+    return flush();
+}
+
+std::optional<int> StepMerger::flush()
+{
+    _open = false;
+    const int steps = _pending;
+    _pending = 0;
+    if (steps == 0) {
+        return std::nullopt;
+    }
+    return steps;
+}
+
+int Pace::steps(int detents, double most, uint32_t now_ms)
+{
+    if (detents == 0) {
+        return 0;
+    }
+    const int way = detents > 0 ? 1 : -1, count = std::abs(detents);
+    const double gap = std::min<double>(static_cast<double>(now_ms - _at) / count, SLOW_MS);
+    // The other way, or after a rest, starts slowly again; one uneven detent changes little
+    _gap = way != _way || gap >= SLOW_MS ? static_cast<double>(SLOW_MS) : (_gap + gap) / 2;
+    _way = way;
+    _at = now_ms;
+    most = std::max(1.0, most);
+    const double fast = std::clamp((SLOW_MS - _gap) / (SLOW_MS - FAST_MS), 0.0, 1.0);
+    return detents * static_cast<int>(std::lround(1 + (most - 1) * fast * fast));
+}
+
+void Selection::sent(uint32_t n, int delta, uint32_t now_ms)
+{
+    _sent.push_back({n, delta, now_ms});
+}
+
+void Selection::scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot)
+{
+    _base = selected_index;
+    if (!ack || ack->boot != boot) {
+        return;
+    }
+    const uint32_t applied = ack->n;
+    _sent.erase(std::remove_if(_sent.begin(), _sent.end(), [&](const Sent &s) { return s.n <= applied; }),
+                _sent.end());
+}
+
+void Selection::expire(uint32_t now_ms)
+{
+    _sent.erase(std::remove_if(_sent.begin(), _sent.end(),
+                               [&](const Sent &s) { return now_ms - s.at_ms >= DISCARD_MS; }),
+                _sent.end());
+}
+
+int Selection::pending(uint32_t now_ms)
+{
+    expire(now_ms);
+    int sum = 0;
+    for (const Sent &s : _sent) {
+        sum += s.delta;
+    }
+    return sum;
+}
+
+int Selection::shown(int lo, int hi, uint32_t now_ms)
+{
+    if (hi < lo) {
+        return lo;
+    }
+    return std::clamp(_base + pending(now_ms), lo, hi);
+}
+
+void Selection::renumber(uint32_t n)
+{
+    for (Sent &s : _sent) {
+        if (s.n == UNSENT) {
+            s.n = n;
+        }
+    }
+}
+
+void Selection::clear()
+{
+    _sent.clear();
+    _base = 0;
+}
+
+} // namespace xlinx

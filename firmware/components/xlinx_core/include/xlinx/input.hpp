@@ -1,0 +1,83 @@
+// sdks/esp-idf/xlinx/xlinx_core/include/xlinx/input.hpp
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+#include "xlinx/model.hpp"
+
+namespace xlinx {
+
+// Six lowercase hex digits; call with esp_random() once per start
+std::string make_boot_id(uint32_t random);
+
+// Numbers every input of this boot, from 1
+class InputCounter {
+public:
+    explicit InputCounter(std::string boot) : _boot(std::move(boot)) {}
+    const std::string &boot() const { return _boot; }
+    uint32_t next() { return ++_n; }
+    uint32_t last() const { return _n; }
+
+private:
+    std::string _boot;
+    uint32_t _n = 0;
+};
+
+// Dial steps that arrive within 40 ms go out as one input
+class StepMerger {
+public:
+    static constexpr uint32_t WINDOW_MS = 40;
+    void add(int steps, uint32_t now_ms);
+    std::optional<int> take(uint32_t now_ms);
+    // What is waiting, without waiting longer
+    std::optional<int> flush();
+
+private:
+    int _pending = 0;
+    uint32_t _since = 0;
+    bool _open = false;
+};
+
+// How far a turn goes in a wide range, such as the time of a long video: step by step when turned slowly, and
+// up to what the engine allows per detent when turned fast.
+class Pace {
+public:
+    static constexpr uint32_t SLOW_MS = 120, FAST_MS = 25;     // Between two detents
+    // detents: as turned. most: the steps of one, at most.
+    int steps(int detents, double most, uint32_t now_ms);
+
+private:
+    int _way = 0;
+    uint32_t _at = 0;
+    double _gap = SLOW_MS;
+};
+
+// The selection the knob shows: the scene's, plus its own turns the app hasn't applied yet
+class Selection {
+public:
+    static constexpr uint32_t DISCARD_MS = 1000;
+    void sent(uint32_t n, int delta, uint32_t now_ms);
+    // A different or missing boot id acknowledges nothing
+    void scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot);
+    int shown(int lo, int hi, uint32_t now_ms);
+    int pending(uint32_t now_ms);
+    void clear();
+    // Gives the turns shown before they were sent (numbered UNSENT) the number they went out with
+    void renumber(uint32_t n);
+    static constexpr uint32_t UNSENT = 0xFFFFFFFFu;
+
+private:
+    struct Sent {
+        uint32_t n;
+        int delta;
+        uint32_t at_ms;
+    };
+    void expire(uint32_t now_ms);
+    int _base = 0;
+    std::vector<Sent> _sent;
+};
+
+} // namespace xlinx

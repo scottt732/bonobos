@@ -84,6 +84,8 @@ An unexplained freeze looks like a broken device. Before you use it:
   `s.attributes.get('x', '')`, and `response['items']` instead of `response.items`.
 - `entity_picture` contains a secret that changes. Follow the attribute, and keep it out of the log.
 - `bos_menu` gives an app its own page in the pull-down panel. What it fills in is deleted before the app leaves memory.
+- That page is also deleted when someone goes on to the device's own panel, not only when the panel closes. Delete what
+  belongs to it at its `LV_EVENT_DELETE`. Calling `bos_menu` while it is there closes the panel.
 - The glass behind the panel is one blurred picture taken when the pull starts (0.1 s). Don't blur per frame.
 - Leaving an app with Home only pauses it; Back closes it. Three run at once, then the oldest is closed.
 - PSRAM in use after loading pictures is given back about two minutes later, so wait before calling it a leak.
@@ -91,6 +93,14 @@ An unexplained freeze looks like a broken device. Before you use it:
 - Constructors of globals run before the app can use the device. Read settings in `start`.
 - To look up a crash at `0x4a......`: subtract the address in "Loaded at", and use `dist/apps/<id>/app.full.so` of exactly
   that build with `addr2line`.
+
+## xlinx
+
+- `firmware/components/xlinx_core` and a board's `xlinx.json` are copies. Change them in xlinx (`sdks/esp-idf/xlinx`) and
+  run `sync-to-bonobos.sh` there, which also updates the app's copy in the marketplace. `VERSION` says what they came from.
+- `xlinx_link` is ours: settings, the MQTT client and its tasks. Nothing of it runs until the device is set up.
+- Nothing in the firmware or the app may be about one website. What a website offers comes in the state it is sent.
+- An app that hides the microphone's edge (`bos_hide_microphone`) has no panel, so no `bos_menu` either.
 
 ## What fails quietly
 

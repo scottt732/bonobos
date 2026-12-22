@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 5                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 6                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -163,9 +163,9 @@ void bos_picture_free(bos_picture_t *picture);
  * Without one, those come at once.
  *
  * `fill` is called each time, with an empty page the size of the screen. Keep clear of the top 104 pixels;
- * bos_ui_column() does. The page is deleted when the menu closes, also while the app goes on: forget its
- * objects at LV_EVENT_DELETE. `turn` gets the dial while the menu shows, and may be NULL. A NULL `fill` takes
- * the menu away. */
+ * bos_ui_column() does. The page is deleted when the menu closes or someone goes on to the device's own panel, also
+ * while the app goes on: forget its objects at LV_EVENT_DELETE. `turn` gets the dial while the menu shows, and may be
+ * NULL. A NULL `fill` takes the menu away. */
 void bos_menu(bos_self_t *self, void (*fill)(lv_obj_t *page), void (*turn)(int steps));
 /* Closes the menu, if it is open */
 void bos_menu_close(bos_self_t *self);
@@ -182,6 +182,110 @@ typedef struct {
 /* Plays a few notes, up to 16 and 3 seconds in all, on the speaker, without a buzz. Not while someone is
  * talking to the device. A call while notes play replaces them. */
 void bos_tones(const bos_tone_t *tones, size_t count);
+
+/*
+ * Since version 6
+ */
+
+/* xlinx: what its engine shows on this device, such as the pictures of a website, and input for it. See apps/xlinx in
+ * the marketplace. All of these are quick: they copy from the firmware's link only when something changed. Text that
+ * doesn't fit is cut between characters, and an address or the id of an entry that doesn't fit is left out. */
+typedef struct {
+    bool connected;                 /* To the MQTT broker that xlinx uses */
+    int depth;                      /* Scenes on the device; 1 is the engine's own */
+    char device_id[24];             /* Such as knob-3f2a; empty until the link was set up */
+    char scene_id[48];
+    char bound_app_id[48];          /* For the engine's own scene, else empty */
+    uint32_t version;               /* Changes whenever anything here, in the scene or in its items changes */
+} bos_xlinx_status_t;
+void bos_xlinx_status(bos_xlinx_status_t *status);
+
+typedef struct {
+    char type[24];                  /* "gallery", "list", "panel" or "value", or empty for the engine's own */
+    int count;                      /* Items to read with bos_xlinx_item(0 .. count - 1), in a gallery or list */
+    int selected_index;             /* What to show, as an index among all the items, or -1. The one to draw is
+                                       bos_xlinx_item(selected_index - window_start). It includes turns that the
+                                       engine hasn't applied yet. */
+    int window_start;               /* Item 0 is item window_start of them all */
+    int total;                      /* -1 when it isn't known */
+    bool more;                      /* There are items after the window */
+    bool app_away;                  /* What is behind the scene has gone quiet; it may come back */
+    uint32_t version;               /* As in bos_xlinx_status_t */
+} bos_xlinx_scene_info_t;
+void bos_xlinx_scene_info(bos_xlinx_scene_info_t *info);
+
+typedef struct {
+    char id[48];
+    char label[64];
+    char image[160];                /* http://... for bos_picture_load(), or empty. A list has no pictures. */
+} bos_xlinx_item_t;
+/* Item `index` of the window, 0 .. count - 1. False outside it. */
+bool bos_xlinx_item(int index, bos_xlinx_item_t *item);
+
+/* Each of the following is false when the scene is another */
+
+/* "gallery" and "list" */
+typedef struct {
+    char affordance[64];            /* What it is a list of, to the app behind it */
+    char prompt[96];                /* What is being chosen, or empty */
+    bool loading;                   /* It is still being opened */
+} bos_xlinx_list_t;
+bool bos_xlinx_list(bos_xlinx_list_t *list);
+
+/* "panel": more about something, and what can be done with it */
+typedef struct {
+    char title[128];
+    char text[1024];
+    char image[256];
+    int count;                      /* Entries to read with bos_xlinx_entry(0 .. count - 1) */
+    int selected_index;             /* -1: none is marked; they are tapped */
+    bool app_away;
+} bos_xlinx_panel_t;
+bool bos_xlinx_panel(bos_xlinx_panel_t *panel);
+
+typedef struct {
+    char id[64];                    /* The target for bos_xlinx_touch() */
+    char label[96];
+    bool enabled;
+    bool has_state;                 /* It is on or off */
+    bool on;
+} bos_xlinx_entry_t;
+bool bos_xlinx_entry(int index, bos_xlinx_entry_t *entry);
+
+/* "value": a number in a range */
+typedef struct {
+    char title[128];
+    char image[256];
+    char unit[16];                  /* "s", "%" or empty */
+    double value;                   /* What to show. It includes turns that the engine hasn't applied yet. */
+    double min, max, step;
+    bool app_away;
+} bos_xlinx_value_t;
+bool bos_xlinx_value(bos_xlinx_value_t *value);
+
+/* Something to say briefly over any scene, once for each id. False when there is nothing. */
+typedef struct {
+    char id[64];
+    char text[256];
+    bool ok;
+} bos_xlinx_notice_t;
+bool bos_xlinx_notice(bos_xlinx_notice_t *notice);
+
+/* What a menu of the app's own, as with bos_menu(), would open here. False when opening it would do nothing. Tell the
+ * engine with the gestures "open" and "close" of the component "menu"; more than one "close" does no harm. Never open
+ * a menu because this says `open`: only a person does that. */
+typedef struct {
+    char label[64];                 /* What it is for, such as "Save", or empty */
+    bool open;                      /* The scene was opened through the menu, and belongs on its page */
+    bool answered;                  /* The engine has heard the last of these gestures. Until then, `open` is old news. */
+} bos_xlinx_menu_t;
+bool bos_xlinx_menu(bos_xlinx_menu_t *menu);
+
+/* Dial steps; they show in selected_index and value at once */
+void bos_xlinx_turn(int steps);
+/* A gesture on a component of the board's xlinx.json, such as "tap", "long_press" or "swipe_left" on "screen_touch".
+ * target: the id of the entry it was made on, or NULL. */
+void bos_xlinx_touch(const char *component, const char *gesture, const char *target);
 
 #ifdef __cplusplus
 }

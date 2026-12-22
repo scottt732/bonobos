@@ -1,0 +1,1 @@
+{ "control": "screen_touch", "payload": { "gesture": "tap", "target": "save" }, "input": { "boot": "9c41e0", "n": 133 } }

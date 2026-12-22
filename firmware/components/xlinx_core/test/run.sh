@@ -1,0 +1,21 @@
+#!/bin/sh
+# sdks/esp-idf/xlinx/xlinx_core/test/run.sh
+# Runs on the Mac or in CI; no board or ESP-IDF needed.
+set -e
+cd "$(dirname "$0")"
+out=$(mktemp -d)
+# In the xlinx repo the examples are the protocol's own; in the knob repo, sync-to-knob.sh copies them here
+examples="$PWD/../../../../../protocol/examples"
+[ -d "$examples" ] || examples="$PWD/examples"
+board="$PWD/../../board.example.json"
+[ -f "$board" ] || board="$PWD/examples/board.example.json"
+flags="-std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -I../include -Ivendor"
+defs="-DXLINX_EXAMPLES=\"$examples\" -DXLINX_BOARD=\"$board\""
+cc -std=c99 -fsanitize=address,undefined -Wno-deprecated-declarations -c vendor/cJSON.c -o "$out/cJSON.o"
+c++ $flags test_input.cpp ../src/input.cpp -o "$out/input"
+c++ $flags $defs test_protocol.cpp ../src/protocol.cpp "$out/cJSON.o" -o "$out/protocol"
+c++ $(echo $flags | sed 's/c++17/c++20/') test_link_state.cpp ../src/link_state.cpp ../src/protocol.cpp ../src/input.cpp \
+    "$out/cJSON.o" -o "$out/link_state"
+"$out/input"
+"$out/protocol"
+"$out/link_state"

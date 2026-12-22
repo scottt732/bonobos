@@ -7,6 +7,7 @@
     tools/bonobos.py wakeword <file>  add a microWakeWord model (.tflite, with its .json next to it)
     tools/bonobos.py log              what the device logged, also over Wi-Fi
     tools/bonobos.py store <repo>     let the device install apps of a store by itself
+    tools/bonobos.py xlinx            set how the device reaches xlinx, from XLINX_MQTT__* (docs/xlinx.md)
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
     tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
@@ -505,6 +506,42 @@ def store(args):
         say("Added")
 
 
+def xlinx_settings(args, environment):
+    """What the device keeps, from the variables the xlinx engine reads: HOST, PORT (1883 unless set), USE_TLS for
+    mqtts://, USERNAME and PASSWORD"""
+    if args.off:
+        return {"xlinx.uri": ""}
+    host = environment.get("XLINX_MQTT__HOST", "")
+    port = environment.get("XLINX_MQTT__PORT", "1883")
+    # The values the engine takes as true
+    tls = environment.get("XLINX_MQTT__USE_TLS", "").strip().lower() in ("1", "true", "t", "yes", "y", "on")
+    uri = args.uri or (f"{'mqtts' if tls else 'mqtt'}://{host}:{port}" if host else "")
+    if not uri.startswith(("mqtt://", "mqtts://")):
+        raise DeviceError("Set XLINX_MQTT__HOST, or pass --uri with mqtt:// or mqtts://.")
+    username = environment.get("XLINX_MQTT__USERNAME", "")
+    if not username and not args.anonymous:
+        raise DeviceError("Set XLINX_MQTT__USERNAME, or pass --anonymous for a broker without accounts.")
+    return {
+        "xlinx.uri": uri,
+        "xlinx.username": "" if args.anonymous else username,
+        "xlinx.password": "" if args.anonymous else environment.get("XLINX_MQTT__PASSWORD", ""),
+        "xlinx.prefix": args.prefix,
+    }
+
+
+def xlinx(args):
+    values = xlinx_settings(args, os.environ)
+    with connect(args) as device:
+        for key, value in values.items():
+            device.request("config", key=key, value=value)
+        device.request("restart")
+        device.leave()
+    if args.off:
+        say("The link to xlinx is off. The device is restarting")
+    else:
+        say(f"Set to {values['xlinx.uri']} as {values['xlinx.username'] or 'nobody'}. The device is restarting")
+
+
 def notice(args):
     with connect(args) as device:
         device.show(args.title, args.text, args.percent)
@@ -578,6 +615,12 @@ def main():
     command.add_argument("--store", required=True, help="its name")
     command.add_argument("--key", required=True, help="the digest of its key")
     command.set_defaults(run=store)
+    command = commands.add_parser("xlinx")
+    command.add_argument("--uri", help="the broker, such as mqtt://192.0.2.1:1883, instead of XLINX_MQTT__HOST")
+    command.add_argument("--prefix", default="xlinx", help="what the topics start with")
+    command.add_argument("--anonymous", action="store_true", help="the broker has no accounts")
+    command.add_argument("--off", action="store_true", help="stop using xlinx")
+    command.set_defaults(run=xlinx)
     commands.add_parser("status").set_defaults(run=status)
     command = commands.add_parser("wakeword")
     command.add_argument("model", help="the .tflite file")

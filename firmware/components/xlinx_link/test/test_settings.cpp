@@ -1,0 +1,37 @@
+#include <cstdio>
+#include <map>
+#include "xlinx_settings.hpp"
+
+static int failures = 0;
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "%s:%d: CHECK(%s)\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
+
+using namespace xlinx_link;
+
+static std::optional<Settings> from(std::map<std::string, std::string> values)
+{
+    return settings_from([&](const char *key) -> std::optional<std::string> {
+        auto it = values.find(key);
+        return it == values.end() ? std::nullopt : std::optional<std::string>(it->second);
+    });
+}
+
+int main()
+{
+    auto s = from({{"xlinx.uri", "mqtt://broker.example:1883"}, {"xlinx.username", "knob"}, {"xlinx.password", "pw"}});
+    CHECK(s && s->uri == "mqtt://broker.example:1883" && s->username == "knob" && s->password == "pw" && s->prefix == "xlinx");
+    CHECK(from({{"xlinx.uri", "mqtts://broker:8883"}, {"xlinx.prefix", "lab"}})->prefix == "lab");
+    CHECK(!from({}));
+    CHECK(!from({{"xlinx.uri", "http://broker"}}));
+
+    CHECK(allowed_key("xlinx.password") && allowed_key("xlinx.prefix"));
+    CHECK(!allowed_key("wallpaper") && !allowed_key("xlinx.") && !allowed_key("xlinx.uri.x"));
+
+    const uint8_t mac[6] = {0x30, 0xed, 0xa0, 0x12, 0x3f, 0x2a};
+    CHECK(device_id_from_mac(mac) == "knob-3f2a");
+
+    if (failures) {
+        return 1;
+    }
+    std::puts("settings: ok");
+    return 0;
+}

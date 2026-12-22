@@ -1,0 +1,22 @@
+{
+  "components": [
+    {
+      "id": "screen_touch",
+      "type": "touch",
+      "input": {
+        "kind": "gesture",
+        "targets": true,
+        "gestures": {
+          "tap": "select",
+          "long_press": "back",
+          "swipe_right": "back",
+          "swipe_left": "details",
+          "swipe_down": "choose",
+          "swipe_up": "below",
+          "pinch": null
+        }
+      }
+    },
+    { "id": "side", "type": "button", "input": { "kind": "press", "long_press": null } }
+  ]
+}
