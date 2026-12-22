@@ -62,6 +62,10 @@ class NoAnswer(DeviceError):
     pass
 
 
+class HungUp(DeviceError):
+    pass
+
+
 def say(text):
     print(time.strftime("%H:%M:%S"), text, flush=True)
 
@@ -113,16 +117,16 @@ class Network:
         try:
             data = self.socket.recv(65536)
         except OSError as error:
-            raise DeviceError(f"The connection to the device was lost: {error}") from error
+            raise HungUp(f"The connection to the device was lost: {error}") from error
         if not data:
-            raise DeviceError("The device closed the connection")
+            raise HungUp("The device closed the connection")
         return data
 
     def write(self, data):
         try:
             self.socket.sendall(data)
         except OSError as error:
-            raise DeviceError(f"The connection to the device was lost: {error}") from error
+            raise HungUp(f"The connection to the device was lost: {error}") from error
 
     def close(self):
         self.socket.close()
@@ -305,13 +309,11 @@ def connect(args):
 
 
 def key_fits(device):
-    """Whether both have the same key. If not, the device hangs up."""
+    """Whether both have the same key. If not, the device hangs up without a word."""
     try:
         device.request("ping")
         return True
-    except NoAnswer:
-        raise
-    except DeviceError:
+    except HungUp:
         device.leave()
         return False
 
