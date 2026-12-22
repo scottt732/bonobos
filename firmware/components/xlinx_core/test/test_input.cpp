@@ -82,6 +82,12 @@ static void clamps()
 
 int main()
 {
+    {
+        Pace pace;
+        int most = 0;
+        for (uint32_t at = 10000; at < 10500; at += 10) most = std::max(most, pace.steps(9, 1e300, at));
+        CHECK(most > 9 && most <= 9000);     // however fast the page says it may go
+    }
     boot_and_counter();
     merging();
     selection_moves_ahead_and_settles();

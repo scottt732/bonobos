@@ -40,6 +40,24 @@ bool bool_of(const cJSON *object, const char *name)
     return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(object, name));
 }
 
+/** Null for anything but a list: cJSON would go through the fields of an object as well. */
+const cJSON *list_of(const cJSON *object, const char *name)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
+    return cJSON_IsArray(item) ? item : nullptr;
+}
+
+/** Null if there is anything after it. */
+cJSON *parse(const char *json, size_t len)
+{
+    const char *end = nullptr;
+    Json root(cJSON_ParseWithLengthOpts(json, len, &end, false));
+    while (root.root && end < json + len && (*end == ' ' || *end == '\n' || *end == '\r' || *end == '\t')) {
+        ++end;
+    }
+    return root.root && end == json + len ? std::exchange(root.root, nullptr) : nullptr;
+}
+
 std::optional<Mark> mark_of(const cJSON *item)
 {
     if (!cJSON_IsObject(item)) {
@@ -47,17 +65,19 @@ std::optional<Mark> mark_of(const cJSON *item)
     }
     const cJSON *n = cJSON_GetObjectItemCaseSensitive(item, "n");
     std::string boot = text_of(item, "boot");
-    if (!cJSON_IsNumber(n) || boot.empty() || n->valuedouble < 0) {
+    const double value = cJSON_IsNumber(n) ? n->valuedouble : -1;
+    constexpr double MOST = 9007199254740991;   // Above it, JSON's numbers have gaps
+    if (boot.empty() || !(value >= 0 && value <= MOST) || value != std::floor(value)) {
         return std::nullopt;
     }
-    return Mark{std::move(boot), static_cast<uint32_t>(n->valuedouble)};
+    return Mark{std::move(boot), static_cast<uint32_t>(std::min<double>(value, UINT32_MAX))};    // More than all we sent is all of it
 }
 
 Gallery gallery_of(const cJSON *scene)
 {
     Gallery g;
     g.affordance = text_of(scene, "affordance");
-    const cJSON *items = cJSON_GetObjectItemCaseSensitive(scene, "items");
+    const cJSON *items = list_of(scene, "items");
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, items) {
         g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image")});
@@ -78,7 +98,7 @@ Rows rows_of(const cJSON *scene)
     r.affordance = text_of(scene, "affordance");
     r.prompt = text_of(scene, "prompt");
     const cJSON *item = nullptr;
-    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(scene, "items")) {
+    cJSON_ArrayForEach(item, list_of(scene, "items")) {
         r.items.push_back({text_of(item, "id"), text_of(item, "label")});
     }
     r.selected_index = int_of(scene, "selected_index", 0);
@@ -98,7 +118,7 @@ Panel panel_of(const cJSON *scene)
     p.text = text_of(scene, "text");
     p.image = text_of(scene, "image");
     const cJSON *entry = nullptr;
-    cJSON_ArrayForEach(entry, cJSON_GetObjectItemCaseSensitive(scene, "entries")) {
+    cJSON_ArrayForEach(entry, list_of(scene, "entries")) {
         PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), std::nullopt, bool_of(entry, "enabled")};
         const cJSON *on = cJSON_GetObjectItemCaseSensitive(entry, "on");
         if (cJSON_IsBool(on)) {
@@ -182,7 +202,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
     if (!json || len == 0) {
         return std::nullopt;
     }
-    Json root(cJSON_ParseWithLength(json, len));
+    Json root(parse(json, len));
     if (!cJSON_IsObject(root.root)) {
         return std::nullopt;
     }
@@ -235,7 +255,7 @@ std::string gesture_payload(const char *control, const char *gesture, const std:
 
 std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id)
 {
-    Json root(cJSON_ParseWithLength(json, len));
+    Json root(parse(json, len));
     const cJSON *components = cJSON_GetObjectItemCaseSensitive(root.root, "components");
     const cJSON *surfaces = cJSON_GetObjectItemCaseSensitive(root.root, "surfaces");
     if (!cJSON_IsArray(components) || !cJSON_IsArray(surfaces)) {

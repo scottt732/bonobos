@@ -96,6 +96,15 @@ static void binding_state_and_bad_text()
     CHECK(parsed && parsed->scene_type == "list");          // API 3 reports the type of any scene
     CHECK(!parse_device_state("", 0));
     CHECK(!parse_device_state("{nope", 5));
+    const auto state = [](const std::string &json) { return parse_device_state(json.data(), json.size()); };
+    CHECK(state("{} \r\n\t") && !state("{} {}") && !state("{}x"));
+    const auto ack = [&](const char *n) {
+        return state(std::string(R"({"scene":{"type":"gallery","items":[],"ack":{"boot":"b","n":)") + n + "}}}")->gallery->ack;
+    };
+    CHECK(ack("7")->n == 7 && ack("4294967295")->n == UINT32_MAX);
+    CHECK(ack("4294967296")->n == UINT32_MAX);
+    CHECK(!ack("9007199254740992") && !ack("1e300") && !ack("1.5") && !ack("-1") && !ack("null"));
+    CHECK(state(R"({"scene":{"type":"gallery","items":{"a":{"id":"x"}}}})")->gallery->items.empty());
     const std::string no_total =
         R"({"scene_stack_depth":1,"scene_id":"gallery:g","scene":{"type":"gallery","affordance":"g","items":[{"id":"a","label":"A","image":null}],"selected_index":0,"window_start":4,"total":null,"more":false,"ack":null,"app_away":true}})";
     parsed = parse_device_state(no_total.data(), no_total.size());

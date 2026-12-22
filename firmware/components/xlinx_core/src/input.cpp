@@ -57,7 +57,7 @@ int Pace::steps(int detents, double most, uint32_t now_ms)
     _gap = way != _way || gap >= SLOW_MS ? static_cast<double>(SLOW_MS) : (_gap + gap) / 2;
     _way = way;
     _at = now_ms;
-    most = std::max(1.0, most);
+    most = std::clamp(most, 1.0, 1000.0);   // It comes from outside, and is multiplied
     const double fast = std::clamp((SLOW_MS - _gap) / (SLOW_MS - FAST_MS), 0.0, 1.0);
     return detents * static_cast<int>(std::lround(1 + (most - 1) * fast * fast));
 }
