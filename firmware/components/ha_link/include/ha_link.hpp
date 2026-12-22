@@ -43,6 +43,8 @@ CallState call_state(uint32_t id);
 std::string call_data(uint32_t id);
 // Where Home Assistant connects from, such as 192.168.1.5, or empty
 std::string address();
+// What Home Assistant knows this device by, such as AA:BB:CC:DD:EE:FF. Empty before start().
+std::string mac();
 
 // True once any action has been answered. Home Assistant stays silent while the user has not
 // allowed this device to perform actions.
