@@ -8,6 +8,7 @@
 #include "esp_app_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_system.h"
 
 namespace updater {
 
@@ -106,6 +107,13 @@ void confirm_running(bool connected)
     static int s_seconds = 0;
     if (s_seconds == 0) {
         ESP_LOGI(TAG, "Running %s from %s", esp_app_get_description()->version, esp_ota_get_running_partition()->label);
+        // Says why, also when it was other firmware that crashed and this one took its place
+        const esp_reset_reason_t reason = esp_reset_reason();
+        if (reason != ESP_RST_SW && reason != ESP_RST_POWERON) {
+            ESP_LOGW(TAG, "Not a planned restart: %s (%d)", reason == ESP_RST_PANIC ? "crash" :
+                     reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT ? "hung" :
+                     reason == ESP_RST_BROWNOUT ? "too little power" : "other", reason);
+        }
     }
     if (s_done || ++s_seconds < CONFIRM_S || (!connected && s_seconds < CONFIRM_OFFLINE_S)) {
         return;

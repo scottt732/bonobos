@@ -474,13 +474,17 @@ def install(args):
         device.request("restart")
         device.leave()
         say(f"Installed in {time.monotonic() - started:.0f} s. The device is restarting")
-    time.sleep(6)
+    said = first_start(args)
     for _ in range(20):
         with contextlib.suppress(DeviceError, OSError), connect(args) as device:
             if device.about["build"] == build_id(firmware):
                 say(f"The device runs {version}")
             else:
                 say(f"The device went back to {device.about['version']}")
+                if said:
+                    log = Path(tempfile.gettempdir()) / f"bonobos-{version}-{time.strftime('%H%M%S')}.log"
+                    log.write_bytes(said)
+                    say(f"What it said until then is in {log}")
                 return
             break
         time.sleep(2)
@@ -488,6 +492,18 @@ def install(args):
         raise DeviceError("The device did not come back after restarting")
     if later:
         install(args)
+
+
+def first_start(args):
+    """What the device says over the cable until it is up. If new firmware crashes, that is the only trace of it."""
+    if args.address:
+        time.sleep(6)
+        return b""
+    said, end = b"", time.monotonic() + 20
+    with contextlib.suppress(DeviceError, OSError), contextlib.closing(Cable(args.port or find_port())) as cable:
+        while time.monotonic() < end and b"updater: Running" not in said:
+            said += cable.read(0.2)
+    return said
 
 
 def app(args):
