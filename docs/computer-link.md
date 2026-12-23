@@ -55,6 +55,8 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
 - **Every app on the device can then reach what the computer reaches, its VPN included.** Of the computer itself it is
   only port 8000, where the xlinx engine is, unless `--own-port` names others: the computer's firewall wouldn't stop
   these connections, as they are its own.
+  With an MQTT broker on this computer: `--own-port 8000 --own-port 1883`.
+- A connection that is silent both ways for 15 minutes is ended.
 - *Install* in Settings > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
 - When it ends, connections that were open through it only end by their own timeouts.
 - A 6 MB download ran at 188 KB/s, with the broker connected all the while. No other program can use the cable at the same time, and the device tells other computers to wait.
