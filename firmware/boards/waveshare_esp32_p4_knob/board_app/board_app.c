@@ -6,6 +6,7 @@
 
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_board_manager.h"
 #include "esp_board_manager_defs.h"
@@ -14,6 +15,9 @@
 #include "board_app.h"
 
 #define LCD_CMD_BRIGHTNESS    (0x51)
+#define LCD_CMD_DISPLAY_OFF   (0x28)
+#define LCD_CMD_SLEEP         (0x10)
+#define FADE_STEP_MS          (15)
 
 static const char *TAG = "board_app";
 
@@ -22,6 +26,18 @@ static dev_lcd_touch_handles_t *s_touch;
 static lv_indev_t *s_indev;
 static uint8_t s_brightness;
 
+/* Without a picture from the chip a panel that is on turns cyan, until it is set up again two seconds later */
+static void turn_off_before_restart(void)
+{
+    while (s_brightness > 0) {
+        s_brightness = s_brightness > 32 ? s_brightness - 32 : 0;
+        esp_lcd_panel_io_tx_param(s_lcd->io_handle, LCD_CMD_BRIGHTNESS, &s_brightness, 1);
+        vTaskDelay(pdMS_TO_TICKS(FADE_STEP_MS));
+    }
+    esp_lcd_panel_io_tx_param(s_lcd->io_handle, LCD_CMD_DISPLAY_OFF, NULL, 0);
+    esp_lcd_panel_io_tx_param(s_lcd->io_handle, LCD_CMD_SLEEP, NULL, 0);
+}
+
 esp_err_t board_app_init(void)
 {
     ESP_RETURN_ON_ERROR(esp_board_manager_init(), TAG, "Board Manager init failed");
@@ -29,6 +45,7 @@ esp_err_t board_app_init(void)
                         TAG, "display_lcd handle missing");
     ESP_RETURN_ON_ERROR(esp_board_manager_get_device_handle(ESP_BOARD_DEVICE_NAME_LCD_TOUCH, (void **)&s_touch),
                         TAG, "lcd_touch handle missing");
+    ESP_RETURN_ON_ERROR(esp_register_shutdown_handler(turn_off_before_restart), TAG, "Register shutdown handler failed");
     return ESP_OK;
 }
 
@@ -39,7 +56,7 @@ i2c_master_bus_handle_t board_i2c_get_handle(void)
     return bus;
 }
 
-lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg)
+lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg, void (*before_first_frame)(void))
 {
     ESP_RETURN_ON_FALSE(cfg && s_lcd && s_touch, NULL, TAG, "board_app_init() must run first");
 
@@ -66,6 +83,9 @@ lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg)
     s_indev = esp_lv_adapter_register_touch(&touch_cfg);
     ESP_RETURN_ON_FALSE(s_indev, NULL, TAG, "Register touch failed");
 
+    if (before_first_frame) {
+        before_first_frame();
+    }
     ESP_RETURN_ON_FALSE(esp_lv_adapter_start() == ESP_OK, NULL, TAG, "Start LVGL adapter failed");
     return disp;
 }

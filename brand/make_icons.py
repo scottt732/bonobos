@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 ABOUT = HERE.parent / "firmware/components/Settings/assets/logo.c"
 MARKET = HERE.parent / "firmware/components/market/assets/icon.c"
+SPLASH = HERE.parent / "firmware/main/splash.rgb565"
 SIDE, RADIUS = 1024, 274
 
 
@@ -22,6 +23,11 @@ def main():
     picture.putalpha(corners)
     picture.resize((512, 512), Image.LANCZOS).save(HERE / "bonobos.png")
     write(ABOUT, "logo", picture.resize((96, 96), Image.LANCZOS))
+    # For the start: on black, as RGB565, ready for the panel
+    splash = Image.new("RGB", (200, 200))
+    splash.paste(picture.resize(splash.size, Image.LANCZOS), mask=picture.resize(splash.size, Image.LANCZOS))
+    SPLASH.write_bytes(b"".join(((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).to_bytes(2, "little")
+                                for r, g, b in splash.getdata()))
     write(MARKET, "img_app_market", market().resize((112, 112), Image.LANCZOS))
 
 

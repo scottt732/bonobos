@@ -53,7 +53,8 @@ esp_err_t board_app_init(void);
 i2c_master_bus_handle_t board_i2c_get_handle(void);
 
 /* Display */
-lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg);
+/** @param before_first_frame Creates what LVGL draws first, or NULL */
+lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg, void (*before_first_frame)(void));
 bool board_display_lock(int timeout_ms);
 void board_display_unlock(void);
 esp_err_t board_display_brightness_set(int brightness_percent);

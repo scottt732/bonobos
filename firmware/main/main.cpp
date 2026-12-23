@@ -33,6 +33,7 @@
 #include "Market.hpp"
 #include "github.hpp"
 #include "releases.hpp"
+#include "splash.hpp"
 #include "home_screen.hpp"
 #include "app_host.hpp"
 #include "control_panel.hpp"
@@ -140,6 +141,7 @@ extern "C" void app_main(void)
 
     /* Board Manager mounts SPIFFS and brings up the display, touch and codec */
     ESP_ERROR_CHECK(board_app_init());
+    splash::show();
 
     ESP_ERROR_CHECK(board_audio_init());
 
@@ -218,9 +220,8 @@ extern "C" void app_main(void)
     lv_adapter_cfg.stack_in_psram = false;
 
     /* Configure display */
-    lv_display_t *disp = board_display_start(&lv_adapter_cfg);
+    lv_display_t *disp = board_display_start(&lv_adapter_cfg, splash::hand_over);
     ESP_UTILS_CHECK_NULL_EXIT(disp, "Start display failed");
-    board_display_backlight_off();
 
     app_fonts::start();
 
@@ -289,7 +290,7 @@ extern "C" void app_main(void)
         wake_word::start();
         wallpaper::start(phone->getDisplay().getMainScreenObject());
 
-        board_display_backlight_on();
+        splash::finish();
 
         /* Create a timer to update the clock */
         lv_timer_create([](lv_timer_t *t) {

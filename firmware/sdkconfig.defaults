@@ -100,3 +100,6 @@ CONFIG_SECURE_BOOT_SIGNING_KEY="update_signing_key.pem"
 
 # Market shows where to sign in
 CONFIG_LV_USE_QRCODE=y
+
+# Testing all the memory at every start keeps the screen black for longer
+# CONFIG_SPIRAM_MEMTEST is not set
