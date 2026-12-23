@@ -57,7 +57,7 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
   these connections, as they are its own.
 - *Install* in Settings > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
 - When it ends, connections that were open through it only end by their own timeouts.
-- The cable carries at most 200 KB/s. No other program can use the cable at the same time, and the device tells other computers to wait.
+- A 6 MB download ran at 188 KB/s, with the broker connected all the while. No other program can use the cable at the same time, and the device tells other computers to wait.
 
 Test: `python3 -m unittest discover tools`.
 
