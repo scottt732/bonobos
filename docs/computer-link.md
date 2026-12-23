@@ -52,7 +52,11 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
   administrator, no Internet Sharing and no routes. Names are looked up by the system.
 - Nothing can reach the device from outside, so Home Assistant connects to it over Wi-Fi only. IPv6 is not passed on,
   nor are other protocols such as ping.
-- Every app on the device can then reach what the computer reaches, except services that listen for the computer alone.
+- **Every app on the device can then reach what the computer reaches, its VPN included.** Of the computer itself it is
+  only port 8000, where the xlinx engine is, unless `--own-port` names others: the computer's firewall wouldn't stop
+  these connections, as they are its own.
+- *Install* in Settings > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
+- When it ends, connections that were open through it only end by their own timeouts.
 - The cable carries at most 200 KB/s. No other program can use the cable at the same time, and the device tells other computers to wait.
 
 Test: `python3 -m unittest discover tools`.

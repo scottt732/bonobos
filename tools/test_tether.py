@@ -20,7 +20,7 @@ class Peer:
         self.random, self.lose, self.window = random.Random(seed), lose, window
         self.arrived = []
         self.network = tether.Network(self.arrive, resolve=lambda name: (["10.20.30.40"], 0) if name == "known.test" else ([], 3),
-                                  may_reach=lambda _: True)
+                                  may_reach=lambda *_: True)
         self.me, self.far = (tether.DEVICE, 50000), (LOCAL, port)
         self.seq = self.first = 0xFFFFFF00      # Passes zero on the way
         self.next = None                        # Expected from the far end
@@ -175,6 +175,72 @@ class Tcp(unittest.TestCase):
         self.assertGreater(most, 8000)
 
 
+class Sharing(unittest.TestCase):
+    """What several connections do to each other, without real far ends"""
+
+    def setUp(self):
+        self.time, self.sent = 0.0, []
+        self.network = tether.Network(self.sent.append, now=lambda: self.time, may_reach=lambda *_: True)
+        self.addCleanup(self.network.close)
+        server = socket.create_server((LOCAL, 0), backlog=100)
+        self.addCleanup(server.close)
+        self.far = server.getsockname()
+
+    def open(self, port):
+        self.network.receive(tether.segment((tether.DEVICE, port), self.far, 100, 0, tether.SYN, 65535))
+        return self.network.streams.get(((tether.DEVICE, port), self.far))
+
+    def established(self, port):
+        stream = self.open(port)
+        until = time.monotonic() + 5
+        while not stream.connected and time.monotonic() < until:
+            self.network.work(*select.select([], [stream.socket], [], 0.1)[:2])
+        self.answer(stream, 1)
+        return stream
+
+    def answer(self, stream, position):
+        self.network.receive(tether.segment(stream.device, stream.far, 101, stream.start + position, tether.ACK, 65535))
+
+    def test_waiting_for_the_cable_is_not_silence(self):
+        long, short = self.established(1000), self.established(1001)
+        long.out += bytes(60_000)
+        long.transmit()
+        self.assertEqual(self.network.room(), 0)        # All taken before the other wanted any
+        short.out += b"ping"
+        for _ in range(40):
+            self.time += 2
+            long.due, long.used = None, self.time       # Not what is tested
+            self.network.work([], [])
+        self.assertFalse(short.closed)
+        self.assertEqual((short.resends, short.due), (0, None))
+
+    def test_a_long_download_leaves_room(self):
+        long, short = self.established(1000), self.established(1001)
+        long.out += bytes(60_000)
+        long.transmit()
+        short.out += bytes(5000)
+        self.answer(long, 1 + 6 * tether.MSS)
+        self.network.work([], [])
+        self.assertGreater(short.sent, short.taken)
+
+    def test_forgotten_connections_end(self):
+        stream = self.established(1000)
+        self.time += tether.TCP_IDLE_S - 1
+        self.network.work([], [])
+        self.assertFalse(stream.closed)
+        self.time += 2
+        self.network.work([], [])
+        self.assertTrue(stream.closed)
+        self.assertFalse(self.network.streams)
+
+    def test_not_more_than_the_computer_can_hold(self):
+        for port in range(tether.MAX_TCP):
+            self.assertTrue(self.open(1000 + port))
+        self.sent.clear()
+        self.assertIsNone(self.open(5000))
+        self.assertTrue(self.sent[0][33] & tether.RST)
+
+
 class Others(unittest.TestCase):
     def ask(self, name, kind=1):
         peer = Peer(1)
@@ -206,8 +272,18 @@ class Others(unittest.TestCase):
 
     def test_not_what_is_only_for_this_computer(self):
         for address in ("127.0.0.1", "169.254.1.1", "224.0.0.251", "255.255.255.255", "0.0.0.0", tether.COMPUTER):
-            self.assertFalse(tether.allowed(address), address)
-        self.assertTrue(tether.allowed("10.20.30.40"))
+            self.assertFalse(tether.allowed(address, 80, (80,)), address)
+        self.assertTrue(tether.allowed("192.0.2.77", 1883))
+
+    def test_of_this_computer_only_named_ports(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            try:
+                probe.connect(("192.0.2.77", 9))
+            except OSError:
+                self.skipTest("no network")
+            own = probe.getsockname()[0]
+        self.assertTrue(tether.allowed(own, 8000, (8000,)))
+        self.assertFalse(tether.allowed(own, 5432, (8000,)))
 
     def test_nonsense(self):
         peer = Peer(1)
@@ -220,7 +296,7 @@ class Others(unittest.TestCase):
                 if len(data) > 1:
                     data[noise.randrange(1, len(data))] = noise.randrange(256)
             data[16:20] = socket.inet_aton("127.0.0.1")[:max(0, len(data) - 16)]
-            peer.network.may_reach = lambda _: False
+            peer.network.may_reach = lambda *_: False
             peer.network.receive(bytes(data))
 
 

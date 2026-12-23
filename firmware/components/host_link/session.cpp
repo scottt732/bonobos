@@ -171,6 +171,7 @@ void Session::drop_data()
 
 void Session::send(const Frame &frame)
 {
+    // Each message in one call, as tethering writes from another task and the cable's driver keeps calls apart
     _connection.write(encode(frame, _out));
 }
 

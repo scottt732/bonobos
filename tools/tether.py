@@ -20,9 +20,9 @@ MTU = 1500
 MSS = MTU - 40
 BUFFER = 65535                  # For each direction of a connection. Also the largest window.
 ON_THE_WAY = 24 * 1024          # Of all connections together; the device's cable buffer holds 48 KB
-CONNECT_S, UDP_IDLE_S = 10, 60
+CONNECT_S, UDP_IDLE_S, TCP_IDLE_S = 10, 60, 15 * 60
 RESEND_S, RESEND_MAX_S, RESENDS = 1.0, 8.0, 8
-MAX_UDP = 64
+MAX_UDP = MAX_TCP = 64         # The device itself can have fewer
 
 FIN, SYN, RST, PSH, ACK = 1, 2, 4, 8, 16
 MASK = 0xFFFFFFFF
@@ -59,11 +59,26 @@ def datagram(source, target, data):
     return packet(socket.IPPROTO_UDP, source[0], target[0], head + data)
 
 
-def allowed(address):
-    """Not what listens for this computer alone, nor what is meant for everyone on a network"""
+def is_this_computer(address):
+    """Then the connection would come from the same address. Sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect((address, 9))
+            return probe.getsockname()[0] == address
+        except OSError:
+            return False
+
+
+def allowed(address, port, own_ports=()):
+    """
+    Not what listens for this computer alone, nor what is meant for everyone on a network. Of what this computer
+    offers to its network, only the given ports: for its firewall, these connections are its own.
+    """
     ip = ipaddress.ip_address(address)
-    return not (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or
-                address in ("255.255.255.255", COMPUTER))
+    if (ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or
+            address in ("255.255.255.255", COMPUTER)):
+        return False
+    return port in own_ports or not is_this_computer(address)
 
 
 class Stream:
@@ -82,6 +97,7 @@ class Stream:
         self.repeats, self.resent_at = 0, -1
         self.resends, self.due = 0, network.now() + CONNECT_S
         self.told = BUFFER                      # The window the device knows
+        self.used = network.now()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.socket.setblocking(False)
         self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -108,7 +124,7 @@ class Stream:
                 return                          # The device hasn't answered yet
             else:
                 at = self.sent - self.taken
-                room = min(self.mss, self.window - at, self.network.room())
+                room = min(self.mss, self.window - at, self.network.share() - at, self.network.room())
                 data = bytes(self.out[at:at + max(room, 0)])
                 if data:
                     self.send(self.sent, ACK | PSH, data)
@@ -119,8 +135,12 @@ class Stream:
                 else:
                     break
             self.top = max(self.top, self.sent)
-        if self.due is None and self.taken < self.end():
+        if self.due is None and self.unanswered():
             self.due = self.network.now() + RESEND_S
+
+    def unanswered(self):
+        """Whether the device has to say something next. Not while this only waits for its share of the cable."""
+        return self.sent > self.taken or bool(self.taken and self.out and not self.window)
 
     def resend(self):
         """From the first that the device hasn't confirmed"""
@@ -133,7 +153,9 @@ class Stream:
             self.transmit()
 
     def tick(self, now):
-        if self.due is None or now < self.due:
+        if now - self.used > TCP_IDLE_S:
+            self.abort()                        # Forgotten by an app, perhaps
+        if self.closed or self.due is None or now < self.due:
             return
         if not self.connected or self.resends == RESENDS:
             self.abort()
@@ -145,6 +167,7 @@ class Stream:
     # From the device
 
     def take(self, seq, ack, flags, window, data):
+        self.used = self.network.now()
         if flags & RST:
             self.close()
             return
@@ -199,7 +222,7 @@ class Stream:
             del self.out[:data]
             self.taken, self.sent = position, max(self.sent, position)
             self.repeats = self.resends = 0
-            self.due = self.network.now() + RESEND_S if self.taken < self.end() else None
+            self.due = self.network.now() + RESEND_S if self.unanswered() else None
         self.window = window
 
     # The socket to the far end
@@ -215,6 +238,7 @@ class Stream:
             if error.errno not in BUSY:
                 self.abort()
             return
+        self.used = self.network.now()
         self.out += data
         self.far_done = self.far_done or not data
         self.transmit()
@@ -315,13 +339,19 @@ def answer(query, resolve):
 class Network:
     def __init__(self, send, now=time.monotonic, resolve=look_up, may_reach=allowed):
         self.send, self.now, self.resolve, self.may_reach = send, now, resolve, may_reach
-        self.streams, self.datagrams = {}, {}
+        self.streams, self.datagrams, self.round = {}, {}, 0
         self.lookups = ThreadPoolExecutor(4, thread_name_prefix="lookup")
         self.found, self.lock = [], threading.Lock()
         self.wake_reader, self.wake_writer = os.pipe()
 
     def room(self):
+        """What the cable can still take"""
         return ON_THE_WAY - sum(stream.sent - stream.taken for stream in self.streams.values())
+
+    def share(self):
+        """How much of that one connection may use, so that a long download leaves some to the others"""
+        busy = sum(stream.connected and stream.taken < stream.end() for stream in self.streams.values())
+        return max(ON_THE_WAY // max(busy, 1), MSS)
 
     def receive(self, data):
         """An IP packet from the device"""
@@ -346,7 +376,7 @@ class Network:
             stream = None
         if stream:
             stream.take(seq, ack, flags, window, data)
-        elif flags & SYN and self.may_reach(target):
+        elif flags & SYN and len(self.streams) < MAX_TCP and self.may_reach(target, target_port):
             mss, at = 536, 20
             while at + 4 <= head and body[at]:
                 if body[at] == 2:
@@ -366,7 +396,7 @@ class Network:
         if target_port == 53:
             self.lookups.submit(self.look_up, device, far, data)
             return
-        if not self.may_reach(target):
+        if not self.may_reach(target, target_port):
             return
         known = self.datagrams.get((device, far))
         try:
@@ -413,11 +443,12 @@ class Network:
                 each.writable()
             if each.socket in readers and each.socket.fileno() >= 0:
                 each.readable()
-        now = self.now()
-        for stream in self.streams.values():
-            if not stream.closed:
-                stream.tick(now)
-                stream.transmit()               # Others may have made room
+        now, streams = self.now(), list(self.streams.values())
+        self.round += 1
+        first = self.round % max(len(streams), 1)       # Another one each time
+        for stream in streams[first:] + streams[:first]:
+            stream.tick(now)
+            stream.transmit()                   # Others may have made room
         for key in [key for key, each in self.datagrams.items() if now - each.used > UDP_IDLE_S]:
             self.datagrams.pop(key).socket.close()
         self.clean()

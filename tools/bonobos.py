@@ -588,7 +588,7 @@ def tether(args):
                 raise NoAnswer("No cable found")
             with Device(Cable(port), keep_alive=False) as device:
                 told = None
-                share_network(device, args.log)
+                share_network(device, args.log, tuple(args.own_port or [8000]))
         except (DeviceError, OSError, termios.error) as error:
             if told != str(error):
                 told = str(error)
@@ -596,10 +596,11 @@ def tether(args):
             time.sleep(1)
 
 
-def share_network(device, with_log):
+def share_network(device, with_log, own_ports):
     """Until interrupted, or NoAnswer"""
-    from tether import Network as Passing
-    passing = Passing(lambda packet: device.send("N", 0, packet))
+    import tether as cable
+    passing = cable.Network(lambda packet: device.send("N", 0, packet),
+                            may_reach=lambda address, port: cable.allowed(address, port, own_ports))
     asked, heard, log_from, waiting = 0, time.monotonic(), 0, {}
     on = False
     try:
@@ -629,7 +630,8 @@ def share_network(device, with_log):
                         log_from = reply["next"]
                     elif not on:
                         on = True
-                        say("The device uses this computer's network. Stop with Ctrl-C")
+                        say("The device uses this computer's network. Its apps can reach what this computer reaches, "
+                            "VPN included. Stop with Ctrl-C")
             if time.monotonic() - heard > 8:
                 raise NoAnswer("The device doesn't answer")
             passing.work(*ready[:2])
@@ -725,6 +727,8 @@ def main():
     command.set_defaults(run=log)
     command = commands.add_parser("tether")
     command.add_argument("--log", action="store_true", help="show what the device logs meanwhile")
+    command.add_argument("--own-port", type=int, action="append", metavar="PORT",
+                         help="what the device may reach on this computer itself (8000, the xlinx engine, unless given)")
     command.set_defaults(run=tether)
     command = commands.add_parser("say")
     command.add_argument("title")
