@@ -1,20 +1,37 @@
 // sdks/esp-idf/xlinx/xlinx_core/src/link.cpp
 #include "xlinx/link.hpp"
 
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
+#include "esp_netif.h"
 #include "esp_timer.h"
+#include "esp_tls_errors.h"
+#include "failure_codes.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/x509.h"
 #include "mqtt_client.h"
+#include "sdkconfig.h"
 
 namespace xlinx {
 namespace {
 
 constexpr const char *TAG = "xlinx";
+
+static_assert(codes::NO_SUCH_NAME == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME && codes::NO_SOCKET == ESP_ERR_ESP_TLS_CANNOT_CREATE_SOCKET
+              && codes::NOT_REACHED == ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST && codes::TOO_LATE == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT
+              && codes::CLOSED == ESP_ERR_ESP_TLS_TCP_CLOSED_FIN && codes::HANDSHAKE_TOO_LATE == ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT
+              && codes::HANDSHAKE_FAILED == ESP_ERR_MBEDTLS_SSL_HANDSHAKE_FAILED && codes::NOT_TLS == -MBEDTLS_ERR_SSL_INVALID_RECORD
+              && codes::EXPIRED == MBEDTLS_X509_BADCERT_EXPIRED && codes::FUTURE == MBEDTLS_X509_BADCERT_FUTURE
+              && codes::OTHER_NAME == MBEDTLS_X509_BADCERT_CN_MISMATCH && codes::NOT_TRUSTED == MBEDTLS_X509_BADCERT_NOT_TRUSTED);
+
+// The broker says no to the same login again, and may shut out an account after so many tries
+constexpr uint32_t REFUSED_WAIT_MS = 300'000;
 
 struct Shared {
     std::unique_ptr<LinkState> state;
@@ -23,6 +40,9 @@ struct Shared {
     esp_mqtt_client_handle_t client = nullptr;
     SemaphoreHandle_t lock = nullptr;
     std::string topic, body;          // A message arriving in pieces
+    // Only the client's own task uses these two
+    bool is_in = false, is_explained = false;
+    std::atomic<bool> is_refused = false;
 };
 
 Shared *s_shared = nullptr;
@@ -42,10 +62,53 @@ void send(const std::vector<Outgoing> &out)
     }
 }
 
+bool has_address()
+{
+    esp_netif_t *net = esp_netif_get_default_netif();
+    esp_netif_ip_info_t ip = {};
+    return net && esp_netif_get_ip_info(net, &ip) == ESP_OK && ip.ip.addr != 0;
+}
+
+void explain(const char *key)
+{
+    s_shared->is_explained = true;
+    ESP_LOGW(TAG, "%s", key);
+    Locked locked;
+    s_shared->state->on_trouble(key);
+}
+
+void on_error(const esp_mqtt_error_codes_t &e)
+{
+    if (s_shared->is_in) {
+        return explain("lost.closed");
+    }
+    if (!has_address()) {               // Else a name that can't be looked up would look like a wrong one
+        return explain("wifi.not_joined");
+    }
+    const bool is_answer = e.error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED;
+    explain(trouble_of({.answer = is_answer ? static_cast<int>(e.connect_return_code) : 0, .error = e.esp_tls_last_esp_err,
+                        .tls_error = e.esp_tls_stack_err, .certificate = static_cast<uint32_t>(e.esp_tls_cert_verify_flags),
+                        .socket_error = e.esp_transport_sock_errno}, !s_shared->settings.username.empty()));
+    s_shared->is_refused = is_answer && (e.connect_return_code == MQTT_CONNECTION_REFUSE_BAD_USERNAME
+                                         || e.connect_return_code == MQTT_CONNECTION_REFUSE_NOT_AUTHORIZED);
+}
+
 void on_event(void *, esp_event_base_t, int32_t id, void *data)
 {
     auto *event = static_cast<esp_mqtt_event_handle_t>(data);
-    if (id == MQTT_EVENT_CONNECTED) {
+    if (id == MQTT_EVENT_BEFORE_CONNECT) {
+        s_shared->is_explained = false;
+    } else if (id == MQTT_EVENT_ERROR) {
+        on_error(*event->error_handle);
+    } else if (id == MQTT_EVENT_SUBSCRIBED) {
+        if (event->error_handle->error_type == MQTT_ERROR_TYPE_SUBSCRIBE_FAILED) {
+            ESP_LOGW(TAG, "rights.read");
+            Locked locked;
+            s_shared->state->on_trouble("rights.read");
+        }
+    } else if (id == MQTT_EVENT_CONNECTED) {
+        s_shared->is_in = true;
+        s_shared->is_explained = false;
         std::vector<Outgoing> out;
         std::vector<std::string> topics;
         {
@@ -59,6 +122,11 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
         send(out);
         ESP_LOGI(TAG, "connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
+        // The library has no error for an answer that never came
+        if (!s_shared->is_explained) {
+            explain(s_shared->is_in ? "lost.silent" : "broker.silent");
+        }
+        s_shared->is_in = false;
         Locked locked;
         s_shared->state->on_disconnected();
     } else if (id == MQTT_EVENT_DATA) {
@@ -90,6 +158,12 @@ void run(void *)
             out = s_shared->state->tick(now_ms());
         }
         send(out);
+        if (s_shared->is_refused.exchange(false)) {
+            // Only another task than the client's own can stop it
+            esp_mqtt_client_stop(s_shared->client);
+            vTaskDelay(pdMS_TO_TICKS(REFUSED_WAIT_MS));
+            esp_mqtt_client_start(s_shared->client);
+        }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
@@ -111,7 +185,11 @@ esp_err_t Link::start(LinkConfig config, LinkSettings settings)
     cfg.broker.address.uri = s_shared->settings.uri.c_str();
     if (std::strncmp(cfg.broker.address.uri, "mqtts://", 8) == 0) {
         // A broker reached over the internet must use mqtts://; check it against the IDF bundle
+#if CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
         cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+#else
+        return ESP_ERR_NOT_SUPPORTED;   // Rather than a broker nobody has checked
+#endif
     }
     cfg.credentials.username = s_shared->settings.username.c_str();
     cfg.credentials.authentication.password = s_shared->settings.password.c_str();
@@ -141,6 +219,14 @@ void Link::turn(int steps)
     if (s_shared) {
         Locked locked;
         s_shared->state->turn(steps, now_ms());
+    }
+}
+
+void Link::turn(const std::string &control, int steps)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->turn(control, steps, now_ms());
     }
 }
 

@@ -169,7 +169,7 @@ static void damaged_scenes()
 
 static void inputs()
 {
-    CHECK(same_json(dial_payload(5, Mark{"9c41e0", 118}), example("device-input.turn.json")));
+    CHECK(same_json(turn_payload("dial", 5, Mark{"9c41e0", 118}), example("device-input.turn.json")));
     CHECK(same_json(gesture_payload("screen_touch", "swipe_right", "", Mark{"9c41e0", 120}),
                     example("device-input.gesture.json")));
     CHECK(same_json(gesture_payload("screen_touch", "tap", "save", Mark{"9c41e0", 133}),

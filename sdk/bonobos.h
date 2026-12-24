@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 6                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 7                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -287,6 +287,19 @@ void bos_xlinx_turn(int steps);
 /* A gesture on a component of the board's xlinx.json, such as "tap", "long_press" or "swipe_left" on "screen_touch".
  * target: the id of the entry it was made on, or NULL. */
 void bos_xlinx_touch(const char *component, const char *gesture, const char *target);
+
+/*
+ * Since version 7
+ */
+
+/* Why xlinx isn't connected or, while it is, what the broker keeps from this device, such as "The broker refused the
+ * sign-in". It never names the address or the account. False while all is well, and before the first try has ended.
+ * bos_xlinx_status_t's version changes with it. */
+typedef struct {
+    char title[80];
+    char help[256];                 /* What to do about it */
+} bos_xlinx_trouble_t;
+bool bos_xlinx_trouble(bos_xlinx_trouble_t *trouble);
 
 #ifdef __cplusplus
 }

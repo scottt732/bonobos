@@ -101,6 +101,7 @@ bos_xlinx_panel
 bos_xlinx_scene_info
 bos_xlinx_status
 bos_xlinx_touch
+bos_xlinx_trouble
 bos_xlinx_turn
 bos_xlinx_value
 calloc

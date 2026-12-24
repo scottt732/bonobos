@@ -94,6 +94,7 @@ struct Panel {
 // The engine's `value` scene: a number in a range
 struct Value {
     std::string affordance;
+    std::string subject;            // Whose value it is, if it acts on a subject
     std::string title;
     std::string image;
     double value = 0;

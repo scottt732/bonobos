@@ -370,8 +370,25 @@ static void a_press_says_if_it_was_long()
     CHECK(link.tick(1000).empty());
 }
 
+static void a_trouble_is_kept_until_it_is_over()
+{
+    LinkState link = make();
+    CHECK(!link.view(0).trouble);
+    link.on_trouble("login.refused");
+    const auto view = link.view(0);
+    CHECK(view.trouble && std::string(view.trouble->title) == "The broker refused the sign-in");
+    link.on_trouble("login.refused");       // the next try
+    CHECK(link.version(0) == view.version);
+    link.on_connected();
+    CHECK(!link.view(0).trouble && link.version(0) != view.version);
+    link.on_disconnected();
+    link.on_trouble("lost.closed");
+    CHECK(link.view(0).trouble);
+}
+
 int main()
 {
+    a_trouble_is_kept_until_it_is_over();
     a_message_that_cannot_be_shown_says_so();
     a_press_says_if_it_was_long();
     connect_announces_and_subscribes();

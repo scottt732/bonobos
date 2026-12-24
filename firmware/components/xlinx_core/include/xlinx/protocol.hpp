@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <vector>
 #include "xlinx/model.hpp"
 
 namespace xlinx {
@@ -17,6 +18,12 @@ struct Topics {
     std::string capability(const char *kind) const { return device_base() + "/capabilities/" + kind; }
     std::string input() const { return device_base() + "/input"; }
     std::string state() const { return prefix + "/endpoints/device:" + device + "/v1/state"; }
+    // Of every engine; the broker says offline for one that is gone
+    std::string engines() const { return prefix + "/engine/+/v1/availability"; }
+    // What every engine says about itself, such as the additions to the protocol that it understands
+    std::string engines_web() const { return prefix + "/engine/+/v1/web"; }
+    // The engine that a topic with this end belongs to, or empty
+    std::string engine_of(const std::string &topic, const std::string &end) const;
 };
 
 // What the engine shows on this device
@@ -29,6 +36,9 @@ struct DeviceState {
     // scene type this SDK doesn't know, nor when there is nothing at all.
     bool unreadable = false;
     std::string bound_app_id;       // From the `binding` base scene, else empty
+    // From the same scene, only for a device without a screen: the inputs that do something now, such as "dial" and
+    // "press.long". None: the engine can't say.
+    std::optional<std::vector<std::string>> controls;
     // At most one of these, by scene_type
     std::optional<Gallery> gallery;
     std::optional<Rows> rows;
@@ -44,7 +54,10 @@ struct DeviceState {
 // None for what isn't a JSON object
 std::optional<DeviceState> parse_device_state(const char *json, size_t len);
 
-std::string dial_payload(int delta, const Mark &input);
+// Whether an engine's `web` message says that it understands this addition
+bool understands(const char *json, size_t len, const char *addition);
+
+std::string turn_payload(const char *control, int delta, const Mark &input);
 std::string press_payload(const char *control, bool held, const Mark &input);
 // target: the id of the entry it was made on, or empty
 std::string gesture_payload(const char *control, const char *gesture, const std::string &target, const Mark &input);
@@ -54,6 +67,8 @@ struct Capabilities {
     std::string components;
     std::string surfaces;
     std::string metadata;
+    bool blind = false;             // The board has no screen, so nothing it gets says what its controls do
+    std::vector<std::string> means{};   // The controls that are made for one thing
 };
 
 std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id);

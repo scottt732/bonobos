@@ -7,13 +7,15 @@
     {
       "id": "save",
       "label": "Save",
-      "enabled": true
+      "enabled": true,
+      "icon": "bookmark-simple"
     },
     {
       "id": "like",
       "label": "Like",
       "on": false,
-      "enabled": true
+      "enabled": true,
+      "icon": "heart"
     }
   ],
   "selected_index": null,
@@ -21,5 +23,6 @@
     "boot": "9c41e0",
     "n": 131
   },
-  "app_away": false
+  "app_away": false,
+  "subject": "e3"
 }

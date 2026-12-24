@@ -8,6 +8,7 @@
 namespace xlinx {
 
 static constexpr const char *TOUCH = "screen_touch";
+static constexpr const char *DIAL = "dial";
 
 LinkState::LinkState(LinkConfig config)
     : _config(std::move(config)), _topics{_config.prefix, _config.device_id}, _counter(_config.boot)
@@ -22,6 +23,7 @@ Outgoing LinkState::will() const
 std::vector<Outgoing> LinkState::on_connected()
 {
     _connected = true;
+    _trouble = nullptr;
     changed();
     return {
         {_topics.availability(), "online", true, 1},
@@ -33,23 +35,41 @@ std::vector<Outgoing> LinkState::on_connected()
 
 std::vector<std::string> LinkState::subscriptions() const
 {
-    return {_topics.state()};
+    std::vector<std::string> topics{_topics.state()};
+    if (hears_engines()) {
+        topics.push_back(_topics.engines());
+    }
+    if (!_config.caps.means.empty()) {
+        topics.push_back(_topics.engines_web());
+    }
+    return topics;
 }
 
 void LinkState::on_disconnected()
 {
     _connected = false;
     _old = true;
+    _engines.clear();   // If one is cleared while we are away, nothing comes to say so
     _ready.clear();
+    _beside.clear();
     _merger = StepMerger();
     _selection.forget_turns();
     changed();
 }
 
+void LinkState::on_trouble(const char *key)
+{
+    // Each try to connect says the same again
+    if (const Trouble *trouble = find_trouble(key); trouble != _trouble) {
+        _trouble = trouble;
+        changed();
+    }
+}
+
 // Whose scene it is and what it shows, for telling one from the next
 static std::string about(const DeviceState &s)
 {
-    return s.of + ":" + s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance : "");
+    return s.of + ":" + s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance + ":" + s.value->subject : "");
 }
 
 static std::optional<Mark> ack_of(const DeviceState &s)
@@ -57,8 +77,51 @@ static std::optional<Mark> ack_of(const DeviceState &s)
     return s.gallery ? s.gallery->ack : s.rows ? s.rows->ack : s.panel ? s.panel->ack : s.value ? s.value->ack : std::nullopt;
 }
 
+bool LinkState::on_engine(const std::string &topic, const char *data, size_t len)
+{
+    if (const std::string id = _topics.engine_of(topic, "availability"); !id.empty()) {
+        Engine &engine = _engines[id];
+        engine.online = len == 0 ? std::nullopt : std::optional(data && std::string(data, len) == "online");
+        // An older one may come back in its place. What the next one understands, it says before it is online.
+        if (!engine.online.value_or(false)) {
+            engine.knows_means = false;
+        }
+        return true;
+    }
+    if (const std::string id = _topics.engine_of(topic, "web"); !id.empty()) {
+        _engines[id].knows_means = data && len <= MAX_MESSAGE && understands(data, len, "means");
+        return true;
+    }
+    return false;
+}
+
+// Every engine that is there hears what is sent, so one that doesn't know it is enough
+bool LinkState::means_understood() const
+{
+    bool any = false;
+    for (const auto &[id, engine] : _engines) {
+        if (engine.online.value_or(false)) {
+            if (!engine.knows_means) {
+                return false;
+            }
+            any = true;
+        }
+    }
+    return any;
+}
+
+bool LinkState::holds_back(const std::string &control) const
+{
+    const auto &means = _config.caps.means;
+    return std::find(means.begin(), means.end(), control) != means.end() && !means_understood();
+}
+
 bool LinkState::on_message(const std::string &topic, const char *data, size_t len)
 {
+    if (hears_engines() && on_engine(topic, data, len)) {
+        changed();
+        return true;
+    }
     if (topic != _topics.state()) {
         return false;
     }
@@ -97,7 +160,7 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
 
 void LinkState::turn(int steps, uint32_t now_ms)
 {
-    if (steps == 0 || !_connected) {
+    if (steps == 0 || !_connected || holds_back(DIAL)) {
         return;
     }
     if (const auto &v = _state.value) {
@@ -111,11 +174,25 @@ void LinkState::turn(int steps, uint32_t now_ms)
     changed();
 }
 
+void LinkState::turn(const std::string &control, int steps, uint32_t now_ms)
+{
+    if (control == DIAL) {
+        turn(steps, now_ms);
+    } else if (steps != 0 && _connected && !control.empty() && !holds_back(control)) {
+        _beside[control].add(steps, now_ms);
+    }
+}
+
 Outgoing LinkState::dial(int steps)
 {
     const uint32_t n = _counter.next();
     _selection.renumber(n);
-    return {_topics.input(), dial_payload(steps, Mark{_counter.boot(), n}), false, 0};
+    return {_topics.input(), turn_payload(DIAL, steps, Mark{_counter.boot(), n}), false, 0};
+}
+
+Outgoing LinkState::beside(const std::string &control, int steps)
+{
+    return {_topics.input(), turn_payload(control.c_str(), steps, Mark{_counter.boot(), _counter.next()}), false, 0};
 }
 
 void LinkState::gesture(const char *name, const std::string &target, uint32_t now_ms)
@@ -137,7 +214,7 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
 
 void LinkState::press(const char *component, bool held, uint32_t)
 {
-    if (!_connected || _old || !component || !*component) {
+    if (!_connected || _old || !component || !*component || holds_back(component)) {
         return;
     }
     const Mark mark = act();
@@ -149,6 +226,11 @@ Mark LinkState::act()
 {
     if (auto steps = _merger.flush()) {
         _ready.push_back(dial(*steps));
+    }
+    for (auto &[control, merger] : _beside) {
+        if (auto steps = merger.flush()) {
+            _ready.push_back(beside(control, *steps));
+        }
     }
     _last_gesture = _counter.next();
     return Mark{_counter.boot(), _last_gesture};
@@ -163,6 +245,11 @@ std::vector<Outgoing> LinkState::tick(uint32_t now_ms)
     out.swap(_ready);
     if (auto steps = _merger.take(now_ms)) {
         out.push_back(dial(*steps));
+    }
+    for (auto &[control, merger] : _beside) {
+        if (auto steps = merger.take(now_ms)) {
+            out.push_back(beside(control, *steps));
+        }
     }
     return out;
 }
@@ -206,8 +293,17 @@ LinkState::View LinkState::view(uint32_t now_ms)
     v.shown = _last_shown;
     v.value = _last_value;
     v.connected = _connected;
+    v.trouble = _trouble;
     v.menu_input = _menu_input;
     v.state = _state;
+    // One that was never heard of may only be out of reach for this login, so nothing is concluded from that
+    const auto is = [this](bool there) {
+        return std::any_of(_engines.begin(), _engines.end(), [there](const auto &e) { return e.second.online == there; });
+    };
+    v.engine_gone = is(false) && !is(true);
+    if (!means_understood()) {
+        v.held_back = _config.caps.means;
+    }
     return v;
 }
 

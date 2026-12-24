@@ -47,6 +47,23 @@ const cJSON *list_of(const cJSON *object, const char *name)
     return cJSON_IsArray(item) ? item : nullptr;
 }
 
+/** None for anything but a list. What isn't text in it is left out. */
+std::optional<std::vector<std::string>> texts_of(const cJSON *object, const char *name)
+{
+    const cJSON *list = list_of(object, name);
+    if (!list) {
+        return std::nullopt;
+    }
+    std::vector<std::string> texts;
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, list) {
+        if (cJSON_IsString(item)) {
+            texts.emplace_back(item->valuestring);
+        }
+    }
+    return texts;
+}
+
 /** Null if there is anything after it. */
 cJSON *parse(const char *json, size_t len)
 {
@@ -144,6 +161,7 @@ std::optional<Value> value_of(const cJSON *scene)
 {
     Value v;
     v.affordance = text_of(scene, "affordance");
+    v.subject = text_of(scene, "subject");
     v.title = text_of(scene, "title");
     v.image = text_of(scene, "image");
     v.min = number_of(scene, "min", 0);
@@ -233,6 +251,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
         state.unreadable = known && !state.drawable();
         if (state.scene_id == "binding" && !known) {
             state.bound_app_id = text_of(scene, "bound_app_id");
+            state.controls = texts_of(scene, "controls");
         }
         state.of = text_of(scene, "of");
         state.notice = notice_of(scene);
@@ -243,10 +262,27 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
     return state;
 }
 
-std::string dial_payload(int delta, const Mark &input)
+std::string Topics::engine_of(const std::string &topic, const std::string &end) const
+{
+    const std::string before = prefix + "/engine/", after = "/v1/" + end;
+    if (topic.size() <= before.size() + after.size() || topic.compare(0, before.size(), before) != 0 ||
+        topic.compare(topic.size() - after.size(), after.size(), after) != 0) {
+        return "";
+    }
+    return topic.substr(before.size(), topic.size() - before.size() - after.size());
+}
+
+bool understands(const char *json, size_t len, const char *addition)
+{
+    Json root(parse(json, len));
+    const auto known = texts_of(root.root, "understands");
+    return known && std::find(known->begin(), known->end(), addition) != known->end();
+}
+
+std::string turn_payload(const char *control, int delta, const Mark &input)
 {
     Json root(cJSON_CreateObject());
-    cJSON_AddStringToObject(root.root, "control", "dial");
+    cJSON_AddStringToObject(root.root, "control", control);
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddNumberToObject(payload, "delta", delta);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
@@ -291,7 +327,15 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     cJSON_DeleteItemFromObjectCaseSensitive(metadata.root, "device_id");
     cJSON_AddStringToObject(metadata.root, "device_id", device_id.c_str());
-    return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root)};
+    std::vector<std::string> means;
+    const cJSON *component = nullptr;
+    cJSON_ArrayForEach(component, components) {
+        if (!text_of(cJSON_GetObjectItemCaseSensitive(component, "input"), "means").empty()) {
+            means.push_back(text_of(component, "id"));
+        }
+    }
+    return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
+                        cJSON_GetArraySize(surfaces) == 0, std::move(means)};
 }
 
 } // namespace xlinx

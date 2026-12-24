@@ -348,6 +348,18 @@ void bos_xlinx_status(bos_xlinx_status_t *status)
     status->version = v.version;
 }
 
+bool bos_xlinx_trouble(bos_xlinx_trouble_t *trouble)
+{
+    const xlinx::Trouble *t = xlinx_view().trouble;
+    *trouble = {};
+    if (!t) {
+        return false;
+    }
+    copy_text(trouble->title, t->title);
+    copy_text(trouble->help, t->help);
+    return true;
+}
+
 void bos_xlinx_scene_info(bos_xlinx_scene_info_t *info)
 {
     const xlinx::LinkState::View &v = xlinx_view();
