@@ -36,6 +36,9 @@ An unexplained freeze looks like a broken device. Before you use it:
 
 ## What crashes it
 
+- **A stack that is nearly full.** In a "Stack protection fault", don't believe the bounds. If its address is the start of `_interrupt_handler`, the
+  task that is named ran out of stack, though the bounds shown are those of the interrupt stack: ESP-IDF switches them
+  before it reports. The bytes "never used" are also too hopeful, as a frame may be larger than what was written in it.
 - **Flash writes from a stack in PSRAM.** Anything that touches `/flash`, NVS or OTA needs a task with
   its stack in internal RAM: the main task, the LVGL task, or `flash_files::run`. The memory card's
   worker has its stack in PSRAM, so don't use `/flash` there.
