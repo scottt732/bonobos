@@ -171,10 +171,14 @@ static void damaged_scenes()
 static void inputs()
 {
     CHECK(same_json(turn_payload("dial", 5, Mark{"9c41e0", 118}), example("device-input.turn.json")));
-    CHECK(same_json(gesture_payload("screen_touch", "swipe_right", "", Mark{"9c41e0", 120}),
+    CHECK(same_json(gesture_payload("screen_touch", "swipe_right", {}, Mark{"9c41e0", 120}),
                     example("device-input.gesture.json")));
-    CHECK(same_json(gesture_payload("screen_touch", "tap", "save", Mark{"9c41e0", 133}),
+    CHECK(same_json(gesture_payload("screen_touch", "tap", {.target = "save"}, Mark{"9c41e0", 133}),
                     example("device-input.tap-target.json")));
+    CHECK(gesture_payload("screen_touch", "tap", {.item = "a", .hit = "b", .subject = "a"}, Mark{"9c41e0", 7}) ==
+          R"({"control":"screen_touch","payload":{"gesture":"tap","item":"a","hit":"b","subject":"a"},"input":{"boot":"9c41e0","n":7}})");
+    CHECK(press_payload("press", true, "a", Mark{"9c41e0", 8}) ==
+          R"({"control":"press","payload":{"long":true,"subject":"a"},"input":{"boot":"9c41e0","n":8}})");
 }
 
 static void capabilities()

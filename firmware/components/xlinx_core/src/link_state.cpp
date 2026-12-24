@@ -202,7 +202,8 @@ void LinkState::gesture(const char *name, const std::string &target, uint32_t no
     gesture(TOUCH, name, target, now_ms);
 }
 
-void LinkState::gesture(const char *component, const char *name, const std::string &target, uint32_t)
+void LinkState::gesture(const char *component, const char *name, const std::string &target, uint32_t, const std::string &item,
+                        const std::string &hit)
 {
     if (!_connected || !component || !*component || !name || !*name || (_old && std::strcmp(component, TOUCH) == 0)) {
         return;
@@ -211,7 +212,7 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
     if (std::strcmp(component, TOUCH) != 0) {
         _menu_input = mark.n;
     }
-    _ready.push_back({_topics.input(), gesture_payload(component, name, target, mark), false, 0});
+    _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark), false, 0});
 }
 
 void LinkState::press(const char *component, bool held, uint32_t)
@@ -220,7 +221,7 @@ void LinkState::press(const char *component, bool held, uint32_t)
         return;
     }
     const Mark mark = act();
-    _ready.push_back({_topics.input(), press_payload(component, held, mark), false, 0});
+    _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark), false, 0});
 }
 
 // The number of a gesture or a press. It means what is shown, so the turns that led there go first.
@@ -286,6 +287,19 @@ uint32_t LinkState::version(uint32_t now_ms)
         changed();                          // also when a turn expired
     }
     return _version;
+}
+
+std::string LinkState::View::marked_item() const
+{
+    if (!state.gallery) {
+        return "";
+    }
+    const int index = shown - state.gallery->window_start;
+    if (index < 0 || static_cast<size_t>(index) >= state.gallery->items.size()) {
+        return "";
+    }
+    const GalleryItem &item = state.gallery->items[static_cast<size_t>(index)];
+    return item.on ? item.id : "";
 }
 
 LinkState::View LinkState::view(uint32_t now_ms)

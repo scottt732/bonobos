@@ -252,11 +252,11 @@ void Link::gesture(const char *name, const std::string &target)
     }
 }
 
-void Link::gesture(const char *component, const char *name, const std::string &target)
+void Link::gesture(const char *component, const char *name, const std::string &target, const std::string &item, const std::string &hit)
 {
     if (s_shared) {
         Locked locked;
-        s_shared->state->gesture(component, name, target, now_ms());
+        s_shared->state->gesture(component, name, target, now_ms(), item, hit);
         s_shared->is_pressed = true;
     }
 }

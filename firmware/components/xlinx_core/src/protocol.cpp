@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <utility>
 #include "cJSON.h"
 
@@ -90,6 +91,20 @@ std::optional<Mark> mark_of(const cJSON *item)
     return Mark{std::move(boot), static_cast<uint32_t>(std::min<double>(value, UINT32_MAX))};    // More than all we sent is all of it
 }
 
+// One that this SDK doesn't know costs the word, and not the item
+std::string item_state_of(const cJSON *item)
+{
+    static const std::set<std::string> known = {"active", "pending", "recording", "waiting", "failed", "done", "aside", "empty"};
+    std::string state = text_of(item, "state");
+    return known.count(state) ? state : "";
+}
+
+std::optional<bool> on_of(const cJSON *item)
+{
+    const cJSON *on = cJSON_GetObjectItemCaseSensitive(item, "on");
+    return cJSON_IsBool(on) ? std::optional<bool>(cJSON_IsTrue(on)) : std::nullopt;
+}
+
 Preview preview_of(const cJSON *item)
 {
     const cJSON *preview = cJSON_GetObjectItemCaseSensitive(item, "preview");
@@ -104,7 +119,8 @@ Gallery gallery_of(const cJSON *scene)
     const cJSON *items = list_of(scene, "items");
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, items) {
-        g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image"), preview_of(item)});
+        g.items.push_back({text_of(item, "id"), text_of(item, "label"), text_of(item, "image"), preview_of(item), on_of(item),
+                           item_state_of(item)});
     }
     g.selected_index = int_of(scene, "selected_index", 0);
     g.window_start = int_of(scene, "window_start", 0);
@@ -123,7 +139,7 @@ Rows rows_of(const cJSON *scene)
     r.prompt = text_of(scene, "prompt");
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, list_of(scene, "items")) {
-        r.items.push_back({text_of(item, "id"), text_of(item, "label")});
+        r.items.push_back({text_of(item, "id"), text_of(item, "label"), item_state_of(item)});
     }
     r.selected_index = int_of(scene, "selected_index", 0);
     r.window_start = int_of(scene, "window_start", 0);
@@ -143,11 +159,7 @@ Panel panel_of(const cJSON *scene)
     p.image = text_of(scene, "image");
     const cJSON *entry = nullptr;
     cJSON_ArrayForEach(entry, list_of(scene, "entries")) {
-        PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), std::nullopt, bool_of(entry, "enabled")};
-        const cJSON *on = cJSON_GetObjectItemCaseSensitive(entry, "on");
-        if (cJSON_IsBool(on)) {
-            e.on = cJSON_IsTrue(on);
-        }
+        PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), on_of(entry), bool_of(entry, "enabled")};
         e.icon = text_of(entry, "icon");
         e.icon_alone = bool_of(entry, "icon_alone");
         p.entries.push_back(std::move(e));
@@ -256,6 +268,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
             state.controls = texts_of(scene, "controls");
         }
         state.of = text_of(scene, "of");
+        state.subject = text_of(scene, "subject");
         state.notice = notice_of(scene);
         state.menu = menu_of(scene);
     } else {
@@ -291,24 +304,31 @@ std::string turn_payload(const char *control, int delta, const Mark &input)
     return print(root.root);
 }
 
-std::string press_payload(const char *control, bool held, const Mark &input)
+std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddBoolToObject(payload, "long", held);
+    if (!subject.empty()) {
+        cJSON_AddStringToObject(payload, "subject", subject.c_str());
+    }
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }
 
-std::string gesture_payload(const char *control, const char *gesture, const std::string &target, const Mark &input)
+std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddStringToObject(payload, "gesture", gesture);
-    if (!target.empty()) {
-        cJSON_AddStringToObject(payload, "target", target.c_str());
+    const std::pair<const char *, const std::string &> said[] = {
+        {"target", on.target}, {"item", on.item}, {"hit", on.hit}, {"subject", on.subject}};
+    for (const auto &[name, id] : said) {
+        if (!id.empty()) {
+            cJSON_AddStringToObject(payload, name, id.c_str());
+        }
     }
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);

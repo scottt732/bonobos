@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 8                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 9                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -314,6 +314,21 @@ bool bos_icon(const char *name, char text[4]);
 /* The picture that an app wants for an entry of a panel, already the right one if it is on or off. False if it has none.
  * alone: where there is a picture for the name, it needs no words beside it, as for play and next. */
 bool bos_xlinx_entry_icon(int index, char name[49], bool *alone);
+
+/*
+ * Since version 9
+ */
+
+/* How item `index` of a gallery or list is, for a mark on it. Never tell it by color alone. False outside the window. */
+typedef struct {
+    bool has_state;                 /* A tap can change `on`, such as whether a photo is picked */
+    bool on;
+    char state[16];                 /* How the app behind it reads it: "active", "pending", "recording", "waiting",
+                                       "failed", "done", "aside" or "empty". Mostly empty. */
+} bos_xlinx_item_mark_t;
+/* Read it for every picture that you draw. A tap on one with has_state does nothing in an app that never reads it: the
+ * person couldn't see what it changed. */
+bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark);
 
 #ifdef __cplusplus
 }

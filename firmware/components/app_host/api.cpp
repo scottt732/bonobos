@@ -419,6 +419,31 @@ bool bos_xlinx_item(int index, bos_xlinx_item_t *item)
     return true;
 }
 
+static bool s_marks_read = false;       // The app draws them, so a tap may change one
+
+bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    s_marks_read = true;
+    *mark = {};
+    if (index < 0) {
+        return false;
+    }
+    const auto at = static_cast<size_t>(index);
+    if (s.rows && at < s.rows->items.size()) {
+        copy_text(mark->state, s.rows->items[at].state);
+        return true;
+    }
+    if (!s.gallery || at >= s.gallery->items.size()) {
+        return false;
+    }
+    const xlinx::GalleryItem &from = s.gallery->items[at];
+    mark->has_state = from.on.has_value();
+    mark->on = from.on.value_or(false);
+    copy_text(mark->state, from.state);
+    return true;
+}
+
 void bos_xlinx_turn(int steps)
 {
     xlinx::Link::turn(steps);
@@ -542,7 +567,9 @@ bool bos_xlinx_menu(bos_xlinx_menu_t *menu)
 void bos_xlinx_touch(const char *component, const char *gesture, const char *target)
 {
     if (component && gesture) {
-        xlinx::Link::gesture(component, gesture, target ? target : "");
+        // Of what the app read last, which is what the person saw
+        const bool on_picture = s_marks_read && (!target || !*target) && std::strcmp(component, "screen_touch") == 0;
+        xlinx::Link::gesture(component, gesture, target ? target : "", on_picture ? s_xlinx.marked_item() : "");
         s_xlinx.version = 0;        // bos_xlinx_menu() needs its number, which alone doesn't raise the version
     }
 }

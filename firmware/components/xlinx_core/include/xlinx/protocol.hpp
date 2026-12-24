@@ -31,6 +31,7 @@ struct DeviceState {
     std::string scene_id;
     std::string scene_type;         // The scene's `type`, or empty (the `binding` base has none)
     std::string of;                 // Whose scene it is: another one is another scene, also if all else is alike
+    std::string subject;            // What a press here acts on, or empty. It goes back with every press and gesture.
     int depth = 0;
     // Something came that can't be shown, being damaged or too long: say so, instead of an empty screen. Not for a
     // scene type this SDK doesn't know, nor when there is nothing at all.
@@ -58,9 +59,17 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len);
 bool understands(const char *json, size_t len, const char *addition);
 
 std::string turn_payload(const char *control, int delta, const Mark &input);
-std::string press_payload(const char *control, bool held, const Mark &input);
-// target: the id of the entry it was made on, or empty
-std::string gesture_payload(const char *control, const char *gesture, const std::string &target, const Mark &input);
+std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input);
+
+// What a gesture was made on. Each may be empty.
+struct Touched {
+    std::string target;             // The id of the entry
+    std::string item;               // The id of the picture that the person saw selected, where pictures have marks
+    std::string hit;                // The id of the one under the finger, if several are shown
+    std::string subject;            // DeviceState::subject
+};
+
+std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input);
 
 // The retained capability payloads
 struct Capabilities {

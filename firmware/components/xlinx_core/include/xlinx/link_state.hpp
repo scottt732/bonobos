@@ -47,6 +47,10 @@ public:
         // The controls with `means` while no engine is known to understand them. Nothing is sent from these: an older
         // engine would give them another job.
         std::vector<std::string> held_back;
+
+        // For a screen that shows one picture at a time: the id to give gesture() as `item`. Empty unless a tap can
+        // change that picture's mark.
+        std::string marked_item() const;
     };
 
     explicit LinkState(LinkConfig config);
@@ -67,7 +71,10 @@ public:
     // target: the entry it was made on, or empty
     void gesture(const char *name, const std::string &target, uint32_t now_ms);
     // On another component than the screen, such as the device's menu
-    void gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms);
+    // item and hit: see Touched. A board whose gallery says `marks` gives the item with every tap on a picture, or
+    // nothing comes of it.
+    void gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms,
+                 const std::string &item = {}, const std::string &hit = {});
     // A button. held: it was a long press
     void press(const char *component, bool held, uint32_t now_ms);
     std::vector<Outgoing> tick(uint32_t now_ms);

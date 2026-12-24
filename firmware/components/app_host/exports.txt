@@ -97,6 +97,7 @@ bos_ui_title
 bos_xlinx_entry
 bos_xlinx_entry_icon
 bos_xlinx_item
+bos_xlinx_item_mark
 bos_xlinx_list
 bos_xlinx_menu
 bos_xlinx_notice

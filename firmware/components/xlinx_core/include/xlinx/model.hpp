@@ -26,6 +26,8 @@ struct GalleryItem {
     std::string label;
     std::string image;              // A short http:// address on the engine's image proxy ({base}/images/{key}.jpg), or empty
     Preview preview = {};
+    std::optional<bool> on = {};    // Only where a tap can change it, such as a picked photo
+    std::string state = {};         // How the app reads it, such as "aside" or "failed", or empty
 };
 
 // The engine's `gallery` scene. selected_index and window_start are absolute.
@@ -52,6 +54,7 @@ struct Gallery {
 struct Row {
     std::string id;
     std::string label;
+    std::string state = {};         // As of a picture
 };
 
 // The engine's `list` scene: words to choose from. Indexes are absolute, as in a gallery.

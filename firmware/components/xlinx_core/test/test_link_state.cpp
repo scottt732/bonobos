@@ -222,6 +222,29 @@ static void a_scene_the_page_opened_by_itself_starts_where_the_engine_says()
     CHECK(link.view(80).shown == 1);
 }
 
+static void a_tap_is_for_the_picture_that_was_shown()
+{
+    LinkState link = make();
+    link.on_connected();
+    send(link, R"({"scene_stack_depth":1,"scene_id":"g","scene":{"type":"gallery","affordance":"photos","items":[)"
+               R"({"id":"p2","label":"","image":null,"on":true},{"id":"p3","label":"","image":null,"on":false,"state":"aside"},)"
+               R"({"id":"p4","label":"","image":null}],"selected_index":2,"window_start":2,"total":5,"more":false,)"
+               R"("subject":"p2","ack":null}})");
+    LinkState::View seen = link.view(0);
+    CHECK(seen.state.gallery && seen.state.gallery->items[0].on == true && seen.state.gallery->items[1].state == "aside");
+    CHECK(seen.marked_item() == "p2");
+    link.turn(1, 0);
+    seen = link.view(0);
+    CHECK(seen.marked_item() == "p3");      // the one it shows, though the engine hasn't heard of the turn
+    link.gesture("screen_touch", "tap", "", 5, seen.marked_item());
+    const auto out = link.tick(5);
+    CHECK(out.size() == 2 && has(out[1], R"("item":"p3","subject":"p2")"));
+    link.turn(1, 100);
+    CHECK(link.view(100).marked_item().empty());    // no mark that a tap could change
+    link.turn(-9, 200);
+    CHECK(link.view(200).marked_item().empty());    // not in the window
+}
+
 static void many_rows_and_damaged_text()
 {
     LinkState link = make();
@@ -403,6 +426,7 @@ int main()
     a_tap_does_not_overtake_the_turn_before_it();
     turns_for_the_scene_before_do_not_move_the_new_one();
     a_scene_the_page_opened_by_itself_starts_where_the_engine_says();
+    a_tap_is_for_the_picture_that_was_shown();
     many_rows_and_damaged_text();
     a_value_moves_in_steps_within_its_range();
     a_panel_highlights_only_if_the_engine_does();

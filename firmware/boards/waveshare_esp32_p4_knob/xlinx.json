@@ -32,7 +32,7 @@
       "text": { "panel_chars": 400 },
       "icons": true,
       "scene_types": {
-        "gallery": { "image_formats": ["jpeg"], "max_image_side": 466, "window": 15 },
+        "gallery": { "image_formats": ["jpeg"], "max_image_side": 466, "window": 15, "marks": true },
         "list": { "window": 41 },
         "panel": {},
         "value": {}
