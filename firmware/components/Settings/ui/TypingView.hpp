@@ -11,19 +11,31 @@
 namespace esp_brookesia::apps {
 
 /**
- * @brief Types a Wi-Fi password with the dial
+ * @brief Types a password, a name or an address with the dial
  *
  * A keyboard would leave keys a few millimetres wide on this screen, so characters sit on a
  * wheel instead: the dial turns it, a tap on the big character types it, a tap on a smaller
  * one moves to it. Four buttons switch between letters, capitals, digits and symbols.
  */
-class PasswordView {
+class TypingView {
 public:
-    /* password is nullptr when the view was cancelled */
-    using DoneCb = void (*)(void *ctx, const char *password);
+    /* text is nullptr when the view was cancelled */
+    using DoneCb = void (*)(void *ctx, const char *text);
 
-    PasswordView(lv_obj_t *parent, const char *ssid, DoneCb done_cb, void *ctx);
-    ~PasswordView();
+    enum Set { SMALL, CAPITALS, DIGITS, SYMBOLS };
+
+    struct Task {
+        const char *heading;            // Such as "Password for", over the name
+        const char *name;
+        const char *done;               // On the button
+        std::string text = {};          // To start with
+        size_t min_length = 0;
+        size_t max_length = 63;
+        Set set = SMALL;                // The characters to start with
+    };
+
+    TypingView(lv_obj_t *parent, const Task &task, DoneCb done_cb, void *ctx);
+    ~TypingView();
 
     void dial(int steps);
 
@@ -39,13 +51,15 @@ private:
     DoneCb _done_cb;
     void *_ctx;
     std::string _text;
+    size_t _min_length, _max_length;
     int _set = 0;
     int _index[SETS] = {};      // Each set keeps its own position
 
     void render();
     void move(int steps);
     void type();
-    void finish(bool join);
+    void erase();
+    void finish(bool done);
 
     static void slot_cb(lv_event_t *e);
     static void set_cb(lv_event_t *e);

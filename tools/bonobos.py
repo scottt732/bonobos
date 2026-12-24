@@ -10,7 +10,7 @@
     tools/bonobos.py xlinx            set how the device reaches xlinx, from XLINX_MQTT__* (docs/xlinx.md)
     tools/bonobos.py tether           let the device use this computer's network by cable, VPN included
     tools/bonobos.py say "Testing"    show a notice for as long as this runs
-    tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > Update first)
+    tools/bonobos.py pair 10.0.0.5    ask to be allowed over Wi-Fi (open Settings > System > Update first)
     tools/bonobos.py flash            rewrite the firmware by cable, for the first install or a repair
     tools/bonobos.py flash --files    also rewrite the app flash, keeping settings and apps
 
@@ -392,8 +392,8 @@ def wakeword(args):
         for number, path in enumerate((about, model)):      # The model last, as it is what counts
             device.show("Adding a wake word", model.stem, number * 50)
             device.transfer("put", path.read_bytes(), number * 50, number * 50 + 50, path=f"wakewords/{path.name}")
-        device.close("Done", "Pick it in Settings > Voice.")
-    say(f"Added {model.stem}. Pick it in Settings > Voice.")
+        device.close("Done", "Pick it in Settings > Home Assistant > Voice.")
+    say(f"Added {model.stem}. Pick it in Settings > Home Assistant > Voice.")
 
 
 def log(args):

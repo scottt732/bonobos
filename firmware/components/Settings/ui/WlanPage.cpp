@@ -8,7 +8,7 @@
 #include "esp_log.h"
 #include "app_fonts.hpp"
 #include "round_ui.hpp"
-#include "PasswordView.hpp"
+#include "TypingView.hpp"
 #include "WlanDetailsView.hpp"
 #include "WlanPage.hpp"
 
@@ -252,7 +252,13 @@ void WlanPage::addNetworkRow(int index)
 void WlanPage::openPassword(const std::string &ssid)
 {
     _password_ssid = ssid;
-    _password = new PasswordView(_root, ssid.c_str(), password_done_cb, this);
+    _password = new TypingView(_root, {
+        .heading = "Password for",
+        .name = ssid.c_str(),
+        .done = "Join",
+        .min_length = 8,        // WPA2 passwords are 8 to 63 characters
+        .max_length = 63,
+    }, password_done_cb, this);
 }
 
 void WlanPage::closePassword()

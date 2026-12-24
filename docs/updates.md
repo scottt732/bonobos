@@ -1,6 +1,6 @@
 # Updates from the internet
 
-Settings > Update looks once a day for newer firmware, and with *Check now*. It installs after a tap on *Install*. The
+Settings > System > Update looks once a day for newer firmware, and with *Check now*. It installs after a tap on *Install*. The
 screen shows the progress, and *Cancel* until the last moment. New firmware that doesn't get going is undone by the next
 restart, as with updates from a computer.
 

@@ -399,7 +399,7 @@ static void wait_for_word(wake_word::Ears &ears)
     Loudness loudness;
     int64_t busy_us = 0, longest_us = 0;
     int frames = 0;
-    while (!s_asked && s_enabled && wake_word::ears().get() == &ears && read_sound(mono, db)) {
+    while (!s_asked && s_enabled && ha_link::is_enabled() && wake_word::ears().get() == &ears && read_sound(mono, db)) {
         room = room == 0 ? db : room + (db - room) * (db < room ? ROOM_FALL : ROOM_RISE);
         loudness.add(db);
         const int64_t before = esp_timer_get_time();
@@ -439,7 +439,7 @@ static void voice_task(void *)
     static constexpr int LOOK_AGAIN_MS = 500;
     while (true) {
         while (!s_asked) {
-            if (const auto ears = wake_word::ears(); !ears) {
+            if (const auto ears = wake_word::ears(); !ears || !ha_link::is_enabled()) {     // Nobody to tell
                 s_ear = Ear::Off;
             } else if (!s_enabled) {
                 s_ear = Ear::Muted;

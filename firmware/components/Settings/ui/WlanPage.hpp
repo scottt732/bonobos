@@ -12,7 +12,7 @@
 
 namespace esp_brookesia::apps {
 
-class PasswordView;
+class TypingView;
 class WlanDetailsView;
 
 /**
@@ -51,7 +51,7 @@ private:
     uint32_t _next_scan = 0;
     lv_timer_t *_timer = nullptr;
     lv_obj_t *_dialog = nullptr;
-    PasswordView *_password = nullptr;
+    TypingView *_password = nullptr;
     std::string _password_ssid;
     WlanDetailsView *_details = nullptr;
 

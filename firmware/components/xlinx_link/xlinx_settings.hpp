@@ -20,6 +20,13 @@ using Getter = std::function<std::optional<std::string>(const char *key)>;
 // Nothing without an mqtt:// or mqtts:// address
 std::optional<Settings> settings_from(const Getter &get);
 
+// The address of a broker as a person may type it: 10.0.0.5, broker.local:1884 or mqtts://example.com. Nothing if it
+// can't be one. A name and password in it aren't taken: they have their own settings.
+std::optional<std::string> uri_from(const std::string &typed);
+
+// The other way round, for a person to read: without mqtt:// and without a name and password
+std::string address_of(const std::string &uri);
+
 // The only keys a computer may set through host_link
 bool allowed_key(const std::string &key);
 

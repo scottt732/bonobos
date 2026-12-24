@@ -240,13 +240,16 @@ static void test_changes_there()
 static void test_trouble()
 {
     Knob k;
+    CHECK(!k.view().answers);               // Not known yet
     k.home.allows = false;
     k.run(AssistantChoice::ANSWER_MS + 600);
+    CHECK(k.view().answers == false);
     CHECK(has(k.view().note, "allow it to perform actions") && !k.view().changeable && k.view().name.empty());
     CHECK(!has(k.view().note, "select."));
     k.home.allows = true;                   // It shows by itself, once they allowed it
     k.run(AssistantChoice::ANSWER_MS + 600);
     CHECK(k.view().note.empty() && k.view().name == "Home");
+    CHECK(k.view().answers == true);
 
     k.home.slow = true;
     k.run(AssistantChoice::REFRESH_MS + AssistantChoice::ANSWER_MS + 600);
@@ -282,6 +285,7 @@ static void test_reconnecting()
     k.home.is_connected = false;
     k.run(1000);
     AssistantView v = k.view();
+    CHECK(!v.answers);
     CHECK(has(v.note, "Not connected") && has(v.error, "connection was lost") && v.name == "Home" && !v.changeable);
     k.choice.choose("Küche 🏠");
     CHECK(k.view().name == "Home" && !k.view().changing);

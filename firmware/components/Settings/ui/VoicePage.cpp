@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "app_fonts.hpp"
+#include "ha_link.hpp"
 #include "round_ui.hpp"
 #include "voice.hpp"
 
@@ -18,6 +19,9 @@ const void *VoicePage::icon() const
 
 std::string VoicePage::summary() const
 {
+    if (!ha_link::is_enabled()) {
+        return "Off";
+    }
     if (!wake_word::ears()) {
         return "Off";
     }

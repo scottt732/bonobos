@@ -32,6 +32,16 @@ namespace esp_brookesia::apps
          * Settings before that forgets it. Call from the LVGL task.
          */
         static bool openWlan(int return_app_id);
+
+        /**
+         * @brief Who says why an app can't be cut off from Home Assistant or by a restart now, or null
+         *
+         * Call before requestInstance().
+         */
+        static void setBusyCheck(const char *(*busy)());
+
+        /** @brief Where os_config has whether Home Assistant may use this device: "off", or else it may */
+        static const char *homeAssistantKey();
         ~Settings();
 
     protected:

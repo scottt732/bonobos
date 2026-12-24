@@ -9,8 +9,17 @@
 // Announces this device to Home Assistant and keeps the states it sends. Call from any task.
 namespace ha_link {
 
-// Call once, after Wi-Fi is set up. The connection then stays up whichever app is open.
+constexpr uint16_t PORT = 6053;
+
+// Call once, after Wi-Fi is set up. Home Assistant can't find or use the device before enable(true).
 esp_err_t start(const std::string &friendly_name, const std::string &model);
+
+// Whether Home Assistant may find and use this device. The connection stays up whichever app is open. Turning it off
+// ends it, and actions then fail at once. What apps watch is kept for when it is on again.
+void enable(bool on);
+bool is_enabled();
+// What Home Assistant finds this device as, such as bonobos-12ab34. Empty before start().
+std::string name();
 
 // Follows the state of a Home Assistant entity from now on; pass the result to get(). May be
 // called before start().

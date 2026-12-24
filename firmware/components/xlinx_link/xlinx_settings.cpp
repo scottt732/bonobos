@@ -1,5 +1,7 @@
 #include "xlinx_settings.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 
 namespace xlinx_link {
@@ -20,6 +22,60 @@ std::optional<Settings> settings_from(const Getter &get)
         s.prefix = prefix;
     }
     return s;
+}
+
+static constexpr const char *PLAIN = "mqtt://", *SECURE = "mqtts://";
+
+static bool starts(const std::string &text, const char *with)
+{
+    return text.rfind(with, 0) == 0;
+}
+
+std::optional<std::string> uri_from(const std::string &typed)
+{
+    const size_t first = typed.find_first_not_of(' ');
+    if (first == std::string::npos) {
+        return std::nullopt;
+    }
+    std::string rest = typed.substr(first, typed.find_last_not_of(' ') - first + 1);
+    std::string scheme = PLAIN;
+    for (const char *one : {PLAIN, SECURE}) {
+        if (starts(rest, one)) {
+            scheme = one;
+            rest.erase(0, scheme.size());
+        }
+    }
+    const size_t colon = rest.find(':');
+    const std::string host = rest.substr(0, colon);
+    const bool fine = !host.empty() && host.front() != '.' && host.front() != '-' &&
+                      std::all_of(host.begin(), host.end(), [](unsigned char c) {
+                          return std::isalnum(c) || c == '.' || c == '-' || c == '_';
+                      });
+    if (!fine) {
+        return std::nullopt;
+    }
+    if (colon != std::string::npos) {
+        const std::string port = rest.substr(colon + 1);
+        if (port.empty() || port.size() > 5 || !std::all_of(port.begin(), port.end(), [](unsigned char c) { return std::isdigit(c); })) {
+            return std::nullopt;
+        }
+        const int number = std::stoi(port);
+        if (number < 1 || number > 65535) {
+            return std::nullopt;
+        }
+    }
+    return scheme + rest;
+}
+
+std::string address_of(const std::string &uri)
+{
+    const bool secure = starts(uri, SECURE);
+    std::string rest = secure ? uri.substr(std::string(SECURE).size()) : starts(uri, PLAIN) ? uri.substr(std::string(PLAIN).size()) : uri;
+    const size_t login = rest.rfind('@');
+    if (login != std::string::npos) {
+        rest.erase(0, login + 1);
+    }
+    return (secure ? SECURE : "") + rest;
 }
 
 bool allowed_key(const std::string &key)

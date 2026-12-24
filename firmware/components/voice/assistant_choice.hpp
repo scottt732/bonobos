@@ -76,6 +76,7 @@ private:
     bool _ask_now = false;
     bool _connected = false;
     Trouble _trouble = Trouble::None;
+    std::optional<bool> _answers;           // In this connection
     std::string _error;                     // About the last change
 };
 

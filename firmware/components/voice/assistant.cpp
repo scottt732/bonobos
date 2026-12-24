@@ -94,6 +94,12 @@ std::string assistant_name()
     return choice().view().name;
 }
 
+std::optional<bool> home_answers()
+{
+    s_name_looked = lv_tick_get();
+    return choice().view().answers;
+}
+
 AssistantView assistant()
 {
     s_page_looked = lv_tick_get();

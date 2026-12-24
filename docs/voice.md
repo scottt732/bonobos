@@ -9,7 +9,7 @@ BonobOS listens, and Home Assistant answers. Ask what the weather will be, or ha
    together: what understands your speech, what thinks of an answer, and the voice that says it.
 3. To choose the assistant on the device, let it perform actions: in Home Assistant, open Settings > Devices & services >
    ESPHome, then the options of this device, and turn on "Allow the device to perform Home Assistant actions". You can talk
-   to it without this.
+   to it without this. Settings > Home Assistant on the device says if it is allowed.
 
 ## Ask something
 
@@ -18,7 +18,7 @@ BonobOS listens, and Home Assistant answers. Ask what the weather will be, or ha
 
 Stop talking when you are done, or tap the screen. Tap it again to stop an answer.
 
-## Settings > Voice
+## Settings > Home Assistant > Voice
 
 - **The first line** says if it is listening. After you say something, it shows how much that sounded like a wake word, which
   helps when a word doesn't work well for you.
@@ -36,7 +36,7 @@ yet.
 
 | It says | What to do |
 |---|---|
-| Not connected to Home Assistant | Check the Wi-Fi, and that you added the device in Home Assistant |
+| Not connected to Home Assistant | Settings > Home Assistant on the device says why |
 | Home Assistant hasn't allowed this yet | Step 3 above. The page notices by itself, within some seconds |
 | Home Assistant has no assistant yet | Step 2 above |
 | Home Assistant offers no choice of assistant for this device | Look on the device's page there if "Assistant" is turned off |

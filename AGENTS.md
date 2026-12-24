@@ -73,7 +73,7 @@ An unexplained freeze looks like a broken device. Before you use it:
 - Home Assistant keeps which assistant answers, in a `select` entity on this device. `voice/assistant_choice.cpp` asks for it
   with a template and changes it there. Nothing about it is stored here.
 - There is such a select for each wake word, but Home Assistant only uses another one than the first when the request says which
-  word was heard. `ha_link` doesn't send that yet, so Settings > Voice offers the first one only.
+  word was heard. `ha_link` doesn't send that yet, so Settings > Home Assistant > Voice offers the first one only.
 
 ## Apps
 

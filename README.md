@@ -39,7 +39,7 @@ firmware](https://docs.espressif.com/projects/esptool/en/latest/esp32p4/esptool/
 first if you want it back. It doesn't touch eFuses.
 
 After that, send changes with `tools/bonobos.py install`. The screen shows the progress, only what changed is sent, and
-settings stay. It uses the cable or Wi-Fi: open Settings > Update on the device once and run
+settings stay. It uses the cable or Wi-Fi: open Settings > System > Update on the device once and run
 `tools/bonobos.py pair <address>` (needs Python's `cryptography`). An update that doesn't get going is undone by the next restart.
 Devices can also find updates on the internet by themselves: see [docs/updates.md](docs/updates.md).
 
@@ -63,6 +63,11 @@ The device shows up in Home Assistant by itself, through its ESPHome integration
 choose the assistant on the device, allow it under "Allow the device to perform Home Assistant actions". No token or
 password is stored on the device.
 
+Settings > Home Assistant on the device says how that stands, and turns it off. It also has the address to type into Home
+Assistant if that can't find the device, as when they are in different parts of the network (VLANs): add the ESPHome
+integration there by hand. Home Assistant connects to the device, not the other way round, so it has to be able to reach
+port 6053.
+
 It tells Home Assistant the name of its Wi-Fi network and the signal strength, under Diagnostic. The signal is only sent when
 it changed by 5 dB or more, at most once a minute, and Home Assistant keeps no long-term statistics of it.
 
@@ -76,19 +81,19 @@ it changed by 5 dB or more, at most once a minute, and Home Assistant keeps no l
   network is slow.
 - Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
   (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
-- Settings > Voice picks who answers in Home Assistant, and up to three wake words that make the device listen. It finds
+- Settings > Home Assistant > Voice picks who answers in Home Assistant, and up to three wake words that make the device listen. It finds
   them by itself and sends no sound anywhere until then. [More about talking to it](docs/voice.md).
   Add your own on the memory card, in `wakewords`: a [microWakeWord](https://github.com/kahrendt/microWakeWord) model
   (`.tflite`) and its `.json` with the same name.
   Or send it from a computer: `tools/bonobos.py wakeword <file.tflite>`.
   With [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) kiosks on the same network that have "wake word
   arbitration" on, only the device that heard the word best answers. It needs the same wake word on all of them.
-- On the Waveshare board, with the USB-C plug turned the other way, Settings > Storage shows the memory card on a computer.
+- On the Waveshare board, with the USB-C plug turned the other way, Settings > System > Storage shows the memory card on a computer.
 
 ## License
 
 [Apache 2.0](LICENSE). BonobOS started from Waveshare's factory firmware for the board above and uses Espressif's ESP-Brookesia, both
-Apache 2.0 as well; see [NOTICE](NOTICE). Settings > Licenses on the device lists all software and fonts in it. A new library
+Apache 2.0 as well; see [NOTICE](NOTICE). Settings > About > Licenses on the device lists all software and fonts in it. A new library
 has to be added to `firmware/components/flash_files/software_licenses.cmake`.
 
 BonobOS is not connected to Waveshare, Espressif, Home Assistant, or the clothing brand Bonobos.

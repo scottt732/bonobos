@@ -485,7 +485,7 @@ static bool ask(const std::string &title, const std::string &text)
 const char *Session::pair(const cJSON *in, cJSON *out)
 {
     if (!_shared.pairing()) {
-        return "Open Settings > Update on the device, then try again.";
+        return "Open Settings > System > Update on the device, then try again.";
     }
     const std::string id = text_of(in, "id");
     const std::string name = text_of(in, "name", "A computer").substr(0, MAX_NAME);

@@ -25,10 +25,15 @@ repository.
 | `--prefix` | What the topics start with, `xlinx` unless set |
 | `--off` | Stop. The account stays stored but isn't used |
 
-The device restarts with the new settings. **A password needs the cable**: Wi-Fi would show it to others, so the tool and the
+The device restarts with the new settings. **A password from a computer needs the cable**: Wi-Fi would show it to others, so the tool and the
 device refuse that. Settings without one may go over Wi-Fi. The device never gives them back to a computer, but keeps them
 in `config.json`, which every app can read. On an `mqtt://` connection the device itself sends the password to the broker
 unencrypted.
+
+Without a computer, type the address, user name and password under Settings > Advanced > xlinx on the device. The address is
+that of the broker, such as `10.0.0.5` or `broker.local:1883`, or `mqtts://broker.example` for an encrypted connection. The device
+can't find a broker by itself yet, so the address is always needed. A changed address keeps the user name and password, and
+the new broker gets them.
 
 Then install the app `xlinx`. While there is nothing to control, it shows a QR code of https://xlinx.net/start, which says
 what else is needed.
@@ -36,7 +41,7 @@ what else is needed.
 ## When it doesn't connect
 
 The app `xlinx` says why, such as "The broker refused the sign-in", and what to do about it. `tools/bonobos.py log` has the
-same in short: `xlinx: login.refused`. The device tries again every few seconds, but after a refused sign-in only every half
+same in short: `xlinx: login.refused`. So does Settings > Advanced > xlinx. The device tries again every few seconds, but after a refused sign-in only every half
 minute or when you touch it, because some brokers shut out an account after too many wrong ones. New settings restart it, so they count at once.
 
 It has no date to compare a certificate with, so it doesn't notice one that ran out.
@@ -65,7 +70,7 @@ again.** What does change:
 
 - **The first install needs the cable**: `tools/bonobos.py flash`. Don't add `--files` unless something is broken. The two
   computer links don't understand each other, so `knob.py` can't install BonobOS and `bonobos.py` can't send to a knob.
-- **Allow computers again** for Wi-Fi: Settings > Update on the device, then `tools/bonobos.py pair <address>`.
+- **Allow computers again** for Wi-Fi: Settings > System > Update on the device, then `tools/bonobos.py pair <address>`.
 - **Install the apps again.** Old ones are signed for the other firmware and don't show up. What they saved in `data` stays,
   and an app with the same id finds it.
 - **The top edge** belongs to the menu now. A swipe down that starts inside the picture does what it did.

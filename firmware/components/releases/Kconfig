@@ -1,6 +1,6 @@
 menu "BonobOS updates"
     config BONOBOS_UPDATES
-        string "Where Settings > Update finds new firmware"
+        string "Where Settings > System > Update finds new firmware"
         default "scottt732/bonobos-marketplace"
         help
             A repository on GitHub as owner/name, whose branch `firmware` has a folder for each board, or the

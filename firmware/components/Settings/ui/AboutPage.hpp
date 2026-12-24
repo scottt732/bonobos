@@ -5,27 +5,25 @@
  */
 #pragma once
 
-#include "SettingsPage.hpp"
+#include "GroupPage.hpp"
 
 namespace esp_brookesia::apps {
 
 /**
- * @brief What the device is and what it runs
+ * @brief What the device is and what it runs, and Licenses
  */
-class AboutPage: public SettingsPage {
+class AboutPage: public GroupPage {
 public:
+    AboutPage();
     const char *title() const override
     {
         return "About";
     }
     const void *icon() const override;
     std::string summary() const override;
-    void open(lv_obj_t *root) override;
-    void close() override;
-    void dial(int steps) override;
 
-private:
-    lv_obj_t *_column = nullptr;
+protected:
+    void fill(lv_obj_t *column) override;
 };
 
 } // namespace esp_brookesia::apps

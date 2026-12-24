@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,10 +22,15 @@ struct AssistantView {
     bool changing = false;
     std::string note;           // What is in the way, for a person, or empty
     std::string error;          // Why the last change didn't happen, or empty
+    // Whether Home Assistant ran the last action of this device. It stays silent if it doesn't allow them. Null until
+    // that is known in this connection.
+    std::optional<bool> answers;
 };
 
 // The name for a list. Asks Home Assistant once in each connection.
 std::string assistant_name();
+// The same, for a list that wants to tell whether Home Assistant answers
+std::optional<bool> home_answers();
 
 // For a page about it. Follows Home Assistant for as long as this is called.
 AssistantView assistant();

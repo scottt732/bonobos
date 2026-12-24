@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.20)
+project(settings_test C CXX)
+file(GLOB_RECURSE LVGL_SOURCES ${LVGL}/src/*.c)
+add_library(lvgl STATIC ${LVGL_SOURCES})
+target_include_directories(lvgl PUBLIC stubs ${LVGL})
+target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
+target_compile_options(lvgl PRIVATE -w -O1 -fsanitize=address)
+
+set(COMPONENTS ../..)
+add_executable(test_pages test_pages.cpp ../home_status.cpp
+    ../ui/GroupPage.cpp ../ui/HomeAssistantPage.cpp ../ui/SystemPage.cpp ../ui/AdvancedPage.cpp ../ui/BrokerPage.cpp ../ui/TypingView.cpp
+    ${COMPONENTS}/round_ui/round_ui.cpp ${COMPONENTS}/xlinx_link/xlinx_settings.cpp)
+target_include_directories(test_pages PRIVATE stubs ../ui ../../../../sdk/kit/test ${COMPONENTS}/xlinx_link)
+foreach(component app_fonts app_services card_files ha_link host_link os_config releases round_ui voice wake_word xlinx_core)
+    target_include_directories(test_pages PRIVATE ${COMPONENTS}/${component}/include)
+endforeach()
+target_compile_features(test_pages PRIVATE cxx_std_20)
+target_compile_options(test_pages PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=address,undefined -g)
+target_link_options(test_pages PRIVATE -fsanitize=address,undefined)
+target_link_libraries(test_pages PRIVATE lvgl)

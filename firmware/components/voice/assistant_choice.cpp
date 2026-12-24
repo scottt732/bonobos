@@ -141,6 +141,9 @@ void AssistantChoice::finish(uint32_t now)
     if (reply == Reply::Waiting && !silent) {
         return;
     }
+    if (reply != Reply::Lost) {
+        _answers = !silent;
+    }
     const std::optional<std::string> option = std::move(_call->option);
     _call.reset();
     if (!option) {
@@ -175,6 +178,7 @@ void AssistantChoice::tick(uint32_t now, Interest interest)
         _wanted.reset();
         _call.reset();
         _asked.reset();
+        _answers.reset();
         _trouble = Trouble::None;
     }
     _connected = connected;
@@ -208,6 +212,7 @@ AssistantView AssistantChoice::view() const
     AssistantView view;
     view.error = _error;
     view.changing = _wanted.has_value();
+    view.answers = _answers;
     if (_known) {
         view.chosen = _wanted.value_or(_known->chosen);
         view.name = name_of(view.chosen);

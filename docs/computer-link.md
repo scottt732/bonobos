@@ -57,7 +57,7 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
   these connections, as they are its own.
   With an MQTT broker on this computer: `--own-port 8000 --own-port 1883`.
 - A connection that is silent both ways for 15 minutes is ended.
-- *Install* in Settings > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
+- *Install* in Settings > System > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
 - When it ends, connections that were open through it only end by their own timeouts.
 - A 6 MB download ran at 188 KB/s, with the broker connected all the while. No other program can use the cable at the same time, and the device tells other computers to wait.
 
@@ -66,7 +66,7 @@ Test: `python3 -m unittest discover tools`.
 ## Who may use it
 
 The cable needs no permission: whoever holds it can rewrite the device anyway. Over Wi-Fi, a computer
-has to be allowed on the device once, while Settings > Update is open. They agree on a key then (ECDH
+has to be allowed on the device once, while Settings > System > Update is open. They agree on a key then (ECDH
 P-256), and from then on every message carries an HMAC made from it and fresh random numbers.
 The contents are not secret, only protected from change. Someone able to alter the traffic during
 that first pairing could take the computer's place.

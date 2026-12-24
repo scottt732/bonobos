@@ -23,6 +23,19 @@ int main()
     CHECK(!from({}));
     CHECK(!from({{"xlinx.uri", "http://broker"}}));
 
+    CHECK(uri_from("10.0.0.5") == "mqtt://10.0.0.5");
+    CHECK(uri_from(" broker.local:1884 ") == "mqtt://broker.local:1884");
+    CHECK(uri_from("mqtt://a-b_c:1") == "mqtt://a-b_c:1");
+    CHECK(uri_from("mqtts://example.com:65535") == "mqtts://example.com:65535");
+    for (const char *wrong : {"", "  ", "mqtt://", "http://broker", "ws://broker", "a b", "broker:", "broker:x", "broker:0",
+                              "broker:65536", "broker:123456", "broker:1:2", "me:secret@broker", "broker/path", ".local", "-a"}) {
+        CHECK(!uri_from(wrong));
+    }
+    CHECK(address_of("mqtt://10.0.0.5:1883") == "10.0.0.5:1883");
+    CHECK(address_of("mqtts://example.com") == "mqtts://example.com");
+    CHECK(address_of("mqtt://me:p@ss@broker:1") == "broker:1");
+    CHECK(address_of("").empty());
+
     CHECK(allowed_key("xlinx.password") && allowed_key("xlinx.prefix"));
     CHECK(!allowed_key("wallpaper") && !allowed_key("xlinx.") && !allowed_key("xlinx.uri.x"));
 

@@ -206,6 +206,9 @@ extern "C" void app_main(void)
         }
     }
 
+    /* On unless someone turned it off, also when the settings can't be read */
+    ha_link::enable(os_config::get(esp_brookesia::apps::Settings::homeAssistantKey()).value_or("on") != "off");
+
     ESP_UTILS_LOGI("Starting BonobOS");
 
     esp_lv_adapter_config_t lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
@@ -272,6 +275,7 @@ extern "C" void app_main(void)
         auto *market = new esp_brookesia::apps::Market();
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(market) >= 0, "Start Market failed");
         market->start();
+        esp_brookesia::apps::Settings::setBusyCheck(app_host::busy);
         auto settings_app = esp_brookesia::apps::Settings::requestInstance();
         ESP_UTILS_CHECK_FALSE_EXIT(phone->installApp(settings_app), "Start Settings failed");
 

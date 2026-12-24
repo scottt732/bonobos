@@ -1,6 +1,8 @@
 #include "ha_link.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <deque>
@@ -19,7 +21,7 @@
 namespace ha_link {
 
 static const char *TAG = "ha_link";
-static constexpr uint16_t PORT = 6053;
+static constexpr const char *SERVICE = "_esphomelib";
 static constexpr size_t MAX_CLIENTS = 3;    // Home Assistant briefly uses two while adding a device
 static constexpr int64_t PING_AFTER_US = 30 * 1000000LL;
 static constexpr int64_t DROP_AFTER_US = 45 * 1000000LL;
@@ -48,6 +50,7 @@ static Identity s_identity;
 static std::vector<std::string> s_entities;     // Used on the network task only
 static std::vector<Sensor> s_sensors;           // As are these, once started
 static const VoiceHandler *s_voice = nullptr;
+static std::atomic<bool> s_enabled = false;
 
 static std::mutex s_mutex;                  // Guards what follows
 static std::vector<Snapshot> s_states;
@@ -337,15 +340,64 @@ static int open_listener()
     return fd;
 }
 
+static esp_err_t announce()
+{
+    std::string mac = s_identity.mac;
+    mac.erase(std::remove(mac.begin(), mac.end(), ':'), mac.end());
+    std::transform(mac.begin(), mac.end(), mac.begin(), [](unsigned char c) { return std::tolower(c); });
+    mdns_txt_item_t txt[] = {
+        {"friendly_name", s_identity.friendly_name.c_str()},
+        {"version", API_VERSION_TEXT},
+        {"mac", mac.c_str()},
+        {"platform", "ESP32"},
+        {"board", "esp32-p4"},
+        {"network", "wifi"},
+    };
+    return mdns_service_add(s_identity.name.c_str(), SERVICE, "_tcp", PORT, txt, sizeof(txt) / sizeof(txt[0]));
+}
+
+// Follows s_enabled. Returns the listening socket, or -1 while there is none.
+static int open_or_close(int listener, std::vector<Client> &clients)
+{
+    if (s_enabled == (listener >= 0)) {
+        return listener;
+    }
+    if (listener >= 0) {
+        ESP_LOGI(TAG, "Turned off");
+        mdns_service_remove(SERVICE, "_tcp");
+        while (!clients.empty()) {
+            close_client(clients, clients.size() - 1);
+        }
+        close(listener);
+        return -1;
+    }
+    listener = open_listener();
+    if (listener < 0) {
+        ESP_LOGE(TAG, "Listening on port %u failed: errno %d", PORT, errno);
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        return -1;
+    }
+    if (const esp_err_t err = announce(); err != ESP_OK) {      // It can still be added by its address
+        ESP_LOGE(TAG, "Announcing on the network failed: %s", esp_err_to_name(err));
+    }
+    ESP_LOGI(TAG, "Waiting for Home Assistant as %s", s_identity.name.c_str());
+    return listener;
+}
+
 static void server_task(void *)
 {
-    int listener;
-    while ((listener = open_listener()) < 0) {
-        ESP_LOGE(TAG, "Listening on port %u failed: errno %d", PORT, errno);
-        vTaskDelay(pdMS_TO_TICKS(5000));
-    }
+    int listener = -1;
     std::vector<Client> clients;
     while (true) {
+        listener = open_or_close(listener, clients);
+        if (listener < 0) {
+            add_entities(clients);
+            send_calls(clients);            // They fail, as there is nobody to send them to
+            send_sensors(clients);          // Keeps the values for later
+            update_connected(clients);
+            vTaskDelay(pdMS_TO_TICKS(POLL_US / 1000));
+            continue;
+        }
         add_entities(clients);
         fd_set readable;
         FD_ZERO(&readable);
@@ -378,21 +430,6 @@ static void server_task(void *)
     }
 }
 
-static esp_err_t announce(const char *mac_text)
-{
-    ESP_RETURN_ON_ERROR(mdns_init(), TAG, "mDNS init failed");
-    ESP_RETURN_ON_ERROR(mdns_hostname_set(s_identity.name.c_str()), TAG, "Host name failed");
-    mdns_txt_item_t txt[] = {
-        {"friendly_name", s_identity.friendly_name.c_str()},
-        {"version", API_VERSION_TEXT},
-        {"mac", mac_text},
-        {"platform", "ESP32"},
-        {"board", "esp32-p4"},
-        {"network", "wifi"},
-    };
-    return mdns_service_add(s_identity.name.c_str(), "_esphomelib", "_tcp", PORT, txt, sizeof(txt) / sizeof(txt[0]));
-}
-
 esp_err_t start(const std::string &friendly_name, const std::string &model)
 {
     uint8_t mac[6];
@@ -407,12 +444,27 @@ esp_err_t start(const std::string &friendly_name, const std::string &model)
     s_identity.model = model;
     s_identity.voice = s_voice != nullptr;
 
-    snprintf(text, sizeof(text), "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-    ESP_RETURN_ON_ERROR(announce(text), TAG, "Announcing on the network failed");
+    // The host name is also for computers, so it doesn't depend on Home Assistant
+    ESP_RETURN_ON_ERROR(mdns_init(), TAG, "mDNS init failed");
+    ESP_RETURN_ON_ERROR(mdns_hostname_set(s_identity.name.c_str()), TAG, "Host name failed");
     ESP_RETURN_ON_FALSE(xTaskCreate(server_task, "ha_link", 8192, nullptr, 5, nullptr) == pdPASS, ESP_ERR_NO_MEM, TAG,
                         "No memory for the task");
-    ESP_LOGI(TAG, "Waiting for Home Assistant as %s", s_identity.name.c_str());
     return ESP_OK;
+}
+
+void enable(bool on)
+{
+    s_enabled = on;
+}
+
+bool is_enabled()
+{
+    return s_enabled;
+}
+
+std::string name()
+{
+    return s_identity.name;     // Never changes after start()
 }
 
 size_t watch(const std::string &entity)
