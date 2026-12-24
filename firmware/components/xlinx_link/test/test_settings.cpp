@@ -38,6 +38,7 @@ int main()
 
     CHECK(same_broker("mqtt://me:pw@Broker.local:1883", "mqtt://broker.local:1884"));
     CHECK(same_broker("mqtt://broker", "mqtts://broker:8883") && !same_broker("mqtts://broker", "mqtt://broker"));
+    CHECK(same_broker("mqtt://[fd00::1]:1883", "mqtt://[FD00::1]") && !same_broker("mqtt://[fd00::1]", "mqtt://[fd00::2]"));
     CHECK(!same_broker("mqtt://10.0.0.5", "mqtt://10.0.0.50") && !same_broker("mqtt://10.0.0.5", "") && same_broker("", ""));
 
     CHECK(allowed_key("xlinx.password") && allowed_key("xlinx.prefix"));

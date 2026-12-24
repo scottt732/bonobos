@@ -84,7 +84,9 @@ static std::string host_of(const std::string &uri)
     if (starts(rest, SECURE)) {
         rest.erase(0, std::string(SECURE).size());
     }
-    rest.erase(std::min(rest.find(':'), rest.size()));
+    // An address of IPv6 is in brackets, and has colons of its own
+    size_t from = !rest.empty() && rest[0] == '[' ? std::min(rest.find(']'), rest.size()) : 0;
+    rest.erase(std::min(rest.find(':', from), rest.size()));
     std::transform(rest.begin(), rest.end(), rest.begin(), [](unsigned char c) { return std::tolower(c); });
     return rest;
 }
