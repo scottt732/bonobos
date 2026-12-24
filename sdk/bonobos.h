@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 10                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 11                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -345,6 +345,23 @@ typedef struct {
     char opens[64];                 /* The target of a tap on a sign that says so. Empty: a tap can't open it. */
 } bos_xlinx_waiting_t;
 bool bos_xlinx_waiting(bos_xlinx_waiting_t *waiting);
+
+/*
+ * Since version 11
+ */
+
+typedef enum {
+    BOS_TWO_FINGERS_TAP = 1,
+    BOS_TWO_FINGERS_LEFT,           /* Both moved to the left */
+    BOS_TWO_FINGERS_RIGHT,
+} bos_two_fingers_t;
+/* What someone does with two fingers anywhere on the screen, while the app is in front and no menu lies over it. From the
+ * second finger on, the widgets get nothing of it. Few know of it: whatever it does must be possible in another way too.
+ * NULL: no longer. */
+void bos_two_fingers(bos_self_t *self, void (*on)(bos_two_fingers_t what));
+
+/* A press of a component of the board's xlinx.json whose kind is "press", such as "two_tap" */
+void bos_xlinx_press(const char *component);
 
 #ifdef __cplusplus
 }

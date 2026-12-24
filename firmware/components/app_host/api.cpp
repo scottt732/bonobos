@@ -145,6 +145,11 @@ void bos_menu(bos_self_t *self, void (*fill)(lv_obj_t *page), void (*turn)(int s
     }
 }
 
+void bos_two_fingers(bos_self_t *self, void (*on)(bos_two_fingers_t what))
+{
+    self->two_fingers = on;
+}
+
 void bos_menu_close(bos_self_t *self)
 {
     if (self->in_front) {
@@ -588,6 +593,11 @@ bool bos_xlinx_menu(bos_xlinx_menu_t *menu)
     // Scenes from before a gesture keep arriving after it. Nothing made since the start leaves nothing to wait for.
     menu->answered = v.menu_input == 0 || (from.ack && from.ack->boot == xlinx_link::boot() && from.ack->n >= v.menu_input);
     return true;
+}
+
+void bos_xlinx_press(const char *component)
+{
+    xlinx::Link::press(component, false);
 }
 
 void bos_xlinx_touch(const char *component, const char *gesture, const char *target)

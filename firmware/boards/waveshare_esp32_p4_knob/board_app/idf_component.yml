@@ -16,7 +16,7 @@ dependencies:
     public: true
   # Drivers required by the board definition's display and touch factories.
   espressif/esp_lcd_co5300: "2.0.2"
-  waveshare/esp_lcd_touch_cst9217: "2.0.0"
+  # Its touch driver, esp_lcd_touch_cst9217, is in components: the published one knows one finger.
   espressif/esp_lvgl_adapter:
     version: "0.7.3"
     public: true

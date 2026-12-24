@@ -85,6 +85,7 @@ bos_set_text
 bos_show
 bos_stay
 bos_tones
+bos_two_fingers
 bos_ui_button
 bos_ui_column
 bos_ui_label
@@ -103,6 +104,7 @@ bos_xlinx_menu
 bos_xlinx_notice
 bos_xlinx_notice_opens
 bos_xlinx_panel
+bos_xlinx_press
 bos_xlinx_scene_info
 bos_xlinx_status
 bos_xlinx_touch

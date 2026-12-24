@@ -37,6 +37,7 @@
 #include "home_screen.hpp"
 #include "app_host.hpp"
 #include "control_panel.hpp"
+#include "two_fingers_service.hpp"
 #include "ha_link.hpp"
 #include "updater.hpp"
 #include "app_fonts.hpp"
@@ -230,6 +231,7 @@ extern "C" void app_main(void)
 
     /* Dial steps are delivered under the LVGL lock, so start them once LVGL runs */
     ESP_ERROR_CHECK(dial_service_init());
+    two_fingers::start();
 
     /* Configure GUI lock */
     LvLock::registerCallbacks([](int timeout_ms) {

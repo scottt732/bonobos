@@ -39,6 +39,11 @@ esp_err_t dial_service_attach(dial_step_cb_t cb, void *user_ctx);
  */
 void dial_service_detach(dial_step_cb_t cb, void *user_ctx);
 
+/**
+ * @brief  Milliseconds since the dial moved last, whoever got the steps; UINT32_MAX before it ever did
+ */
+uint32_t dial_service_rested_ms(void);
+
 #ifdef __cplusplus
 }
 #endif

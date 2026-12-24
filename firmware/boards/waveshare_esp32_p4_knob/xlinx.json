@@ -18,6 +18,9 @@
         }
       }
     },
+    { "id": "two_tap", "type": "touch", "input": { "kind": "press", "means": "play" } },
+    { "id": "two_left", "type": "touch", "input": { "kind": "press", "means": "next" } },
+    { "id": "two_right", "type": "touch", "input": { "kind": "press", "means": "previous" } },
     { "id": "menu", "type": "menu", "input": { "kind": "gesture", "gestures": { "open": "menu", "close": "leave" } } }
   ],
   "surfaces": [

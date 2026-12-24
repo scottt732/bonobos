@@ -17,6 +17,7 @@
 #include "esp_timer.h"
 #include "flash_files.hpp"
 #include "dial_service.h"
+#include "two_fingers_service.hpp"
 #include "package.hpp"
 #include "png.h"
 #include "program.hpp"
@@ -143,6 +144,7 @@ private:
     void tick();
     void in_front(bool front);
     static void turn_cb(int steps, void *user);
+    static void two_fingers_cb(TwoFingers::What what, void *user);
 
     std::unique_ptr<Face> _face;
     std::unique_ptr<bos_self_t> _self;           // Outlives the program, which uses it until the end
@@ -230,7 +232,9 @@ void HostedApp::in_front(bool front)
     control_panel::set_menu(front ? _self->menu : control_panel::Menu());
     if (front) {
         dial_service_attach(turn_cb, this);
+        two_fingers::listen(two_fingers_cb, this);
     } else {
+        two_fingers::stop_listening(this);
         dial_service_detach(turn_cb, this);
         control_panel::set_hidden(false);
     }
@@ -241,6 +245,16 @@ void HostedApp::turn_cb(int steps, void *user)
     const HostedApp *hosted = static_cast<HostedApp *>(user);
     if (hosted->app().turn) {
         hosted->app().turn(steps);
+    }
+}
+
+void HostedApp::two_fingers_cb(TwoFingers::What what, void *user)
+{
+    const HostedApp *hosted = static_cast<HostedApp *>(user);
+    // The panel, or the app's own menu, lies over it
+    if (hosted->_self->two_fingers && !control_panel::is_shown()) {
+        hosted->_self->two_fingers(what == TwoFingers::What::Tap ? BOS_TWO_FINGERS_TAP :
+                                   what == TwoFingers::What::Left ? BOS_TWO_FINGERS_LEFT : BOS_TWO_FINGERS_RIGHT);
     }
 }
 

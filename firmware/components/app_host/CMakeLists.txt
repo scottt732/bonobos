@@ -3,7 +3,7 @@ idf_component_register(
     INCLUDE_DIRS "include"
     REQUIRES brookesia_core
     PRIV_REQUIRES app_fonts app_services board_app bootloader_support control_panel dial esp_http_client esp_mm esp_timer flash_files ha_link mbedtls
-        pictures round_ui voice xlinx_core xlinx_icons xlinx_link)
+        pictures round_ui two_fingers voice xlinx_core xlinx_icons xlinx_link)
 
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_SOURCE_DIR}/../sdk")
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-missing-field-initializers)

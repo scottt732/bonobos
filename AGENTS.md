@@ -96,6 +96,8 @@ An unexplained freeze looks like a broken device. Before you use it:
 - `bos_menu` gives an app its own page in the pull-down panel. What it fills in is deleted before the app leaves memory.
 - That page is also deleted when someone goes on to the device's own panel, not only when the panel closes. Delete what
   belongs to it at its `LV_EVENT_DELETE`. Calling `bos_menu` while it is there closes the panel.
+- What counts as a tap or a swipe with two fingers is in `two_fingers/include/two_fingers.hpp`, with a test. LVGL gets one finger or none,
+  never two. The touch driver is ours (`esp_lcd_touch_cst9217`), as the published one reads one finger.
 - What counts as a pull from the top edge is in `control_panel/pull.hpp`, with a test. Try changes there on the device too:
   swipe sideways and down in an app, close below the edge.
 - The glass behind the panel is one blurred picture taken when the pull starts (0.1 s). Don't blur per frame.

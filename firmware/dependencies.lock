@@ -239,7 +239,7 @@ dependencies:
       require: private
       version: '>=4.4.2'
     source:
-      registry_url: https://components.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
     version: 1.2.1
   espressif/esp_lv_decoder:
@@ -547,20 +547,6 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 9.5.0
-  waveshare/esp_lcd_touch_cst9217:
-    component_hash: f755f8e3ae61df23413256a6a447e367a4b844538229c183ff0e89dbbdc15319
-    dependencies:
-    - name: espressif/esp_lcd_touch
-      registry_url: https://components.espressif.com
-      require: public
-      version: ^1.1.0
-    - name: idf
-      require: private
-      version: '>=4.4.2'
-    source:
-      registry_url: https://components.espressif.com/
-      type: service
-    version: 2.0.0
   waveshare/waveshare_boards:
     component_hash: 4b25abe2b161bf34d18feb233f39a7f3d770e70539b8359576ff325bfb60e98d
     dependencies:
@@ -585,6 +571,7 @@ direct_dependencies:
 - espressif/esp_board_manager
 - espressif/esp_codec_dev
 - espressif/esp_lcd_co5300
+- espressif/esp_lcd_touch
 - espressif/esp_lvgl_adapter
 - espressif/esp_mmap_assets
 - espressif/esp_new_jpeg
@@ -596,8 +583,7 @@ direct_dependencies:
 - idf
 - joltwallet/littlefs
 - lvgl/lvgl
-- waveshare/esp_lcd_touch_cst9217
 - waveshare/waveshare_boards
-manifest_hash: f00cf1037afe92678265072233d2e04a867665d10eb8c970149bb3e52eb72d65
+manifest_hash: ec3535630a3af9391e5b0222a40bd1f815f40167fe77c1b6ba38743fbbdde6f8
 target: esp32p4
 version: 3.0.0

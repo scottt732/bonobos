@@ -42,7 +42,7 @@ set(software_licenses
     "KISS FFT|espressif__esp-tflite-micro|third_party/kissfft/COPYING"
     "TinyUSB|espressif__tinyusb|LICENSE"
     "Touch|espressif__esp_lcd_touch|license.txt"
-    "Touch driver|waveshare__esp_lcd_touch_cst9217|license.txt"
+    "Touch driver|esp_lcd_touch_cst9217|license.txt"
     "USB audio|usb_device_uac|license.txt"
     "USB host|espressif__usb|LICENSE"
     "USB host audio|espressif__usb_host_uac|LICENSE"

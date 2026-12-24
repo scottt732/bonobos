@@ -65,6 +65,11 @@ esp_lcd_panel_handle_t board_display_get_panel_handle(void);
 esp_lcd_touch_handle_t board_display_get_touch_handle(void);
 lv_indev_t *board_display_get_input_dev(void);
 
+/** Gets each reading of the glass before LVGL does, in LVGL's task. Returns true to keep it from LVGL, which then drops what
+ * the touch had begun. It must not touch any widget. */
+typedef bool (*board_touch_watch_t)(const esp_lcd_touch_point_data_t *points, int count);
+void board_touch_watch(board_touch_watch_t watch);
+
 /* Audio codec primitives; applications go through the audio service instead */
 esp_err_t board_audio_init(void);
 esp_err_t board_audio_mute_set(bool enable);

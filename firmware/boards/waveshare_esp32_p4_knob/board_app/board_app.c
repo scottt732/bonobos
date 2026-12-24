@@ -56,6 +56,34 @@ i2c_master_bus_handle_t board_i2c_get_handle(void)
     return bus;
 }
 
+static board_touch_watch_t s_touch_watch;
+
+void board_touch_watch(board_touch_watch_t watch)
+{
+    s_touch_watch = watch;
+}
+
+static esp_err_t read_touch(esp_lcd_touch_handle_t touch, esp_lcd_touch_point_data_t *points, uint8_t *count,
+                            uint8_t max_count, void *user_ctx)
+{
+    (void)user_ctx;
+    esp_err_t ret = esp_lcd_touch_read_data(touch);
+    if (ret == ESP_OK) {
+        ret = esp_lcd_touch_get_data(touch, points, count, max_count);
+    }
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    const board_touch_watch_t watch = s_touch_watch;
+    if (watch && watch(points, *count)) {
+        if (lv_indev_get_state(s_indev) == LV_INDEV_STATE_PRESSED) {
+            lv_indev_wait_release(s_indev);     // No tap, no long press
+        }
+        *count = 0;
+    }
+    return ESP_OK;
+}
+
 lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg, void (*before_first_frame)(void))
 {
     ESP_RETURN_ON_FALSE(cfg && s_lcd && s_touch, NULL, TAG, "board_app_init() must run first");
@@ -79,7 +107,8 @@ lv_display_t *board_display_start(const esp_lv_adapter_config_t *cfg, void (*bef
     lv_display_t *disp = esp_lv_adapter_register_display(&disp_cfg);
     ESP_RETURN_ON_FALSE(disp, NULL, TAG, "Register display failed");
 
-    const esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, s_touch->touch_handle);
+    esp_lv_adapter_touch_config_t touch_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, s_touch->touch_handle);
+    touch_cfg.callbacks.custom_touch_read = read_touch;
     s_indev = esp_lv_adapter_register_touch(&touch_cfg);
     ESP_RETURN_ON_FALSE(s_indev, NULL, TAG, "Register touch failed");
 

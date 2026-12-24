@@ -83,6 +83,25 @@ static bool top_listener(dial_listener_t *out)
     return found;
 }
 
+static portMUX_TYPE s_moved_lock = portMUX_INITIALIZER_UNLOCKED;
+static int64_t s_moved_us = -1;
+
+static void note_movement(void)
+{
+    taskENTER_CRITICAL(&s_moved_lock);
+    s_moved_us = esp_timer_get_time();
+    taskEXIT_CRITICAL(&s_moved_lock);
+}
+
+uint32_t dial_service_rested_ms(void)
+{
+    taskENTER_CRITICAL(&s_moved_lock);
+    const int64_t moved = s_moved_us;
+    taskEXIT_CRITICAL(&s_moved_lock);
+    const int64_t rested = (esp_timer_get_time() - moved) / 1000;
+    return moved < 0 || rested > UINT32_MAX ? UINT32_MAX : (uint32_t)rested;
+}
+
 static void deliver(int steps)
 {
     ESP_LOGI(TAG, "Dial %+d", steps);
@@ -147,6 +166,7 @@ static void dial_task(void *arg)
         wait = confirm_pins(&steps);
         // Detents confirmed together, or while the UI was busy, arrive as one movement
         if (steps != 0) {
+            note_movement();
             // Clicks for every detent, whoever listens, before waiting for the UI
             haptic_dial_tick();
             deliver(steps);
