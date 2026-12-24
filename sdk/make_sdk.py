@@ -77,6 +77,7 @@ def main():
 
     for name in FILES:
         shutil.copyfile(HERE / name, args.out / name)
+    shutil.copytree(HERE / "kit", args.out / "kit", ignore=shutil.ignore_patterns("test", "pictures", "CMakeLists.txt", ".*"))
     shutil.copyfile(HERE.parent / "tools" / "bonobos.py", args.out / "bonobos.py")
     shutil.copyfile(args.exports, args.out / "exports.txt")
     shutil.copyfile(HERE.parent / "LICENSE", args.out / "LICENSE")

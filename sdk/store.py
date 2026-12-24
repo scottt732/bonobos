@@ -40,6 +40,7 @@ COMMON = ["-fPIC", "-Os", "-g", "-Wall", "-Wextra", "-Werror", "-fvisibility=hid
 CPP = ["-std=gnu++23", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fuse-cxa-atexit",
        "-fvisibility-inlines-hidden"]
 IMAGE_SIDE = 112
+USES_KIT = re.compile(r'^\s*#\s*include\s*"kit/', re.MULTILINE)
 
 
 class StoreError(Exception):
@@ -112,14 +113,17 @@ def build(source, out, tool, sdk, key):
     code = sorted(path for path in (source / "src").rglob("*") if path.suffix in (".c", ".cpp"))
 
     def compile_one(path):
-        to = objects / (path.relative_to(source).as_posix().replace("/", "_") + ".o" if path.is_relative_to(source) else path.name + ".o")
+        to = objects / (path.relative_to(source).as_posix().replace("/", "_") + ".o" if path.is_relative_to(source) else f"sdk_{path.name}.o")
         is_c = path.suffix == ".c"
         run(str(tool).removesuffix("g++") + ("gcc" if is_c else "g++"), *options, *COMMON, *([] if is_c else CPP), *includes,
             f"-ffile-prefix-map={source.parent.parent}=.", f"-ffile-prefix-map={SDK}=sdk", "-c", path, "-o", to)
         return to
 
+    # Only what the app uses of the kit stays in it: see --gc-sections
+    kit = sorted((SDK / "kit" / "src").glob("*.cpp")) if any(USES_KIT.search(path.read_text()) for path in (source / "src").rglob("*")
+                                                             if path.suffix in (".cpp", ".hpp", ".h")) else []
     with ThreadPoolExecutor() as pool:
-        compiled = list(pool.map(compile_one, [*code, SDK / "runtime.cpp"]))
+        compiled = list(pool.map(compile_one, [*code, *kit, SDK / "runtime.cpp"]))
     for name in ("app.json", "icon.png"):
         shutil.copyfile(source / name, package / name)
     for name in FOLDERS:
@@ -268,7 +272,7 @@ def main():
         return
     if args.command == "test":
         failed = [path.parent.parent.name for path in sorted(root.glob("apps/*/test/run.sh"))
-                  if subprocess.run(["sh", path]).returncode != 0]
+                  if subprocess.run(["sh", path], env={**os.environ, "BONOBOS_SDK": str(SDK)}).returncode != 0]
         if failed:
             raise StoreError("Failed: " + ", ".join(failed))
         return
