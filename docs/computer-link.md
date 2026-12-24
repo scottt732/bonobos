@@ -65,6 +65,8 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
   With an MQTT broker on this computer: `--own-port 8000 --own-port 1883`.
 - A connection that is silent both ways for 15 minutes is ended.
 - *Install* in Settings > System > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
+- The xlinx app on a Mac has a switch for it, with this `tether.py` (`apps/mac/cable` there), and lets a device reach only its broker and
+  the engine unless told otherwise. It lets go of the cable while `tools/bonobos.py` runs, which says so in `~/.config/bonobos/cable-wanted`.
 - When it ends, connections that were open through it only end by their own timeouts.
 - A 6 MB download ran at 188 KB/s, with the broker connected all the while. No other program can use the cable at the same time, and the device tells other computers to wait.
 

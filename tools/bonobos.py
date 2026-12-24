@@ -20,6 +20,7 @@ docs/computer-link.md.
 """
 
 import argparse
+import atexit
 import contextlib
 import getpass
 import glob
@@ -45,6 +46,7 @@ FIRMWARE = BUILD / "bonobos.bin"
 FILES = BUILD / "apps_files"
 APPS = BUILD / "apps"                       # <id>/package, see sdk/sdk.cmake
 REMEMBERED = Path.home() / ".config" / "bonobos" / "computer.json"
+WANTED = REMEMBERED.with_name("cable-wanted")
 SYNCED = ("fonts", "licenses", "wakewords") # Folders that end up the same as in the build
 KEPT = ("config.json", "stores.json", "apps", "data")      # What the device puts on the app flash itself
 OFFSET, SIZE, BLOCK = 0x1100000, 15 * 1024 * 1024, 4096
@@ -73,6 +75,13 @@ def say(text):
 
 # Connections
 
+def want_cable():
+    """The xlinx app, which may share this computer's network over the cable, lets go of it while this program runs"""
+    WANTED.parent.mkdir(parents=True, exist_ok=True)
+    WANTED.write_text(str(os.getpid()))
+    atexit.register(WANTED.unlink, missing_ok=True)
+
+
 class Cable:
     def __init__(self, port):
         import termios
@@ -83,10 +92,15 @@ class Cable:
         self.serial.port, self.serial.baudrate, self.serial.timeout = port, 115200, 0
         self.serial.dtr = self.serial.rts = True
         self.serial.exclusive = True        # Two programs would take each other's messages
-        try:
-            self.serial.open()
-        except serial.SerialException as error:
-            raise DeviceError(f"Can't open {port}: {error}") from error
+        want_cable()
+        until = time.monotonic() + (4 if os.path.exists(port) else 0)
+        while not self.serial.is_open:
+            try:
+                self.serial.open()
+            except serial.SerialException as error:
+                if time.monotonic() > until:
+                    raise DeviceError(f"Can't open {port}: {error}") from error
+                time.sleep(0.2)
         settings = termios.tcgetattr(self.serial.fd)
         settings[2] &= ~termios.HUPCL
         termios.tcsetattr(self.serial.fd, termios.TCSANOW, settings)
