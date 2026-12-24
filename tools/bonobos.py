@@ -392,8 +392,8 @@ def wakeword(args):
         for number, path in enumerate((about, model)):      # The model last, as it is what counts
             device.show("Adding a wake word", model.stem, number * 50)
             device.transfer("put", path.read_bytes(), number * 50, number * 50 + 50, path=f"wakewords/{path.name}")
-        device.close("Done", "Pick it in Settings > Wake word.")
-    say(f"Added {model.stem}. Pick it in Settings > Wake word.")
+        device.close("Done", "Pick it in Settings > Voice.")
+    say(f"Added {model.stem}. Pick it in Settings > Voice.")
 
 
 def log(args):

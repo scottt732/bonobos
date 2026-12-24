@@ -527,6 +527,11 @@ std::string address()
     return s_address;
 }
 
+std::string mac()
+{
+    return s_identity.mac;     // Never changes after start()
+}
+
 bool actions_answered()
 {
     std::lock_guard<std::mutex> lock(s_mutex);

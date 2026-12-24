@@ -59,8 +59,9 @@ and what can be done with them in the menu that is pulled down from the top. It 
 
 ## Home Assistant
 
-The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, allow it
-under "Allow the device to perform Home Assistant actions". No token or password is stored on the device.
+The device shows up in Home Assistant by itself, through its ESPHome integration. For apps that run actions, and to
+choose the assistant on the device, allow it under "Allow the device to perform Home Assistant actions". No token or
+password is stored on the device.
 
 It tells Home Assistant the name of its Wi-Fi network and the signal strength, under Diagnostic. The signal is only sent when
 it changed by 5 dB or more, at most once a minute, and Home Assistant keeps no long-term statistics of it.
@@ -75,9 +76,10 @@ it changed by 5 dB or more, at most once a minute, and Home Assistant keeps no l
   network is slow.
 - Settings > Appearance has wallpapers and fonts. Add your own on the memory card, in `pictures` (JPEG, PNG) and `fonts`
   (`.ttf`, `.otf`). If the device crashes within 10 seconds of starting with a new font, it goes back to the built-in one.
-- Settings > Wake word picks up to three words that make the device listen. It finds them by itself and sends no sound
-  anywhere until then. Add your own on the memory card, in `wakewords`: a
-  [microWakeWord](https://github.com/kahrendt/microWakeWord) model (`.tflite`) and its `.json` with the same name.
+- Settings > Voice picks who answers in Home Assistant, and up to three wake words that make the device listen. It finds
+  them by itself and sends no sound anywhere until then. [More about talking to it](docs/voice.md).
+  Add your own on the memory card, in `wakewords`: a [microWakeWord](https://github.com/kahrendt/microWakeWord) model
+  (`.tflite`) and its `.json` with the same name.
   Or send it from a computer: `tools/bonobos.py wakeword <file.tflite>`.
   With [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) kiosks on the same network that have "wake word
   arbitration" on, only the device that heard the word best answers. It needs the same wake word on all of them.
