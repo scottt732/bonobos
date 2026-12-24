@@ -164,6 +164,15 @@ static void damaged_scenes()
     CHECK(s && s->rows && s->rows->items.size() == 2 && s->rows->last_index() == 1);
     s = state_with(R"({"type":"panel","entries":[],"selected_index":0,"notice":{"id":"1"}})");
     CHECK(s && s->panel && s->panel->selected_index == -1 && !s->notice);
+    CHECK(s && !s->waiting);
+    s = state_with(R"({"type":"panel","entries":[],"notice":{"id":"1","text":"Hi","ok":true,"opens":"@messages"},"waiting":{"count":2,"urgent":true,"opens":"@messages"}})");
+    CHECK(s && s->notice && s->notice->opens == "@messages");
+    CHECK(s && s->waiting && s->waiting->count == 2 && s->waiting->urgent && s->waiting->opens == "@messages");
+    for (const char *scene : {R"({"type":"panel","entries":[],"waiting":7})", R"({"type":"panel","entries":[],"waiting":{"count":"many"}})",
+                              R"({"type":"panel","entries":[],"waiting":{"count":-1}})"}) {
+        s = state_with(scene);
+        CHECK(s && s->panel && !s->waiting);
+    }
     s = state_with(R"({"type":"panel","entries":"none"})");
     CHECK(s && s->panel && s->panel->entries.empty());
 }

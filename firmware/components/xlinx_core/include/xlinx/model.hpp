@@ -124,6 +124,14 @@ struct Notice {
     std::string id;
     std::string text;
     bool ok = true;
+    std::string opens = {};         // The target of a tap on it, for as long as it is there. Empty: a tap on it does nothing.
+};
+
+// Apps have something to tell that nobody has answered: a small sign over any scene
+struct Waiting {
+    int count = 0;
+    bool urgent = false;
+    std::string opens;              // The target of a tap on the sign, or empty
 };
 
 } // namespace xlinx

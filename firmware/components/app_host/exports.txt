@@ -101,6 +101,7 @@ bos_xlinx_item_mark
 bos_xlinx_list
 bos_xlinx_menu
 bos_xlinx_notice
+bos_xlinx_notice_opens
 bos_xlinx_panel
 bos_xlinx_scene_info
 bos_xlinx_status
@@ -108,6 +109,7 @@ bos_xlinx_touch
 bos_xlinx_trouble
 bos_xlinx_turn
 bos_xlinx_value
+bos_xlinx_waiting
 calloc
 ceil
 ceilf

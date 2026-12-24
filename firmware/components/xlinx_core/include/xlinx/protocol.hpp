@@ -46,6 +46,7 @@ struct DeviceState {
     std::optional<Panel> panel;
     std::optional<Value> value;
     std::optional<Notice> notice;
+    std::optional<Waiting> waiting;
     std::optional<Menu> menu;
 
     // Something this SDK can draw

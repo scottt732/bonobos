@@ -195,11 +195,21 @@ std::optional<Value> value_of(const cJSON *scene)
 std::optional<Notice> notice_of(const cJSON *scene)
 {
     const cJSON *notice = cJSON_GetObjectItemCaseSensitive(scene, "notice");
-    Notice n{text_of(notice, "id"), text_of(notice, "text"), bool_of(notice, "ok")};
+    Notice n{text_of(notice, "id"), text_of(notice, "text"), bool_of(notice, "ok"), text_of(notice, "opens")};
     if (n.id.empty() || n.text.empty()) {
         return std::nullopt;
     }
     return n;
+}
+
+std::optional<Waiting> waiting_of(const cJSON *scene)
+{
+    const cJSON *waiting = cJSON_GetObjectItemCaseSensitive(scene, "waiting");
+    Waiting w{int_of(waiting, "count", 0), bool_of(waiting, "urgent"), text_of(waiting, "opens")};
+    if (w.count < 1) {
+        return std::nullopt;
+    }
+    return w;
 }
 
 std::optional<Menu> menu_of(const cJSON *scene)
@@ -270,6 +280,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
         state.of = text_of(scene, "of");
         state.subject = text_of(scene, "subject");
         state.notice = notice_of(scene);
+        state.waiting = waiting_of(scene);
         state.menu = menu_of(scene);
     } else {
         state.unreadable = true;

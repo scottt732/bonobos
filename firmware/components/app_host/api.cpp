@@ -551,6 +551,30 @@ bool bos_xlinx_notice(bos_xlinx_notice_t *notice)
     return true;
 }
 
+bool bos_xlinx_notice_opens(char target[64])
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    std::memset(target, 0, 64);
+    if (!s.notice || s.notice->opens.empty() || s.notice->opens.size() >= 64) {
+        return false;                   // Cut, it would be another one
+    }
+    std::memcpy(target, s.notice->opens.data(), s.notice->opens.size());
+    return true;
+}
+
+bool bos_xlinx_waiting(bos_xlinx_waiting_t *waiting)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *waiting = {};
+    if (!s.waiting) {
+        return false;
+    }
+    waiting->count = s.waiting->count;
+    waiting->urgent = s.waiting->urgent;
+    copy_whole(waiting->opens, s.waiting->opens);
+    return true;
+}
+
 bool bos_xlinx_menu(bos_xlinx_menu_t *menu)
 {
     const xlinx::LinkState::View &v = xlinx_view();

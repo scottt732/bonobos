@@ -26,6 +26,7 @@ Since API 7 it can also say why there is no connection (`bos_xlinx_trouble`).
 
 Since API 8 an app has the pictures of [Phosphor Icons](https://phosphoricons.com), by name (`bos_icon`, `bos_font_icons`).
 Since API 9 it can draw which pictures of a gallery are picked or set aside (`bos_xlinx_item_mark`).
+Since API 10 it can open a message that an app has for the person (`bos_xlinx_waiting`, `bos_xlinx_notice_opens`).
 
 ## Folders
 

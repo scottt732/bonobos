@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 9                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 10                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -329,6 +329,22 @@ typedef struct {
 /* Read it whenever bos_xlinx_status_t's version changes. A tap on a picture with has_state does nothing unless the app has
  * read the marks of what it shows: the person couldn't see what the tap changed. */
 bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark);
+
+/*
+ * Since version 10
+ */
+
+/* The target of a tap on the notice, as of bos_xlinx_notice(). Then draw it as something to press, for as long as there
+ * is a notice. False: there is nothing to open, and a tap on it should do nothing. */
+bool bos_xlinx_notice_opens(char target[64]);
+
+/* Apps have something to tell that nobody has answered, whatever the scene shows. False when they don't. */
+typedef struct {
+    int count;
+    bool urgent;
+    char opens[64];                 /* The target of a tap on a sign that says so. Empty: a tap can't open it. */
+} bos_xlinx_waiting_t;
+bool bos_xlinx_waiting(bos_xlinx_waiting_t *waiting);
 
 #ifdef __cplusplus
 }
