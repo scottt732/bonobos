@@ -374,4 +374,6 @@ extern "C" void app_main(void)
             }
         }).detach();
     }
+
+    ESP_UTILS_LOGI("Of the main task's stack, %u bytes were never used", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
 }
