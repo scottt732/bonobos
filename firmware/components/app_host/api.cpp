@@ -318,11 +318,13 @@ void bos_ui_set_enabled(lv_obj_t *control, bool enabled)
 // This copy needs no lock of its own: apps are only called with the display lock held, also from the dial's task.
 // What is read within one tick may come from different versions; the next tick puts that right.
 static xlinx::LinkState::View s_xlinx;
+static bool s_xlinx_stale = true;
 
 static const xlinx::LinkState::View &xlinx_view()
 {
-    if (xlinx::Link::version() != s_xlinx.version) {
+    if (s_xlinx_stale || xlinx::Link::version() != s_xlinx.version) {
         s_xlinx = xlinx::Link::view();
+        s_xlinx_stale = false;
     }
     return s_xlinx;
 }
@@ -419,12 +421,11 @@ bool bos_xlinx_item(int index, bos_xlinx_item_t *item)
     return true;
 }
 
-static bool s_marks_read = false;       // The app draws them, so a tap may change one
+static uint32_t s_marks_version = 0;     // Of the view whose marks an app has read, so it draws them and a tap may change one
 
 bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark)
 {
     const xlinx::DeviceState &s = xlinx_view().state;
-    s_marks_read = true;
     *mark = {};
     if (index < 0) {
         return false;
@@ -437,6 +438,7 @@ bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark)
     if (!s.gallery || at >= s.gallery->items.size()) {
         return false;
     }
+    s_marks_version = s_xlinx.version;
     const xlinx::GalleryItem &from = s.gallery->items[at];
     mark->has_state = from.on.has_value();
     mark->on = from.on.value_or(false);
@@ -568,8 +570,8 @@ void bos_xlinx_touch(const char *component, const char *gesture, const char *tar
 {
     if (component && gesture) {
         // Of what the app read last, which is what the person saw
-        const bool on_picture = s_marks_read && (!target || !*target) && std::strcmp(component, "screen_touch") == 0;
+        const bool on_picture = s_marks_version == s_xlinx.version && (!target || !*target) && std::strcmp(component, "screen_touch") == 0;
         xlinx::Link::gesture(component, gesture, target ? target : "", on_picture ? s_xlinx.marked_item() : "");
-        s_xlinx.version = 0;        // bos_xlinx_menu() needs its number, which alone doesn't raise the version
+        s_xlinx_stale = true;       // bos_xlinx_menu() needs its number, which alone doesn't raise the version
     }
 }

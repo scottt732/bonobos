@@ -326,8 +326,8 @@ typedef struct {
     char state[16];                 /* How the app behind it reads it: "active", "pending", "recording", "waiting",
                                        "failed", "done", "aside" or "empty". Mostly empty. */
 } bos_xlinx_item_mark_t;
-/* Read it for every picture that you draw. A tap on one with has_state does nothing in an app that never reads it: the
- * person couldn't see what it changed. */
+/* Read it whenever bos_xlinx_status_t's version changes. A tap on a picture with has_state does nothing unless the app has
+ * read the marks of what it shows: the person couldn't see what the tap changed. */
 bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark);
 
 #ifdef __cplusplus
