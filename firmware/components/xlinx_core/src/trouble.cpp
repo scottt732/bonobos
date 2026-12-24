@@ -59,8 +59,11 @@ const char *trouble_of(const Failure &f, bool has_login)
     case codes::TOO_LATE: return "network.silent";
     case codes::HANDSHAKE_TOO_LATE: return "tls.other";
     // What came back wasn't TLS at all, or it was and something else was wrong
-    case codes::HANDSHAKE_FAILED: return f.tls_error == codes::NOT_TLS ? "tls.not_spoken" : "tls.other";
+    case codes::HANDSHAKE_FAILED:
+        return f.tls_error == codes::NOT_TLS ? "tls.not_spoken" : f.tls_error == codes::NO_KNOWN_ISSUER ? "tls.unknown_issuer" : "tls.other";
     case codes::CLOSED: return "broker.closed";
+    // Nothing went wrong with the connection: the library didn't understand the first words of the answer
+    case 0: return f.socket_error == 0 ? "broker.not_mqtt" : f.socket_error == ECONNRESET ? "broker.closed" : about_network(f.socket_error);
     default: return f.socket_error == ECONNRESET ? "broker.closed" : about_network(f.socket_error);
     }
 }

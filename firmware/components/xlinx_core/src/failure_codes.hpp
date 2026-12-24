@@ -15,6 +15,7 @@ constexpr int HANDSHAKE_TOO_LATE = 0x8009;
 constexpr int HANDSHAKE_FAILED = 0x801A;
 
 constexpr int NOT_TLS = 0x7200;
+constexpr int NO_KNOWN_ISSUER = 0x3000;      // ESP-IDF's bundle gives up with this, and then has no flags
 
 constexpr uint32_t EXPIRED = 0x01;
 constexpr uint32_t OTHER_NAME = 0x04;

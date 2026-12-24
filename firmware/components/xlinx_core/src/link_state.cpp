@@ -47,14 +47,16 @@ std::vector<std::string> LinkState::subscriptions() const
 
 void LinkState::on_disconnected()
 {
-    _connected = false;
+    const bool was_in = std::exchange(_connected, false);
     _old = true;
     _engines.clear();   // If one is cleared while we are away, nothing comes to say so
     _ready.clear();
     _beside.clear();
     _merger = StepMerger();
     _selection.forget_turns();
-    changed();
+    if (was_in) {                           // Each try that fails ends here, too
+        changed();
+    }
 }
 
 void LinkState::on_trouble(const char *key)

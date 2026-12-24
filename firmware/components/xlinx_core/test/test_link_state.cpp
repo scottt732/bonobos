@@ -378,6 +378,7 @@ static void a_trouble_is_kept_until_it_is_over()
     const auto view = link.view(0);
     CHECK(view.trouble && std::string(view.trouble->title) == "The broker refused the sign-in");
     link.on_trouble("login.refused");       // the next try
+    link.on_disconnected();
     CHECK(link.version(0) == view.version);
     link.on_connected();
     CHECK(!link.view(0).trouble && link.version(0) != view.version);

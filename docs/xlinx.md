@@ -36,8 +36,8 @@ what else is needed.
 ## When it doesn't connect
 
 The app `xlinx` says why, such as "The broker refused the sign-in", and what to do about it. `tools/bonobos.py log` has the
-same in short: `xlinx: login.refused`. The device tries again every few seconds, but after a refused sign-in only every five
-minutes, because some brokers shut out an account after too many wrong ones. New settings restart it, so they count at once.
+same in short: `xlinx: login.refused`. The device tries again every few seconds, but after a refused sign-in only every half
+minute or when you touch it, because some brokers shut out an account after too many wrong ones. New settings restart it, so they count at once.
 
 It has no date to compare a certificate with, so it doesn't notice one that ran out.
 

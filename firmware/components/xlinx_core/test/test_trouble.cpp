@@ -56,10 +56,13 @@ int main()
     expect("network.silent", network(codes::TOO_LATE));
     expect("broker.closed", network(codes::CLOSED));
     expect("broker.closed", network(0, ECONNRESET));
-    expect("network.unknown", {});
+    expect("broker.not_mqtt", {});
+    expect("network.unknown", network(0, EIO));
+    expect("network.unknown", network(0x8003));
     expect("tls.not_spoken", tls(codes::NOT_TLS));
     expect("tls.other", tls(0x7280));
-    expect("tls.unknown_issuer", tls(0x3000, codes::NOT_TRUSTED));
+    expect("tls.unknown_issuer", tls(0x2700, codes::NOT_TRUSTED));
+    expect("tls.unknown_issuer", tls(codes::NO_KNOWN_ISSUER));
     expect("tls.wrong_name", tls(0x2700, codes::NOT_TRUSTED | codes::OTHER_NAME));
     if (find_trouble("nothing") || find_trouble(nullptr)) {
         ++failures;
