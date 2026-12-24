@@ -391,6 +391,34 @@ static void test_broker()
     tap("Restart");
     sim::run(700);
     CHECK(s_restarts == 1 && s_config["xlinx.uri"] == "mqtt://10.1.1.5:1884" && s_config["xlinx.password"] == "hunter2");
+
+    // To another broker the saved login doesn't go, and back at the old address it is there again
+    tap("Address");
+    tap(LV_SYMBOL_BACKSPACE);
+    tap(LV_SYMBOL_BACKSPACE);
+    tap(LV_SYMBOL_BACKSPACE);
+    tap(LV_SYMBOL_BACKSPACE);
+    tap(LV_SYMBOL_BACKSPACE);
+    type("6");
+    tap("Done");
+    CHECK(shown("10.1.1.56") && !shown("knob") && !shown("Set") && shown("type its user name and password"));
+    picture("broker-other");
+    tap("Address");
+    tap(LV_SYMBOL_BACKSPACE);
+    tap("Done");
+    CHECK(shown("knob") && shown("Set") && !shown("type its user name and password"));
+    tap("Address");
+    type("6");
+    tap("Done");
+    tap("Password");
+    type("b");
+    tap("Done");
+    CHECK(shown("Set") && !shown("type its user name and password"));
+    tap("Restart and use");
+    tap("Restart");
+    sim::run(700);
+    // The restart of this test returns, so its timer goes on counting
+    CHECK(s_restarts > 1 && s_config["xlinx.uri"] == "mqtt://10.1.1.56" && s_config["xlinx.username"].empty() && s_config["xlinx.password"] == "b");
 }
 
 int main(int argc, char **argv)

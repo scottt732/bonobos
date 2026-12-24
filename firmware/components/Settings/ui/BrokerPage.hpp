@@ -10,7 +10,8 @@ namespace esp_brookesia::apps {
 /**
  * @brief How the device reaches xlinx: the address of the broker, a name and a password
  *
- * What is typed here is kept until the page closes, and saved together with a restart.
+ * What is typed here is kept until the page closes, and saved together with a restart. The saved login is only for the
+ * broker it was saved for: otherwise whoever holds the device could send it to one of their own, and read it there.
  */
 class BrokerPage: public SettingsPage {
 public:
@@ -38,6 +39,7 @@ private:
     const char *(*_busy)();
     Login _saved, _typed;
     Field _field = ADDRESS;             // The one that is being typed
+    bool _own[FIELDS] = {};             // Typed since the page was opened
     lv_obj_t *_root = nullptr;
     lv_obj_t *_column = nullptr;
     lv_obj_t *_status = nullptr;

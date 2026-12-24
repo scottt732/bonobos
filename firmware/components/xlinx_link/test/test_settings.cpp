@@ -36,6 +36,10 @@ int main()
     CHECK(address_of("mqtt://me:p@ss@broker:1") == "broker:1");
     CHECK(address_of("").empty());
 
+    CHECK(same_broker("mqtt://me:pw@Broker.local:1883", "mqtt://broker.local:1884"));
+    CHECK(same_broker("mqtt://broker", "mqtts://broker:8883") && !same_broker("mqtts://broker", "mqtt://broker"));
+    CHECK(!same_broker("mqtt://10.0.0.5", "mqtt://10.0.0.50") && !same_broker("mqtt://10.0.0.5", "") && same_broker("", ""));
+
     CHECK(allowed_key("xlinx.password") && allowed_key("xlinx.prefix"));
     CHECK(!allowed_key("wallpaper") && !allowed_key("xlinx.") && !allowed_key("xlinx.uri.x"));
 

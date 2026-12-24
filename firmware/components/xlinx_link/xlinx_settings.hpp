@@ -27,6 +27,9 @@ std::optional<std::string> uri_from(const std::string &typed);
 // The other way round, for a person to read: without mqtt:// and without a name and password
 std::string address_of(const std::string &uri);
 
+// True if a login saved for one address may go to the other: the same host, and encrypted if it was before
+bool same_broker(const std::string &saved, const std::string &other);
+
 // The only keys a computer may set through host_link
 bool allowed_key(const std::string &key);
 

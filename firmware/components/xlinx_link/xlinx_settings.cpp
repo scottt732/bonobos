@@ -78,6 +78,22 @@ std::string address_of(const std::string &uri)
     return (secure ? SECURE : "") + rest;
 }
 
+static std::string host_of(const std::string &uri)
+{
+    std::string rest = address_of(uri);
+    if (starts(rest, SECURE)) {
+        rest.erase(0, std::string(SECURE).size());
+    }
+    rest.erase(std::min(rest.find(':'), rest.size()));
+    std::transform(rest.begin(), rest.end(), rest.begin(), [](unsigned char c) { return std::tolower(c); });
+    return rest;
+}
+
+bool same_broker(const std::string &saved, const std::string &other)
+{
+    return host_of(saved) == host_of(other) && (starts(other, SECURE) || !starts(saved, SECURE));
+}
+
 bool allowed_key(const std::string &key)
 {
     for (const char *allowed : KEYS) {

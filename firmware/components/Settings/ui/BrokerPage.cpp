@@ -1,5 +1,8 @@
 #include "BrokerPage.hpp"
 
+#include <algorithm>
+#include <iterator>
+
 #include "esp_system.h"
 #include "notice.hpp"
 #include "os_config.hpp"
@@ -51,6 +54,7 @@ void BrokerPage::open(lv_obj_t *root)
 {
     _root = root;
     _saved = _typed = saved();
+    std::fill(std::begin(_own), std::end(_own), false);
     _column = round_ui::create_column(root);
     _status = round_ui::create_note(_column);
     for (int i = 0; i < FIELDS; i++) {
@@ -167,6 +171,13 @@ void BrokerPage::typed(const std::string &text)
             fail("That can't be an address. Type it like 10.0.0.5 or broker.local:1883.");
         }
     }
+    _own[_field] = true;
+    const bool same = xlinx_link::same_broker(_saved.values[ADDRESS], _typed.values[ADDRESS]);
+    for (const Field field : {NAME, PASSWORD}) {
+        if (!_own[field]) {
+            _typed.values[field] = same ? _saved.values[field] : "";
+        }
+    }
     show();
 }
 
@@ -201,6 +212,9 @@ void BrokerPage::refresh()
     std::string text;
     if (_typed != _saved) {
         text = "Changed, but not in use yet.";
+        if (!_saved.values[PASSWORD].empty() && _typed.values[PASSWORD].empty() && !_own[PASSWORD]) {
+            text += "\nThis is another broker, so type its user name and password.";
+        }
     } else if (_saved.values[ADDRESS].empty()) {
         text = "Not set up.";
     } else if (now.trouble) {
@@ -223,7 +237,7 @@ void BrokerPage::restart()
         fail(why);
         return;
     }
-    for (int i = 0; i < FIELDS; i++) {
+    for (const Field i : {PASSWORD, NAME, ADDRESS}) {        // The address last: if one fails, no old login goes to a new broker
         if (_typed.values[i] != _saved.values[i] && !os_config::set(KEYS[i], _typed.values[i])) {
             fail("This can't be saved.");
             return;
