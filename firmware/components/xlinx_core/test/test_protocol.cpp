@@ -197,7 +197,10 @@ static void capabilities()
     CHECK(std::string(cJSON_GetStringValue(cJSON_GetObjectItem(metadata, "device_id"))) == "knob-3f2a");
     cJSON_Delete(components);
     cJSON_Delete(surfaces);
+    CHECK(!cJSON_GetObjectItem(metadata, "trusts"));
     cJSON_Delete(metadata);
+    auto trusting = capabilities_from_board(board.data(), board.size(), "knob-3f2a", "4d5e");
+    CHECK(trusting && trusting->metadata.find("\"trusts\":\"4d5e\"") != std::string::npos);
     CHECK(!capabilities_from_board("{\"components\":[]}", 17, "x"));   // no surfaces
 }
 

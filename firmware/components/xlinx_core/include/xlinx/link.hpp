@@ -12,6 +12,8 @@ struct LinkSettings {
     std::string uri;                // mqtt://host:1883 or mqtts://…
     std::string username;
     std::string password;
+    std::string certificate{};      // In PEM: the only one to trust, instead of the public authorities
+    std::string certificate_name{}; // What that is for, instead of the host in the address
 };
 
 // One connection per device. Every function may be called from any task and never waits for the network.

@@ -22,6 +22,7 @@ struct Failure {
     int tls_error = 0;              // esp_tls_stack_err
     uint32_t certificate = 0;       // esp_tls_cert_verify_flags
     int socket_error = 0;           // errno
+    bool own_certificate = false;   // Only one certificate counts, which the device got when it was set up
 };
 
 // Says no more than is certain: "network.unknown" rather than a guess

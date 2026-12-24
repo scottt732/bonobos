@@ -41,6 +41,37 @@ int main()
     CHECK(same_broker("mqtt://[fd00::1]:1883", "mqtt://[FD00::1]") && !same_broker("mqtt://[fd00::1]", "mqtt://[fd00::2]"));
     CHECK(!same_broker("mqtt://10.0.0.5", "mqtt://10.0.0.50") && !same_broker("mqtt://10.0.0.5", "") && same_broker("", ""));
 
+    // A computer hands over all of it, and it counts only for that address
+    const std::map<std::string, std::string> whole = {
+        {"uri", "mqtts://my-mac.local:47320"}, {"username", "device-1"}, {"password", "pw"}, {"prefix", "xlinx"},
+        {"trust", "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"}, {"key", "4d5e"}};
+    const auto hand = [](const std::map<std::string, std::string> &values) {
+        return handed([&](const char *key) -> std::optional<std::string> {
+            auto it = values.find(key);
+            return it == values.end() ? std::nullopt : std::optional<std::string>(it->second);
+        });
+    };
+    auto kept = hand(whole);
+    CHECK(kept.has_value());
+    s = from(*kept);
+    CHECK(s && s->uri == whole.at("uri") && s->username == "device-1" && s->password == "pw" && s->key == "4d5e" &&
+          s->certificate == whole.at("trust"));
+    (*kept)["xlinx.uri"] = "mqtts://broker.example";
+    s = from(*kept);
+    CHECK(s && s->certificate.empty() && s->key.empty());
+    for (const auto &[key, value] : whole) {
+        auto less = whole;
+        less.erase(key);
+        CHECK(!hand(less));
+    }
+    for (const auto &[key, wrong] : std::map<std::string, std::string>{
+             {"uri", "mqtt://my-mac.local:47320"}, {"trust", "nothing"}, {"key", "not hex"}, {"password", std::string(257, 'x')}}) {
+        auto other = whole;
+        other[key] = wrong;
+        CHECK(!hand(other));
+    }
+    CHECK(!allowed_key("xlinx.trust") && !allowed_key("xlinx.key"));
+
     CHECK(allowed_key("xlinx.password") && allowed_key("xlinx.prefix"));
     CHECK(!allowed_key("wallpaper") && !allowed_key("xlinx.") && !allowed_key("xlinx.uri.x"));
 

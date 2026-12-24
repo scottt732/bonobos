@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -13,7 +14,13 @@ struct Settings {
     std::string username;
     std::string password;
     std::string prefix = "xlinx";
+    // Of an engine that a computer has brought this device to: the only certificate to trust, and the name of its key
+    std::string certificate;
+    std::string key;
 };
+
+// The name in that certificate. The computer may be called anything.
+inline constexpr const char *CERTIFICATE_NAME = "xlinx";
 
 using Getter = std::function<std::optional<std::string>(const char *key)>;
 
@@ -29,6 +36,10 @@ std::string address_of(const std::string &uri);
 
 // True if a login saved for one address may go to the other: the same host, and encrypted if it was before
 bool same_broker(const std::string &saved, const std::string &other);
+
+// What a computer hands over with the request "xlinx", as settings to be saved together. Nothing if any of it is wrong. The
+// certificate counts only for the address it came with, so a broker that somebody types later is checked as usual.
+std::optional<std::map<std::string, std::string>> handed(const Getter &get);
 
 // The only keys a computer may set through host_link
 bool allowed_key(const std::string &key);

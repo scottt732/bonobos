@@ -17,6 +17,8 @@
 #include "ha_link.hpp"
 #include "misc/cache/instance/lv_image_cache.h"
 #include "picture_decoder.h"
+#include "xlinx_link.hpp"
+#include "xlinx_settings.hpp"
 
 static const char *TAG = "pictures";
 static constexpr int HOME_ASSISTANT_PORT = 8123;
@@ -83,6 +85,10 @@ static int64_t ask(const std::string &address, const std::function<int()> &passe
         config.url = address.c_str();
         config.timeout_ms = CONNECT_MS;
         config.buffer_size = 4096;
+        if (!xlinx_link::certificate().empty()) {       // Counts for https:// only
+            config.cert_pem = xlinx_link::certificate().c_str();
+            config.common_name = xlinx_link::CERTIFICATE_NAME;
+        }
         s_client = esp_http_client_init(&config);
     }
     int64_t announced = -1;
@@ -98,6 +104,13 @@ static int64_t ask(const std::string &address, const std::function<int()> &passe
         }
     }
     return announced;
+}
+
+// Encrypted ones only from where the certificate for xlinx is from (see ask)
+static bool can_load(const std::string &address)
+{
+    return address.starts_with("http://") ||
+           (address.starts_with("https://") && !xlinx_link::certificate().empty());
 }
 
 // The address may hold a secret, so it stays out of the log
@@ -171,7 +184,7 @@ static bool fetch(const std::shared_ptr<Load> &wanted)
         address = "http://" + home + ":" + std::to_string(HOME_ASSISTANT_PORT) + address;
     }
     Buffer buffer;
-    if (!address.starts_with("http://") || !download(wanted, address, buffer)) {
+    if (!can_load(address) || !download(wanted, address, buffer)) {
         return false;
     }
     const char *reason;
@@ -221,7 +234,7 @@ bos_picture_t *bos_picture_load(const char *address, int cover)
         s_queue.push_back(load);
     }
     if (!s_task) {
-        xTaskCreatePinnedToCoreWithCaps(picture_task, "pictures", 8192, nullptr, 4, &s_task, 0, MALLOC_CAP_SPIRAM);
+        xTaskCreatePinnedToCoreWithCaps(picture_task, "pictures", 12 * 1024, nullptr, 4, &s_task, 0, MALLOC_CAP_SPIRAM);
     }
     if (s_task) {
         xTaskNotifyGive(s_task);

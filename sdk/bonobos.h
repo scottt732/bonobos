@@ -141,7 +141,7 @@ size_t bos_ha_answer(uint32_t call, char *text, size_t size);
 
 /* A JPEG or PNG picture, loaded in the background. Delete the image object that shows it first. */
 typedef struct bos_picture bos_picture_t;
-/* The address is either complete (http://...) or starts with / for one in Home Assistant, such as the
+/* The address is either complete (http://..., or https://... of xlinx) or starts with / for one in Home Assistant, such as the
  * attribute entity_picture. Large pictures shrink until their shorter side is `cover` pixels. */
 bos_picture_t *bos_picture_load(const char *address, int cover);
 typedef enum {

@@ -26,6 +26,7 @@ MAX_UDP = MAX_TCP = 64         # The device itself can have fewer
 
 FIN, SYN, RST, PSH, ACK = 1, 2, 4, 8, 16
 MASK = 0xFFFFFFFF
+EVERYONE = "224.0.0.251", 5353    # Where a device asks for names that end in .local
 BUSY = (errno.EAGAIN, errno.EWOULDBLOCK, errno.EINPROGRESS)
 
 
@@ -306,7 +307,10 @@ class Datagrams:
 def look_up(name):
     """The addresses, or how the lookup failed as a DNS result code"""
     try:
-        return sorted({entry[4][0] for entry in socket.getaddrinfo(name, None, socket.AF_INET, socket.SOCK_STREAM)})[:4], 0
+        found = {entry[4][0] for entry in socket.getaddrinfo(name, None, socket.AF_INET, socket.SOCK_STREAM)}
+        # This computer's own .local name also gives its loopback addresses, which the device can't use
+        outside = {address for address in found if not ipaddress.ip_address(address).is_loopback}
+        return sorted(outside or found)[:4], 0
     except socket.gaierror as error:
         return [], 3 if error.errno == socket.EAI_NONAME else 2
     except (OSError, UnicodeError):
@@ -393,8 +397,10 @@ class Network:
     def udp(self, source, target, body):
         source_port, target_port, size = struct.unpack_from("!HHH", body)
         device, far, data = (source, source_port), (target, target_port), body[8:size]
-        if target_port == 53:
-            self.lookups.submit(self.look_up, device, far, data)
+        if target_port == 53 or far == EVERYONE:
+            # No answer comes from an address of a group
+            server = (COMPUTER, target_port) if far == EVERYONE else far
+            self.lookups.submit(self.look_up, device, server, data)
             return
         if not self.may_reach(target, target_port):
             return

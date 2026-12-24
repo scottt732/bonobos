@@ -7,6 +7,7 @@ import struct
 import threading
 import time
 import unittest
+import unittest.mock
 
 import tether
 
@@ -242,12 +243,12 @@ class Sharing(unittest.TestCase):
 
 
 class Others(unittest.TestCase):
-    def ask(self, name, kind=1):
+    def ask(self, name, kind=1, server=(tether.COMPUTER, 53)):
         peer = Peer(1)
         self.addCleanup(peer.network.close)
         query = struct.pack("!HHHHHH", 77, 0x100, 1, 0, 0, 0)
         query += b"".join(bytes([len(label)]) + label.encode() for label in name.split(".")) + struct.pack("!BHH", 0, kind, 1)
-        peer.network.receive(tether.datagram((tether.DEVICE, 5000), (tether.COMPUTER, 53), query))
+        peer.network.receive(tether.datagram((tether.DEVICE, 5000), server, query))
         peer.until(lambda: peer.other)
         number, flags, _, answers = struct.unpack_from("!HHHH", peer.other[0])
         self.assertEqual(number, 77)
@@ -258,6 +259,17 @@ class Others(unittest.TestCase):
         self.assertEqual((code, answers, reply[-4:]), (0, 1, socket.inet_aton("10.20.30.40")))
         self.assertEqual(self.ask("unknown.test")[:2], (3, 0))
         self.assertEqual(self.ask("known.test", kind=28)[:2], (0, 0))
+
+    def test_names_in_the_house(self):
+        code, answers, reply = self.ask("known.test", server=("224.0.0.251", 5353))
+        self.assertEqual((code, answers, reply[-4:]), (0, 1, socket.inet_aton("10.20.30.40")))
+
+    def test_own_name_without_loopback(self):
+        entries = [(0, 0, 0, "", (address, 0)) for address in ("127.0.0.1", "127.5.6.7", "10.20.30.40")]
+        with unittest.mock.patch("socket.getaddrinfo", return_value=entries):
+            self.assertEqual(tether.look_up("computer.local"), (["10.20.30.40"], 0))
+        with unittest.mock.patch("socket.getaddrinfo", return_value=entries[:1]):
+            self.assertEqual(tether.look_up("localhost"), (["127.0.0.1"], 0))
 
     def test_datagrams(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as echo:

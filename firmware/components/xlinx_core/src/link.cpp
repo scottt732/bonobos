@@ -28,7 +28,7 @@ static_assert(codes::NO_SUCH_NAME == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME && 
               && codes::NOT_REACHED == ESP_ERR_ESP_TLS_FAILED_CONNECT_TO_HOST && codes::TOO_LATE == ESP_ERR_ESP_TLS_CONNECTION_TIMEOUT
               && codes::CLOSED == ESP_ERR_ESP_TLS_TCP_CLOSED_FIN && codes::HANDSHAKE_TOO_LATE == ESP_ERR_ESP_TLS_SERVER_HANDSHAKE_TIMEOUT
               && codes::HANDSHAKE_FAILED == ESP_ERR_MBEDTLS_SSL_HANDSHAKE_FAILED && codes::NOT_TLS == -MBEDTLS_ERR_SSL_INVALID_RECORD
-              && codes::NO_KNOWN_ISSUER == -MBEDTLS_ERR_X509_FATAL_ERROR
+              && codes::NO_KNOWN_ISSUER == -MBEDTLS_ERR_X509_FATAL_ERROR && codes::NOT_ACCEPTED == -MBEDTLS_ERR_X509_CERT_VERIFY_FAILED
               && codes::EXPIRED == MBEDTLS_X509_BADCERT_EXPIRED && codes::FUTURE == MBEDTLS_X509_BADCERT_FUTURE
               && codes::OTHER_NAME == MBEDTLS_X509_BADCERT_CN_MISMATCH && codes::NOT_TRUSTED == MBEDTLS_X509_BADCERT_NOT_TRUSTED);
 
@@ -96,7 +96,7 @@ void on_error(const esp_mqtt_error_codes_t &e)
     const bool is_answer = e.error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED;
     explain(trouble_of({.answer = is_answer ? static_cast<int>(e.connect_return_code) : 0, .error = e.esp_tls_last_esp_err,
                         .tls_error = e.esp_tls_stack_err, .certificate = static_cast<uint32_t>(e.esp_tls_cert_verify_flags),
-                        .socket_error = e.esp_transport_sock_errno}, !s_shared->settings.username.empty()));
+                        .socket_error = e.esp_transport_sock_errno, .own_certificate = !s_shared->settings.certificate.empty()}, !s_shared->settings.username.empty()));
     s_shared->is_refused = is_answer && (e.connect_return_code == MQTT_CONNECTION_REFUSE_BAD_USERNAME
                                          || e.connect_return_code == MQTT_CONNECTION_REFUSE_NOT_AUTHORIZED);
 }
@@ -197,12 +197,19 @@ esp_err_t Link::start(LinkConfig config, LinkSettings settings)
     esp_mqtt_client_config_t cfg = {};
     cfg.broker.address.uri = s_shared->settings.uri.c_str();
     if (std::strncmp(cfg.broker.address.uri, "mqtts://", 8) == 0) {
-        // A broker reached over the internet must use mqtts://; check it against the IDF bundle
+        if (!s_shared->settings.certificate.empty()) {
+            cfg.broker.verification.certificate = s_shared->settings.certificate.c_str();
+            if (!s_shared->settings.certificate_name.empty()) {
+                cfg.broker.verification.common_name = s_shared->settings.certificate_name.c_str();
+            }
+        } else {
+            // A broker reached over the internet must use mqtts://; check it against the IDF bundle
 #if CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
-        cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
+            cfg.broker.verification.crt_bundle_attach = esp_crt_bundle_attach;
 #else
-        return ESP_ERR_NOT_SUPPORTED;   // Rather than a broker nobody has checked
+            return ESP_ERR_NOT_SUPPORTED;   // Rather than a broker nobody has checked
 #endif
+        }
     }
     cfg.credentials.username = s_shared->settings.username.c_str();
     cfg.credentials.authentication.password = s_shared->settings.password.c_str();

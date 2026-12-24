@@ -11,6 +11,12 @@ namespace xlinx_link {
 esp_err_t start();
 // Such as knob-3f2a, or empty without a link
 std::string device_id();
+// The same, also before there is a link
+std::string own_id();
+// The broker it uses, for a person to read and without a login. Empty if there is none.
+std::string broker();
+// In PEM, for https:// addresses of pictures, with CERTIFICATE_NAME. Empty unless the engine gave one. It stays where it is.
+const std::string &certificate();
 // What marks this start of the device in its input, or empty without a link
 std::string boot();
 

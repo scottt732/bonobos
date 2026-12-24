@@ -49,6 +49,11 @@ const char *trouble_of(const Failure &f, bool has_login)
     if (f.answer != 0) {
         return answered(f.answer, has_login);
     }
+    const bool is_untrusted = f.tls_error == codes::NOT_ACCEPTED || f.tls_error == codes::NO_KNOWN_ISSUER;
+    if (f.own_certificate && f.error == codes::HANDSHAKE_FAILED && is_untrusted
+        && !(f.certificate & (codes::EXPIRED | codes::FUTURE))) {
+        return "tls.changed";
+    }
     if (f.certificate != 0) {
         return about_certificate(f.certificate);
     }

@@ -7,7 +7,11 @@ leave it by hand, it stays away until the next thing.
 
 ## Setting it up
 
-The device and xlinx meet at an MQTT broker. Connect the cable, and use the variables that xlinx itself uses:
+With the xlinx app on a Mac and its own engine, there is nothing to type: Engine > Let them connect to this Mac, then *Add a device* with the
+cable connected. The device then trusts the certificate of that Mac and no other, finds the Mac by its `.local` name, and loads its
+pictures encrypted. It leaves the broker it had. If the Mac gets another name, add the device again.
+
+Otherwise the device and xlinx meet at an MQTT broker. Connect the cable, and use the variables that xlinx itself uses:
 
     export XLINX_MQTT__HOST=broker.example XLINX_MQTT__USERNAME=...
     tools/bonobos.py xlinx

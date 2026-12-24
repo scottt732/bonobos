@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <optional>
 #include <string>
 
@@ -16,5 +17,8 @@ std::optional<std::string> get(const char *key);
 
 /** Saves at once. The calling task's stack must be in internal RAM, as for any flash write. */
 bool set(const char *key, const std::string &value);
+
+/** The same for several that belong together: all of them or, if saving fails, none. */
+bool set_all(const std::map<std::string, std::string> &values);
 
 } // namespace os_config

@@ -36,6 +36,8 @@ static constexpr Trouble TROUBLES[] = {
      "Use the port for encrypted connections, or an address without encryption."},
     {"tls.expected", "The broker wants an encrypted connection",
      "Use an address that starts with mqtts:// or wss://."},
+    {"tls.changed", "This is not the engine from the setup",
+     "If xlinx was installed anew there, set this up again. Otherwise something else answers in its place."},
     {"tls.expired", "The broker's certificate has expired",
      "Whoever runs the broker has to renew it."},
     {"tls.not_yet_valid", "The broker's certificate isn't valid yet",

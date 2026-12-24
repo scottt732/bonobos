@@ -48,12 +48,10 @@ std::optional<std::string> get(const char *key)
     return found == s_values.end() ? std::nullopt : std::optional(found->second);
 }
 
-bool set(const char *key, const std::string &value)
+static bool save(const std::map<std::string, std::string> &values)
 {
-    std::lock_guard<std::mutex> guard(s_lock);
-    s_values[key] = value;
     cJSON *root = cJSON_CreateObject();
-    for (const auto &[name, text] : s_values) {
+    for (const auto &[name, text] : values) {
         cJSON_AddStringToObject(root, name.c_str(), text.c_str());
     }
     char *json = cJSON_Print(root);
@@ -71,6 +69,27 @@ bool set(const char *key, const std::string &value)
         ESP_LOGE(TAG, "Saving %s failed", PATH);
     }
     return saved;
+}
+
+bool set(const char *key, const std::string &value)
+{
+    std::lock_guard<std::mutex> guard(s_lock);
+    s_values[key] = value;
+    return save(s_values);
+}
+
+bool set_all(const std::map<std::string, std::string> &values)
+{
+    std::lock_guard<std::mutex> guard(s_lock);
+    auto all = s_values;
+    for (const auto &[key, value] : values) {
+        all[key] = value;
+    }
+    if (!save(all)) {
+        return false;
+    }
+    s_values = std::move(all);
+    return true;
 }
 
 } // namespace os_config

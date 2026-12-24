@@ -7,6 +7,8 @@
 namespace xlinx_link {
 
 static constexpr const char *KEYS[] = {"xlinx.uri", "xlinx.username", "xlinx.password", "xlinx.prefix"};
+static constexpr const char *TRUST = "xlinx.trust", *KEY = "xlinx.key", *TRUSTED_AT = "xlinx.trusted_at";
+static constexpr size_t MAX_CERTIFICATE = 4096, MAX_TEXT = 256;
 
 std::optional<Settings> settings_from(const Getter &get)
 {
@@ -20,6 +22,10 @@ std::optional<Settings> settings_from(const Getter &get)
     const std::string prefix = get(KEYS[3]).value_or("");
     if (!prefix.empty()) {
         s.prefix = prefix;
+    }
+    if (get(TRUSTED_AT).value_or("") == s.uri) {
+        s.certificate = get(TRUST).value_or("");
+        s.key = get(KEY).value_or("");
     }
     return s;
 }
@@ -94,6 +100,25 @@ static std::string host_of(const std::string &uri)
 bool same_broker(const std::string &saved, const std::string &other)
 {
     return host_of(saved) == host_of(other) && (starts(other, SECURE) || !starts(saved, SECURE));
+}
+
+std::optional<std::map<std::string, std::string>> handed(const Getter &get)
+{
+    const auto text = [&](const char *key) { return get(key).value_or(""); };
+    const std::string uri = text("uri"), username = text("username"), password = text("password"), prefix = text("prefix"),
+                      trust = text("trust"), key = text("key");
+    for (const std::string *one : {&uri, &username, &password, &prefix, &key}) {
+        if (one->empty() || one->size() > MAX_TEXT) {
+            return std::nullopt;
+        }
+    }
+    const bool is_certificate = starts(trust, "-----BEGIN CERTIFICATE-----") && trust.size() <= MAX_CERTIFICATE;
+    const bool is_key = std::all_of(key.begin(), key.end(), [](unsigned char c) { return std::isxdigit(c); });
+    if (!starts(uri, SECURE) || uri_from(uri) != uri || !is_certificate || !is_key) {
+        return std::nullopt;
+    }
+    return std::map<std::string, std::string>{{KEYS[0], uri}, {KEYS[1], username}, {KEYS[2], password}, {KEYS[3], prefix},
+                                              {TRUST, trust}, {KEY, key}, {TRUSTED_AT, uri}};
 }
 
 bool allowed_key(const std::string &key)

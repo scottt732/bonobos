@@ -80,6 +80,8 @@ struct Capabilities {
     std::vector<std::string> means{};   // The controls that are made for one thing
 };
 
-std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id);
+// `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.
+std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id,
+                                                    const std::string &trusts = {});
 
 } // namespace xlinx

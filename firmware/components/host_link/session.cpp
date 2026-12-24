@@ -30,6 +30,7 @@
 #include "log_keeper.hpp"
 #include "stores.hpp"
 #include "updater.hpp"
+#include "xlinx_link.hpp"
 #include "xlinx_settings.hpp"
 
 namespace host_link {
@@ -366,6 +367,18 @@ const char *Session::handle(const std::string &what, const cJSON *in, cJSON *out
         return os_config::set(key.c_str(), text_of(in, "value")) ? nullptr : "The setting could not be saved.";
     }
 
+    if (what == "xlinx") {
+        // The engine on that computer. All of it or nothing: a new password must never go to an old broker.
+        if (!_connection.is_cable()) {
+            return "A login is only taken over the cable.";
+        }
+        const auto settings = xlinx_link::handed([in](const char *key) { return std::optional(text_of(in, key)); });
+        if (!settings) {
+            return "That isn't a whole login.";
+        }
+        return os_config::set_all(*settings) ? nullptr : "The settings could not be saved.";
+    }
+
     // The rest covers the screen
     if (const char *busy = _noticed ? nullptr : _shared.busy()) {
         return busy;
@@ -429,7 +442,11 @@ const char *Session::hello(const cJSON *in, cJSON *out)
     cJSON_AddNumberToObject(out, "protocol", 1);
     cJSON_AddNumberToObject(out, "api", app_host::api());
     cJSON_AddNumberToObject(out, "window", _connection.window());
-    if (!_connection.is_cable()) {
+    if (_connection.is_cable()) {
+        cJSON *xlinx = cJSON_AddObjectToObject(out, "xlinx");
+        cJSON_AddStringToObject(xlinx, "id", xlinx_link::own_id().c_str());
+        cJSON_AddStringToObject(xlinx, "broker", xlinx_link::broker().c_str());
+    } else {
         const auto key = _trusted ? std::nullopt : keys::find(text_of(in, "id"));
         cJSON_AddBoolToObject(out, "known", key.has_value());
         if (key) {

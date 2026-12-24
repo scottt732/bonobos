@@ -30,10 +30,16 @@ computer connects to the device). The device's log is silent while a computer us
 - `N`: an IP packet, in either direction, while the computer shares its network.
 
 The tag is a CRC-32 on the cable. Requests: `hello`, `ping`, `show`, `list`, `put`, `firmware`,
-`commit`, `remove`, `restart`, `service`, `done`, `pair`, `config`, `log`, `tether`.
+`commit`, `remove`, `restart`, `service`, `done`, `pair`, `config`, `log`, `tether`, `xlinx`.
 
 `config` stores one of the four `xlinx.` settings and refuses all others ([xlinx](xlinx.md)). It takes a password only over the
-cable. No request gives settings back.
+cable. A new address also forgets the certificate that `xlinx` left.
+
+`xlinx` stores a whole login at once, over the cable only: `uri` (`mqtts://` and no other), `username`, `password`, `prefix`, `trust` (the one certificate
+that counts from then on, in PEM) and `key` (its name, 16 hex digits). All of it is stored or nothing, so a new password never goes to an old broker.
+The xlinx app on a Mac uses it to bring a device to its own engine. It counts after `restart`.
+
+No request gives a login back. Over the cable, `hello` says in `xlinx` what the device is called there and which broker it uses.
 
 A file is received into memory, written beside the old one, and then takes its place. Computers can
 change only `fonts/` and `licenses/`; apps come with the app loader. Firmware must be signed.
@@ -49,7 +55,8 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
 - The device's side is a network interface, 192.0.2.2, whose packets are messages (`tether.cpp`). Names are
   looked up through the connection in use, hence `CONFIG_ESP_NETIF_SET_DNS_PER_DEFAULT_NETIF`.
 - The computer's side ends TCP and UDP and opens connections of its own (`tools/tether.py`), so it needs no
-  administrator, no Internet Sharing and no routes. Names are looked up by the system.
+  administrator, no Internet Sharing and no routes. Names are looked up by the system, also those that end in `.local`,
+  for which the device asks everyone on its network.
 - Nothing can reach the device from outside, so Home Assistant connects to it over Wi-Fi only. IPv6 is not passed on,
   nor are other protocols such as ping.
 - **Every app on the device can then reach what the computer reaches, its VPN included.** Of the computer itself it is

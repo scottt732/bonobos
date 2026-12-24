@@ -64,6 +64,16 @@ int main()
     expect("tls.unknown_issuer", tls(0x2700, codes::NOT_TRUSTED));
     expect("tls.unknown_issuer", tls(codes::NO_KNOWN_ISSUER));
     expect("tls.wrong_name", tls(0x2700, codes::NOT_TRUSTED | codes::OTHER_NAME));
+    Failure impostor = tls(codes::NOT_ACCEPTED);        // As seen on a device, without flags
+    impostor.own_certificate = true;
+    expect("tls.changed", impostor);
+    impostor.certificate = codes::NOT_TRUSTED;
+    expect("tls.changed", impostor);
+    impostor.certificate = codes::EXPIRED;
+    expect("tls.expired", impostor);
+    impostor = tls(codes::NOT_TLS);
+    impostor.own_certificate = true;
+    expect("tls.not_spoken", impostor);
     if (find_trouble("nothing") || find_trouble(nullptr)) {
         ++failures;
     }

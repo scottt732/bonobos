@@ -334,7 +334,8 @@ std::string gesture_payload(const char *control, const char *gesture, const Touc
     return print(root.root);
 }
 
-std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id)
+std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id,
+                                                    const std::string &trusts)
 {
     Json root(parse(json, len));
     const cJSON *components = cJSON_GetObjectItemCaseSensitive(root.root, "components");
@@ -349,6 +350,10 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     cJSON_DeleteItemFromObjectCaseSensitive(metadata.root, "device_id");
     cJSON_AddStringToObject(metadata.root, "device_id", device_id.c_str());
+    cJSON_DeleteItemFromObjectCaseSensitive(metadata.root, "trusts");
+    if (!trusts.empty()) {
+        cJSON_AddStringToObject(metadata.root, "trusts", trusts.c_str());
+    }
     std::vector<std::string> means;
     const cJSON *component = nullptr;
     cJSON_ArrayForEach(component, components) {

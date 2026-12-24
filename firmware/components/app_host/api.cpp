@@ -421,7 +421,7 @@ bool bos_xlinx_item(int index, bos_xlinx_item_t *item)
     return true;
 }
 
-static uint32_t s_marks_version = 0;     // Of the view whose marks an app has read, so it draws them and a tap may change one
+static uint32_t s_marks_version = UINT32_MAX;    // Of the view whose marks an app has read, so it draws them and a tap may change one
 
 bool bos_xlinx_item_mark(int index, bos_xlinx_item_mark_t *mark)
 {
