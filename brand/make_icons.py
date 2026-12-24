@@ -17,18 +17,34 @@ SIDE, RADIUS = 1024, 274
 def main():
     with tempfile.TemporaryDirectory() as temp:
         subprocess.run(["qlmanage", "-t", "-s", str(SIDE), "-o", temp, HERE / "bonobos.svg"], check=True, capture_output=True)
-        picture = Image.open(Path(temp) / "bonobos.svg.png").convert("RGBA")
-    corners = Image.new("L", picture.size, 0)           # qlmanage draws on white
-    ImageDraw.Draw(corners).rounded_rectangle((0, 0, SIDE - 1, SIDE - 1), RADIUS, fill=255)
-    picture.putalpha(corners)
-    picture.resize((512, 512), Image.LANCZOS).save(HERE / "bonobos.png")
-    write(ABOUT, "logo", picture.resize((96, 96), Image.LANCZOS))
+        picture = Image.open(Path(temp) / "bonobos.svg.png").convert("L")
+    # The file is white on black with a wide margin, so its brightness says where the face is
+    face = picture.crop(picture.point(lambda level: 255 if level > 8 else 0).getbbox())
+
+    tile = Image.new("RGBA", picture.size)
+    ImageDraw.Draw(tile).rounded_rectangle((0, 0, SIDE - 1, SIDE - 1), RADIUS, fill=(0, 0, 0, 255))
+    large = fitted(face, SIDE * 3 // 4)
+    tile.paste(Image.new("RGB", large.size, "white"), centered(large, SIDE), large)
+    tile.resize((512, 512), Image.LANCZOS).save(HERE / "bonobos.png")
+
+    about = fitted(face, 112)
+    white = Image.new("RGBA", about.size, "white")
+    white.putalpha(about)
+    write(ABOUT, "logo", white)
+
     # For the start: on black, as RGB565, ready for the panel
-    splash = Image.new("RGB", (200, 200))
-    splash.paste(picture.resize(splash.size, Image.LANCZOS), mask=picture.resize(splash.size, Image.LANCZOS))
-    SPLASH.write_bytes(b"".join(((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).to_bytes(2, "little")
-                                for r, g, b in splash.getdata()))
+    splash, small = Image.new("L", (200, 200)), fitted(face, 200)
+    splash.paste(small, centered(small, 200))
+    SPLASH.write_bytes(b"".join(((v >> 3) << 11 | (v >> 2) << 5 | v >> 3).to_bytes(2, "little") for v in splash.getdata()))
     write(MARKET, "img_app_market", market().resize((112, 112), Image.LANCZOS))
+
+
+def fitted(face, width):
+    return face.resize((width, round(face.height * width / face.width)), Image.LANCZOS)
+
+
+def centered(picture, side):
+    return (side - picture.width) // 2, (side - picture.height) // 2
 
 
 def market():
