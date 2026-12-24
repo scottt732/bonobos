@@ -78,6 +78,8 @@ struct PanelEntry {
     std::string label;
     std::optional<bool> on;         // Only for something that is on or off
     bool enabled = false;
+    std::string icon = "";          // A name of protocol/icons.json, or empty. Of its two states, the one for now
+    bool icon_alone = false;        // It says enough without the label, where it can be drawn
 };
 
 // The engine's `panel` scene: more about the subject, and what can be done with it

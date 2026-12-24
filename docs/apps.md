@@ -24,6 +24,8 @@ For sound, an app can buzz (`bos_buzz`), ring the alarm (`bos_chime`) or, since 
 Since API 6 an app can show what [xlinx](xlinx.md) sends to the device, and send touches and turns back (`bos_xlinx_*`).
 Since API 7 it can also say why there is no connection (`bos_xlinx_trouble`).
 
+Since API 8 an app has the pictures of [Phosphor Icons](https://phosphoricons.com), by name (`bos_icon`, `bos_font_icons`).
+
 ## Folders
 
 The app flash (15 MB) has:

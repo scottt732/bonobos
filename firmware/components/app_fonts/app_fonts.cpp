@@ -16,6 +16,7 @@
 #include "esp_timer.h"
 #include "flash_files.hpp"
 #include "os_config.hpp"
+#include "xlinx/icons.hpp"
 
 namespace app_fonts {
 
@@ -25,7 +26,7 @@ static constexpr const char *FOLDER = "fonts";
 #define FLASH_FOLDER "/flash/fonts"
 static constexpr const char *TEXT_FILE = FLASH_FOLDER "/text_20.bin";
 static constexpr size_t MAX_FONT_SIZE = 8 * 1024 * 1024;
-static constexpr size_t CACHED_GLYPHS = 96;
+static constexpr size_t CACHED_GLYPHS = 96, CACHED_ICONS = 24;
 static constexpr uint64_t PROVEN_US = 10 * 1000 * 1000;
 static constexpr uint32_t TRYING = 0x464F4E54;
 
@@ -86,6 +87,18 @@ const lv_font_t *text()
     // Kept apart from get(20), which falls back to a font without Chinese
     const lv_font_t *font = s_typeface ? s_typeface->get(-20, s_text) : nullptr;
     return font ? font : s_text;
+}
+
+const lv_font_t *icons(int size)
+{
+    static std::map<int, lv_font_t *> s_sizes;
+    const auto [at, added] = s_sizes.try_emplace(size, nullptr);
+    if (!at->second) {
+        size_t bytes;
+        const uint8_t *data = xlinx::icon_font(&bytes);
+        at->second = lv_tiny_ttf_create_data_ex(data, bytes, size, LV_FONT_KERNING_NONE, CACHED_ICONS);
+    }
+    return at->second ? at->second : built_in(size);
 }
 
 static uint32_t be32(const uint8_t *p)

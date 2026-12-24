@@ -30,6 +30,7 @@
       "color": "rgb565",
       "touch": true,
       "text": { "panel_chars": 400 },
+      "icons": true,
       "scene_types": {
         "gallery": { "image_formats": ["jpeg"], "max_image_side": 466, "window": 15 },
         "list": { "window": 41 },

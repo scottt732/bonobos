@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 7                  /* Raise when anything is added. Never change what is here. */
+#define BOS_API 8                  /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -300,6 +300,20 @@ typedef struct {
     char help[256];                 /* What to do about it */
 } bos_xlinx_trouble_t;
 bool bos_xlinx_trouble(bos_xlinx_trouble_t *trouble);
+
+/*
+ * Since version 8
+ */
+
+/* Pictures for controls: Phosphor Icons 2.1, bold. bos_icon() turns a name of https://phosphoricons.com, such as
+ * "floppy-disk", into the text of a label with this font. False, and no text, if there is none by that name: write a word
+ * then. There are no logos of companies. Sizes are from 12 to 96. */
+const lv_font_t *bos_font_icons(int size);
+bool bos_icon(const char *name, char text[4]);
+
+/* The picture that an app wants for an entry of a panel, already the right one if it is on or off. False if it has none.
+ * alone: where there is a picture for the name, it needs no words beside it, as for play and next. */
+bool bos_xlinx_entry_icon(int index, char name[49], bool *alone);
 
 #ifdef __cplusplus
 }

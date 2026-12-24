@@ -55,6 +55,7 @@ atoi
 bos_buzz
 bos_chime
 bos_font
+bos_font_icons
 bos_font_symbols
 bos_font_text
 bos_get_int
@@ -70,6 +71,7 @@ bos_ha_result
 bos_ha_watch
 bos_ha_watch_attribute
 bos_hide_microphone
+bos_icon
 bos_leave
 bos_log
 bos_menu
@@ -93,6 +95,7 @@ bos_ui_scroll
 bos_ui_set_enabled
 bos_ui_title
 bos_xlinx_entry
+bos_xlinx_entry_icon
 bos_xlinx_item
 bos_xlinx_list
 bos_xlinx_menu

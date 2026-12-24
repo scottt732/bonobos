@@ -148,6 +148,8 @@ Panel panel_of(const cJSON *scene)
         if (cJSON_IsBool(on)) {
             e.on = cJSON_IsTrue(on);
         }
+        e.icon = text_of(entry, "icon");
+        e.icon_alone = bool_of(entry, "icon_alone");
         p.entries.push_back(std::move(e));
     }
     p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);

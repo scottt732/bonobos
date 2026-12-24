@@ -30,6 +30,7 @@ set(software_licenses
     "mDNS|espressif__mdns|LICENSE"
     "MQTT client|espressif__mqtt|LICENSE"
     "Newlib|esp_libc|COPYING.NEWLIB"
+    "Phosphor Icons|xlinx_icons|Phosphor.txt"
     "Picolibc|esp_libc|COPYING.picolibc"
     "QOI|espressif__qoi|qoi/LICENSE"
     "Screen driver|espressif__esp_lcd_co5300|license.txt"

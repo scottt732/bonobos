@@ -129,6 +129,7 @@ static void panel_list_and_value()
         CHECK(p.title == "Three" && p.text == "A chair by the window" && p.image.rfind("http://", 0) == 0);
         CHECK(p.entries.size() == 2 && p.entries[0].id == "save" && p.entries[0].enabled && !p.entries[0].on);
         CHECK(p.entries.size() == 2 && p.entries[1].on && !*p.entries[1].on);
+        CHECK(p.entries.size() == 2 && p.entries[0].icon == "bookmark-simple" && !p.entries[0].icon_alone);
         CHECK(p.selected_index == -1 && p.ack && p.ack->n == 131);
     }
     s = state_with(example("list-scene.chooser.json"));

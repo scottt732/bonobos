@@ -25,6 +25,9 @@ const lv_font_t *built_in(int size);
 /** 20 px, for names and messages that may be Chinese or have accents. */
 const lv_font_t *text();
 
+/** Pictures instead of letters: write them with xlinx::icon_text(). The built-in font if there is no memory for it. */
+const lv_font_t *icons(int size);
+
 /** A font file, in any size. Use and destroy with LVGL locked, after everything that shows it. */
 class Typeface {
 public:

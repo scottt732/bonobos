@@ -18,6 +18,7 @@
 #include "round_ui.hpp"
 #include "settings.hpp"
 #include "control_panel.hpp"
+#include "xlinx/icons.hpp"
 #include "xlinx/link.hpp"
 #include "xlinx_link.hpp"
 
@@ -252,6 +253,17 @@ const lv_font_t *bos_font_symbols(int size)
     return app_fonts::built_in(std::min(size, 44));
 }
 
+const lv_font_t *bos_font_icons(int size)
+{
+    return app_fonts::icons(std::clamp(size, 12, 96));
+}
+
+bool bos_icon(const char *name, char text[4])
+{
+    text[0] = 0;
+    return xlinx::icon_text(name, text);
+}
+
 lv_obj_t *bos_ui_plain(lv_obj_t *parent)
 {
     return round_ui::create_plain(parent);
@@ -461,6 +473,23 @@ bool bos_xlinx_entry(int index, bos_xlinx_entry_t *entry)
     entry->enabled = from.enabled && named;
     entry->has_state = from.on.has_value();
     entry->on = from.on.value_or(false);
+    return true;
+}
+
+bool bos_xlinx_entry_icon(int index, char name[49], bool *alone)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    name[0] = 0;
+    *alone = false;
+    if (!s.panel || index < 0 || static_cast<size_t>(index) >= s.panel->entries.size()) {
+        return false;
+    }
+    const xlinx::PanelEntry &from = s.panel->entries[static_cast<size_t>(index)];
+    if (from.icon.empty() || from.icon.size() > 48) {
+        return false;
+    }
+    strlcpy(name, from.icon.c_str(), 49);
+    *alone = from.icon_alone;
     return true;
 }
 
