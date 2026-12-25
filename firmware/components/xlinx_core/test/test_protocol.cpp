@@ -213,6 +213,25 @@ static void capabilities()
     CHECK(!capabilities_from_board("{\"components\":[]}", 17, "x"));   // no surfaces
 }
 
+// A board that has room for them gets the first entries of the panel beside the other scenes
+static void entries_beside_a_scene()
+{
+    const std::string entries = R"("entries":[{"id":"like","label":"Like","on":true,"enabled":true,"icon":"heart"},)"
+                                R"({"id":"@apps","label":"Switch to","enabled":false}]})";
+    const auto are_there = [](const std::vector<PanelEntry> &e) {
+        return e.size() == 2 && e[0].id == "like" && e[0].label == "Like" && e[0].on == true && e[0].enabled && e[0].icon == "heart" &&
+               e[1].id == "@apps" && !e[1].on && !e[1].enabled && e[1].icon.empty();
+    };
+    auto s = state_with(R"({"type":"gallery","items":[],)" + entries);
+    CHECK(s && s->gallery && are_there(s->gallery->entries));
+    s = state_with(R"({"type":"list","items":[],)" + entries);
+    CHECK(s && s->rows && are_there(s->rows->entries));
+    s = state_with(R"({"type":"value","min":0,"max":1,"step":1,)" + entries);
+    CHECK(s && s->value && are_there(s->value->entries));
+    s = state_with(R"({"type":"value","min":0,"max":1,"step":1,"entries":7})");
+    CHECK(s && s->value && s->value->entries.empty());
+}
+
 int main()
 {
     topics();
@@ -220,6 +239,7 @@ int main()
     newer_messages();
     binding_state_and_bad_text();
     panel_list_and_value();
+    entries_beside_a_scene();
     damaged_scenes();
     inputs();
     capabilities();

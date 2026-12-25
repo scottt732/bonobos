@@ -30,6 +30,16 @@ struct GalleryItem {
     std::string state = {};         // How the app reads it, such as "aside" or "failed", or empty
 };
 
+// Something that can be done here: a line of a panel, or beside another scene
+struct PanelEntry {
+    std::string id;                 // What a tap on it names
+    std::string label;
+    std::optional<bool> on;         // Only for something that is on or off
+    bool enabled = false;
+    std::string icon = "";          // A name of protocol/icons.json, or empty. Of its two states, the one for now
+    bool icon_alone = false;        // It says enough without the label, where it can be drawn
+};
+
 // The engine's `gallery` scene. selected_index and window_start are absolute.
 struct Gallery {
     std::string affordance;
@@ -41,6 +51,7 @@ struct Gallery {
     bool loading = false;           // The page is still opening it
     std::optional<Mark> ack;
     bool app_away = false;
+    std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
 
     int last_index() const
     {
@@ -69,20 +80,12 @@ struct Rows {
     bool loading = false;
     std::optional<Mark> ack;
     bool app_away = false;
+    std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
 
     int last_index() const
     {
         return total >= 0 ? total - 1 : window_start + static_cast<int>(items.size()) - 1;
     }
-};
-
-struct PanelEntry {
-    std::string id;                 // What a tap on it names
-    std::string label;
-    std::optional<bool> on;         // Only for something that is on or off
-    bool enabled = false;
-    std::string icon = "";          // A name of protocol/icons.json, or empty. Of its two states, the one for now
-    bool icon_alone = false;        // It says enough without the label, where it can be drawn
 };
 
 // The engine's `panel` scene: more about the subject, and what can be done with it
@@ -120,6 +123,7 @@ struct Value {
     std::string unit;
     std::optional<Mark> ack;
     bool app_away = false;
+    std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
 };
 
 // The device's own menu, for a board with a control for it. None: opening it does nothing here.

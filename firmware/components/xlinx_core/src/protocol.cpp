@@ -112,6 +112,19 @@ Preview preview_of(const cJSON *item)
     return p.width > 0 && p.height > 0 ? p : Preview{};
 }
 
+std::vector<PanelEntry> entries_of(const cJSON *scene)
+{
+    std::vector<PanelEntry> entries;
+    const cJSON *entry = nullptr;
+    cJSON_ArrayForEach(entry, list_of(scene, "entries")) {
+        PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), on_of(entry), bool_of(entry, "enabled")};
+        e.icon = text_of(entry, "icon");
+        e.icon_alone = bool_of(entry, "icon_alone");
+        entries.push_back(std::move(e));
+    }
+    return entries;
+}
+
 Gallery gallery_of(const cJSON *scene)
 {
     Gallery g;
@@ -129,6 +142,7 @@ Gallery gallery_of(const cJSON *scene)
     g.loading = bool_of(scene, "loading");
     g.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     g.app_away = bool_of(scene, "app_away");
+    g.entries = entries_of(scene);
     return g;
 }
 
@@ -148,6 +162,7 @@ Rows rows_of(const cJSON *scene)
     r.loading = bool_of(scene, "loading");
     r.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     r.app_away = bool_of(scene, "app_away");
+    r.entries = entries_of(scene);
     return r;
 }
 
@@ -157,13 +172,7 @@ Panel panel_of(const cJSON *scene)
     p.title = text_of(scene, "title");
     p.text = text_of(scene, "text");
     p.image = text_of(scene, "image");
-    const cJSON *entry = nullptr;
-    cJSON_ArrayForEach(entry, list_of(scene, "entries")) {
-        PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), on_of(entry), bool_of(entry, "enabled")};
-        e.icon = text_of(entry, "icon");
-        e.icon_alone = bool_of(entry, "icon_alone");
-        p.entries.push_back(std::move(e));
-    }
+    p.entries = entries_of(scene);
     p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);
     p.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     p.app_away = bool_of(scene, "app_away");
@@ -195,6 +204,7 @@ std::optional<Value> value_of(const cJSON *scene)
     v.unit = text_of(scene, "unit");
     v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     v.app_away = bool_of(scene, "app_away");
+    v.entries = entries_of(scene);
     return v;
 }
 
