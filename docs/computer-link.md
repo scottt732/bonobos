@@ -67,7 +67,7 @@ after a restart of the device or a pulled cable. `--log` shows the device's log 
 - *Install* in Settings > System > Update says that the device is busy, as the computer is using it. Use `tools/bonobos.py install`.
 - The xlinx app on a Mac has a switch for it, with this `tether.py` (`apps/mac/cable` there), and lets a device reach only its broker and
   the engine unless told otherwise. It lets go of the cable while `tools/bonobos.py` runs, which says so in `~/.config/bonobos/cable-wanted`.
-- xlinx moves over to it two seconds after it is there. Other connections that are open stay on Wi-Fi until they are opened again.
+- xlinx moves over to it two seconds after it is there, if the broker answers over it. Else it asks again every 15 seconds. Other connections that are open stay on Wi-Fi until they are opened again.
 - When it ends, connections that were open through it only end by their own timeouts.
 - A 6 MB download ran at 188 KB/s, with the broker connected all the while. No other program can use the cable at the same time, and the device tells other computers to wait.
 
