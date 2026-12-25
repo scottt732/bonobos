@@ -90,9 +90,13 @@ def check(
     seconds: float = 3,
     tries: int | None = None,
     meanwhile: Callable[[], None] | None = None,
+    moves: int | None = None,
     **settings: str,
 ) -> None:
-    """want: what it says after "out", in this order. tries: refused sign-ins."""
+    """want: what it says after "out", in this order. tries: refused sign-ins.
+
+    moves: how often it goes to another network, which may be too short for an "out".
+    """
     env = {"URI": uri, "SECONDS": str(seconds), **settings}
     if meanwhile:
         threading.Thread(target=meanwhile, daemon=True).start()
@@ -105,6 +109,11 @@ def check(
     if got[:1] == ["out"]:
         del got[0]
     refused = sum("xlinx: login.refused" in line for line in lines)
+    if moves is not None:
+        moved = sum("moving to another network" in line for line in lines)
+        entered = sum("xlinx: connected" in line for line in lines)
+        got = sorted({state for state in got if state != "out"})
+        got += [] if (moved, entered) == (moves, moves + 1) else [f"moved {moved}"]
     if got == want and tries in (None, refused):
         print(f"ok: {name}", flush=True)
     else:
@@ -141,6 +150,8 @@ def main() -> None:
     wrong = {"LOGIN": "knob", "PASSWORD": "wrong"}
     gone, never = WORK / "gone", WORK / "never"
     never.touch()
+    cable, seen = WORK / "cable", WORK / "seen"
+    cable.unlink(missing_ok=True)
 
     def lose_the_network() -> None:
         time.sleep(2)
@@ -152,6 +163,22 @@ def main() -> None:
         brokers[2].terminate()
         time.sleep(4)
         brokers[2] = broker(18962, anyone)
+
+    def plug_in() -> None:
+        time.sleep(2)
+        cable.touch()
+
+    def lend_the_cable() -> None:
+        time.sleep(2)
+        for _ in range(3):
+            cable.touch()
+            time.sleep(1.2)
+            cable.unlink()
+            time.sleep(0.3)
+
+    listen = shutil.which("mosquitto_sub", path="/opt/homebrew/bin:/usr/bin")
+    assert listen
+    topic = "xlinx/devices/knob-test/v1/availability"
 
     try:
         check("it gets in", f"{here}:18960", ["in"], **right)
@@ -172,6 +199,36 @@ def main() -> None:
         check("a plain broker, encrypted", f"{safe}:18962", ["tls.other"])
         check(
             "no network", f"{here}:{FREE}", ["wifi.not_joined"], NO_NETWORK=str(never)
+        )
+        with seen.open("w") as out:
+            listener = subprocess.Popen(
+                [listen, "-p", "18962", "-t", topic], stdout=out
+            )
+            check(
+                "a cable goes in",
+                f"{here}:18962",
+                ["in"],
+                seconds=9,
+                meanwhile=plug_in,
+                moves=1,
+                CABLE=str(cable),
+            )
+            listener.terminate()
+            _ = listener.wait()
+        # The last one is the end of the program, which says no goodbye
+        said = seen.read_text().split()
+        if said[:2] != ["online", "online"] or "offline" in said[:-1]:
+            failed.append("nobody sees it go")
+            print(f"FAILED: nobody sees it go: {said}", flush=True)
+        cable.unlink()
+        check(
+            "a cable that is lent",
+            f"{here}:18962",
+            ["in"],
+            seconds=9,
+            meanwhile=lend_the_cable,
+            moves=0,
+            CABLE=str(cable),
         )
         check(
             "the broker starts again",

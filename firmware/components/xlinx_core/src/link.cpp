@@ -18,6 +18,7 @@
 #include "mbedtls/x509.h"
 #include "mqtt_client.h"
 #include "sdkconfig.h"
+#include "xlinx/route_watch.hpp"
 
 namespace xlinx {
 namespace {
@@ -46,6 +47,10 @@ struct Shared {
     bool is_in = false, is_explained = false;
     std::atomic<bool> is_refused = false;
     std::atomic<bool> is_pressed = false;       // Somebody did something, who may have put the login right
+    esp_netif_t *tried = nullptr;               // Only the client's own task: the network of the connection being opened
+    std::atomic<esp_netif_t *> used = nullptr;  // The one of the connection that is open
+    std::atomic<bool> is_moving = false;        // Closed by us, for a better network
+    std::atomic<bool> is_hurried = false;       // So there is nothing to wait for before the next try
 };
 
 Shared *s_shared = nullptr;
@@ -106,6 +111,8 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
     auto *event = static_cast<esp_mqtt_event_handle_t>(data);
     if (id == MQTT_EVENT_BEFORE_CONNECT) {
         s_shared->is_explained = false;
+        s_shared->is_hurried = false;
+        s_shared->tried = esp_netif_get_default_netif();
     } else if (id == MQTT_EVENT_ERROR) {
         on_error(*event->error_handle);
     } else if (id == MQTT_EVENT_SUBSCRIBED) {
@@ -116,6 +123,7 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
         }
     } else if (id == MQTT_EVENT_CONNECTED) {
         s_shared->is_in = true;
+        s_shared->used = s_shared->tried;
         s_shared->is_explained = false;
         std::vector<Outgoing> out;
         std::vector<std::string> topics;
@@ -130,10 +138,13 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
         send(out);
         ESP_LOGI(TAG, "connected");
     } else if (id == MQTT_EVENT_DISCONNECTED) {
+        const bool is_moving = s_shared->is_moving.exchange(false);
+        s_shared->used = nullptr;
         // The library has no error for an answer that never came
-        if (!s_shared->is_explained) {
+        if (!s_shared->is_explained && !is_moving) {
             explain(s_shared->is_in ? "lost.silent" : "broker.silent");
         }
+        s_shared->is_hurried = is_moving;
         s_shared->is_in = false;
         Locked locked;
         s_shared->state->on_disconnected();
@@ -160,6 +171,7 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
 void run(void *)
 {
     std::optional<uint32_t> refused_at;
+    RouteWatch watch;
     for (;;) {
         std::vector<Outgoing> out;
         {
@@ -176,6 +188,15 @@ void run(void *)
         if (refused_at && (s_shared->is_pressed || now_ms() - *refused_at >= REFUSED_WAIT_MS)) {
             refused_at.reset();
             esp_mqtt_client_start(s_shared->client);
+        }
+        if (watch.should_move(s_shared->used, esp_netif_get_default_netif(), now_ms())) {
+            // It says goodbye to the broker, so nobody sees the device go
+            ESP_LOGI(TAG, "moving to another network");
+            s_shared->is_moving = true;
+            esp_mqtt_client_disconnect(s_shared->client);
+        }
+        if (s_shared->is_hurried && esp_mqtt_client_reconnect(s_shared->client) == ESP_OK) {
+            s_shared->is_hurried = false;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }

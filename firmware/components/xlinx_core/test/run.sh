@@ -19,7 +19,9 @@ c++ $(echo $flags | sed 's/c++17/c++20/') test_link_state.cpp ../src/link_state.
 c++ $flags test_controls.cpp ../src/controls.cpp ../src/link_state.cpp ../src/protocol.cpp ../src/input.cpp ../src/trouble.cpp ../src/troubles.cpp \
     "$out/cJSON.o" -o "$out/controls"
 c++ $flags test_trouble.cpp ../src/trouble.cpp ../src/troubles.cpp -o "$out/trouble"
+c++ $flags test_route_watch.cpp -o "$out/route_watch"
 "$out/trouble"
+"$out/route_watch"
 "$out/input"
 "$out/protocol"
 "$out/link_state"
