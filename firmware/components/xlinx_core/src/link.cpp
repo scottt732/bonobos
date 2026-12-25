@@ -5,10 +5,12 @@
 #include <cstring>
 #include <optional>
 #include <memory>
+#include <unistd.h>
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
+#include "esp_tls.h"
 #include "esp_tls_errors.h"
 #include "failure_codes.hpp"
 #include "freertos/FreeRTOS.h"
@@ -49,6 +51,8 @@ struct Shared {
     std::atomic<bool> is_pressed = false;       // Somebody did something, who may have put the login right
     esp_netif_t *tried = nullptr;               // Only the client's own task: the network of the connection being opened
     std::atomic<esp_netif_t *> used = nullptr;  // The one of the connection that is open
+    std::atomic<bool> is_trying = false;        // The broker over another network, while the connection stays
+    std::atomic<esp_netif_t *> reached = nullptr;   // It answers over this one
     std::atomic<bool> is_moving = false;        // Closed by us, for a better network
     std::atomic<bool> is_hurried = false;       // So there is nothing to wait for before the next try
 };
@@ -168,6 +172,28 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
     }
 }
 
+// Looking up a name and connecting can take seconds, so this has a task of its own
+void try_broker(void *)
+{
+    {
+        esp_netif_t *const over = esp_netif_get_default_netif();
+        const std::optional<Place> place = place_of(s_shared->settings.uri);
+        esp_tls_cfg_t config = {};
+        config.timeout_ms = 5'000;
+        esp_tls_last_error_t error = {};
+        int socket = -1;
+        if (place && esp_tls_plain_tcp_connect(place->host.c_str(), static_cast<int>(place->host.size()), place->port,
+                                               &config, &error, &socket) == ESP_OK) {
+            close(socket);
+            s_shared->reached = over;
+        } else {
+            ESP_LOGI(TAG, "the broker isn't reached over the other network");
+        }
+    }
+    s_shared->is_trying = false;
+    vTaskDelete(nullptr);
+}
+
 void run(void *)
 {
     std::optional<uint32_t> refused_at;
@@ -189,7 +215,13 @@ void run(void *)
             refused_at.reset();
             esp_mqtt_client_start(s_shared->client);
         }
-        if (watch.should_move(s_shared->used, esp_netif_get_default_netif(), now_ms())) {
+        esp_netif_t *const best = esp_netif_get_default_netif();
+        // The one that works is kept until then: what looks better may not lead to the broker
+        if (watch.should_try(s_shared->used, best, now_ms()) && !s_shared->is_trying.exchange(true)
+                && xTaskCreate(try_broker, "xlinx_try", 4096, nullptr, 3, nullptr) != pdPASS) {
+            s_shared->is_trying = false;
+        }
+        if (esp_netif_t *const reached = s_shared->reached.exchange(nullptr); reached && reached == best && s_shared->used && s_shared->used != best) {
             // It says goodbye to the broker, so nobody sees the device go
             ESP_LOGI(TAG, "moving to another network");
             s_shared->is_moving = true;

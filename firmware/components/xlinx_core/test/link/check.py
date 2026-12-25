@@ -47,6 +47,33 @@ def serve(port: int, talk: Callable[[socket.socket], None]) -> None:
     threading.Thread(target=accept, daemon=True).start()
 
 
+def leads_to(port: int, target: int) -> Callable[[], None]:
+    """Passes everything on. The answer shuts it for new connections only."""
+    server = socket.create_server(("127.0.0.1", port))
+    server.settimeout(0.05)
+    shut = threading.Event()
+
+    def pass_on(source: socket.socket, to: socket.socket) -> None:
+        with contextlib.suppress(OSError):
+            while data := source.recv(4096):
+                to.sendall(data)
+        with contextlib.suppress(OSError):
+            to.shutdown(socket.SHUT_WR)
+
+    def accept() -> None:
+        while not shut.is_set():
+            with contextlib.suppress(TimeoutError):
+                client, _ = server.accept()
+                client.setblocking(True)
+                far = socket.create_connection(("127.0.0.1", target))
+                for pair in ((client, far), (far, client)):
+                    threading.Thread(target=pass_on, args=pair, daemon=True).start()
+        server.close()
+
+    threading.Thread(target=accept, daemon=True).start()
+    return shut.set
+
+
 def stays_silent(client: socket.socket) -> None:
     with contextlib.suppress(ConnectionResetError):
         while client.recv(1000):
@@ -168,6 +195,14 @@ def main() -> None:
         time.sleep(2)
         cable.touch()
 
+    shut = leads_to(18967, 18962)
+
+    def plug_in_the_wrong_one() -> None:
+        time.sleep(1.5)
+        shut()
+        time.sleep(0.5)
+        cable.touch()
+
     def lend_the_cable() -> None:
         time.sleep(2)
         for _ in range(3):
@@ -230,6 +265,20 @@ def main() -> None:
             moves=0,
             CABLE=str(cable),
         )
+        check(
+            "a cable that doesn't lead to the broker",
+            f"{here}:18967",
+            ["in"],
+            seconds=9,
+            meanwhile=plug_in_the_wrong_one,
+            moves=0,
+            CABLE=str(cable),
+        )
+        tried = WORK / "a-cable-that-doesn't-lead-to-the-broker.log"
+        if tried.read_text().count("isn't reached over the other network") != 1:
+            failed.append("it tried the cable")
+            print("FAILED: it tried the cable", flush=True)
+        cable.unlink()
         check(
             "the broker starts again",
             f"{here}:18962",
