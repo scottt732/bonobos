@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 11                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 12                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -362,6 +362,23 @@ void bos_two_fingers(bos_self_t *self, void (*on)(bos_two_fingers_t what));
 
 /* A press of a component of the board's xlinx.json whose kind is "press", such as "two_tap" */
 void bos_xlinx_press(const char *component);
+
+/*
+ * Since version 12
+ */
+
+/* More of a "value" scene: a second line for its title, and what a tap that names nothing does. Draw that as a small
+ * sign and not as a button, as the whole screen takes the tap. */
+typedef struct {
+    char caption[128];              /* Such as who plays the song. Mostly empty. */
+    bool has_tap;                   /* False: a tap does nothing here */
+    char tap_label[64];             /* "Pause" */
+    char tap_icon[49];              /* For bos_icon(). May be empty. */
+    bool tap_enabled;               /* False: not now */
+    bool tap_has_state;             /* It is on or off */
+    bool tap_on;
+} bos_xlinx_value_more_t;
+bool bos_xlinx_value_more(bos_xlinx_value_more_t *more);
 
 #ifdef __cplusplus
 }

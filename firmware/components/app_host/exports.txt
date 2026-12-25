@@ -111,6 +111,7 @@ bos_xlinx_touch
 bos_xlinx_trouble
 bos_xlinx_turn
 bos_xlinx_value
+bos_xlinx_value_more
 bos_xlinx_waiting
 calloc
 ceil

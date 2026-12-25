@@ -97,10 +97,20 @@ struct Panel {
 };
 
 // The engine's `value` scene: a number in a range
+// What a tap that names nothing does: a small sign, and no button
+struct Tap {
+    std::string label;
+    std::string icon;               // A name of protocol/icons.json, or empty
+    std::optional<bool> on;         // Only for something that is on or off
+    bool enabled = false;
+};
+
 struct Value {
     std::string affordance;
     std::string subject;            // Whose value it is, if it acts on a subject
     std::string title;
+    std::string caption;            // The second line of what the title names, or empty
+    std::optional<Tap> tap;         // None: a tap does nothing, or an entry says it
     std::string image;
     double value = 0;
     double min = 0;

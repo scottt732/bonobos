@@ -28,6 +28,7 @@ Since API 8 an app has the pictures of [Phosphor Icons](https://phosphoricons.co
 Since API 9 it can draw which pictures of a gallery are picked or set aside (`bos_xlinx_item_mark`).
 Since API 10 it can open a message that an app has for the person (`bos_xlinx_waiting`, `bos_xlinx_notice_opens`).
 Since API 11 it can take a tap or a swipe with two fingers (`bos_two_fingers`). Widgets get nothing of those.
+Since API 12 it can show who plays a song, and what a tap does (`bos_xlinx_value_more`).
 
 ## Folders
 

@@ -544,6 +544,25 @@ bool bos_xlinx_value(bos_xlinx_value_t *value)
     return true;
 }
 
+bool bos_xlinx_value_more(bos_xlinx_value_more_t *more)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *more = {};
+    if (!s.value) {
+        return false;
+    }
+    copy_text(more->caption, s.value->caption);
+    if (const std::optional<xlinx::Tap> &tap = s.value->tap; tap) {
+        more->has_tap = true;
+        copy_text(more->tap_label, tap->label);
+        copy_whole(more->tap_icon, tap->icon);
+        more->tap_enabled = tap->enabled;
+        more->tap_has_state = tap->on.has_value();
+        more->tap_on = tap->on.value_or(false);
+    }
+    return true;
+}
+
 bool bos_xlinx_notice(bos_xlinx_notice_t *notice)
 {
     const xlinx::DeviceState &s = xlinx_view().state;

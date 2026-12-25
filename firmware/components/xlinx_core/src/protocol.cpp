@@ -177,6 +177,12 @@ std::optional<Value> value_of(const cJSON *scene)
     v.affordance = text_of(scene, "affordance");
     v.subject = text_of(scene, "subject");
     v.title = text_of(scene, "title");
+    v.caption = text_of(scene, "caption");
+    const cJSON *tap = cJSON_GetObjectItemCaseSensitive(scene, "tap");
+    if (std::string label = text_of(tap, "label"); !label.empty()) {
+        const cJSON *on = cJSON_GetObjectItemCaseSensitive(tap, "on");
+        v.tap = Tap{std::move(label), text_of(tap, "icon"), cJSON_IsBool(on) ? std::optional(cJSON_IsTrue(on) != 0) : std::nullopt, bool_of(tap, "enabled")};
+    }
     v.image = text_of(scene, "image");
     v.min = number_of(scene, "min", 0);
     v.max = number_of(scene, "max", 0);
