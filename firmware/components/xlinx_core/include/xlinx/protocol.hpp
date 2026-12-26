@@ -153,6 +153,7 @@ struct Capabilities {
     bool blind = false;             // The board has no screen, so nothing it gets says what its controls do
     std::vector<std::string> means{};   // The controls that are made for one thing
     std::vector<Adjuster> adjusts{};    // Those that change something beside the main dial, as on the board
+    std::vector<std::string> selects{};     // The buttons that use what is highlighted
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

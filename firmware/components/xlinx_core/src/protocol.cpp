@@ -112,6 +112,34 @@ Preview preview_of(const cJSON *item)
     return p.width > 0 && p.height > 0 ? p : Preview{};
 }
 
+// False without a range to show it in. For a Value, a Range or a Dial
+template <typename T> bool read_range(const cJSON *from, T &v)
+{
+    v.min = number_of(from, "min", 0);
+    v.max = number_of(from, "max", 0);
+    v.step = number_of(from, "step", 1);
+    if (v.max < v.min || v.step <= 0) {
+        return false;
+    }
+    v.fast_step = std::max(v.step, number_of(from, "fast_step", v.step));
+    v.value = std::clamp(number_of(from, "value", v.min), v.min, v.max);
+    return true;
+}
+
+std::optional<Range> range_of(const cJSON *entry)
+{
+    const cJSON *from = cJSON_GetObjectItemCaseSensitive(entry, "range");
+    Range r;
+    if (!cJSON_IsObject(from) || !read_range(from, r)) {
+        return std::nullopt;
+    }
+    r.affordance = text_of(from, "affordance");
+    r.subject = text_of(from, "subject");
+    r.unit = text_of(from, "unit");
+    r.assumed = bool_of(from, "assumed");
+    return r;
+}
+
 std::vector<PanelEntry> entries_of(const cJSON *scene)
 {
     std::vector<PanelEntry> entries;
@@ -122,6 +150,8 @@ std::vector<PanelEntry> entries_of(const cJSON *scene)
         e.icon_alone = bool_of(entry, "icon_alone");
         e.reads = bool_of(entry, "reads");
         e.assumed = bool_of(entry, "assumed");
+        e.says = text_of(entry, "says");
+        e.range = range_of(entry);
         entries.push_back(std::move(e));
     }
     return entries;
@@ -179,21 +209,9 @@ Panel panel_of(const cJSON *scene)
     p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);
     p.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     p.app_away = bool_of(scene, "app_away");
+    p.editing = bool_of(scene, "editing");
+    p.editing = p.edited() != nullptr;      // Without a range there is nothing to change
     return p;
-}
-
-// False without a range to show it in. For a Value or a Dial
-template <typename T> bool read_range(const cJSON *from, T &v)
-{
-    v.min = number_of(from, "min", 0);
-    v.max = number_of(from, "max", 0);
-    v.step = number_of(from, "step", 1);
-    if (v.max < v.min || v.step <= 0) {
-        return false;
-    }
-    v.fast_step = std::max(v.step, number_of(from, "fast_step", v.step));
-    v.value = std::clamp(number_of(from, "value", v.min), v.min, v.max);
-    return true;
 }
 
 std::optional<Dial> dial_of(const cJSON *item)
@@ -593,6 +611,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     std::vector<std::string> means;
     std::vector<Adjuster> adjusts;
+    std::vector<std::string> selects;
     const cJSON *component = nullptr;
     cJSON_ArrayForEach(component, components) {
         const cJSON *input = cJSON_GetObjectItemCaseSensitive(component, "input");
@@ -601,10 +620,12 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
             means.push_back(text_of(component, "id"));
         } else if (text_of(input, "role") == "adjust" && (kind == "relative" || kind == "absolute")) {
             adjusts.push_back({text_of(component, "id"), kind == "absolute"});
+        } else if (text_of(input, "role") == "select" && kind == "press") {
+            selects.push_back(text_of(component, "id"));
         }
     }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
-                        cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts)};
+                        cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects)};
 }
 
 } // namespace xlinx

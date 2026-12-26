@@ -30,6 +30,19 @@ struct GalleryItem {
     std::string state = {};         // How the app reads it, such as "aside" or "failed", or empty
 };
 
+// The value of an entry, for a board whose panel has `values`
+struct Range {
+    std::string affordance;
+    std::string subject;            // Whose value it is, if it acts on a subject
+    double value = 0;
+    double min = 0;
+    double max = 0;
+    double step = 1;
+    double fast_step = 1;           // Per detent when turned fast; whole steps
+    std::string unit;
+    bool assumed = false;           // What was sent last, and nothing says whether it is so
+};
+
 // Something that can be done here: a line of a panel, or beside another scene
 struct PanelEntry {
     std::string id;                 // What a tap on it names
@@ -40,6 +53,8 @@ struct PanelEntry {
     bool icon_alone = false;        // It says enough without the label, where it can be drawn
     bool reads = false;             // Only to be read, such as a temperature: a press does nothing. It isn't dim
     bool assumed = false;           // `on` is what was sent last, and nothing says whether it is so
+    std::string says = "";          // What is chosen or measured, to stand beside the label, or empty
+    std::optional<Range> range = {};    // To be drawn in this row
 };
 
 // The engine's `gallery` scene. selected_index and window_start are absolute.
@@ -101,6 +116,14 @@ struct Panel {
     int selected_index = -1;        // -1: entries are tapped, and none is highlighted
     std::optional<Mark> ack;
     bool app_away = false;
+    bool editing = false;           // The dial changes the range at selected_index, and moves no longer through the entries
+
+    // The one that is being changed, or null
+    const Range *edited() const
+    {
+        const bool there = editing && selected_index >= 0 && static_cast<size_t>(selected_index) < entries.size();
+        return there && entries[static_cast<size_t>(selected_index)].range ? &*entries[static_cast<size_t>(selected_index)].range : nullptr;
+    }
 };
 
 // The engine's `value` scene: a number in a range

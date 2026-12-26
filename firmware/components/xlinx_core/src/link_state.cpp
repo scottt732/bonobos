@@ -217,6 +217,9 @@ void LinkState::on_disconnected()
     _dials.forget_turns();
     _merger = StepMerger();
     _selection.forget_turns();
+    if (_ahead) {
+        take_back();
+    }
     if (was_in) {                           // Each try that fails ends here, too
         changed();
     }
@@ -234,6 +237,9 @@ void LinkState::on_trouble(const char *key)
 // Whose scene it is and what it shows, for telling one from the next
 static std::string about(const DeviceState &s)
 {
+    if (const Range *range = s.panel ? s.panel->edited() : nullptr) {
+        return s.of + ":edit:" + range->affordance + ":" + range->subject;
+    }
     return s.of + ":" + s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance + ":" + s.value->subject : "");
 }
 
@@ -314,9 +320,10 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     _state.unreadable = _state.unreadable || (!state && len > 0);
     const std::optional<Mark> mark = ack_of(_state);
     _acknowledged = mark && mark->boot == _counter.boot() ? mark->n : 0;
+    stay_ahead();
     // Another scene. If a gesture made here opened it, the turns after that gesture are meant for it. If
     // not, the page opened it by itself, and every turn on its way was meant for the scene before.
-    if (about(_state) != before && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
+    if (about(_state) != before && !_ahead && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
         _selection.clear();
         _merger = StepMerger();
     }
@@ -343,6 +350,8 @@ void LinkState::turn(int steps, uint32_t now_ms)
     }
     if (const auto &v = _state.value) {
         steps = _pace.steps(steps, v->fast_step / v->step, now_ms);
+    } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
+        steps = _pace.steps(steps, range->fast_step / range->step, now_ms);
     }
     _merger.add(steps, now_ms);
     if (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0)) {
@@ -413,6 +422,12 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
     const Mark mark = act(now_ms);
     if (std::strcmp(component, TOUCH) != 0) {
         _menu_input = mark.n;
+    } else if (_state.panel && !target.empty() && std::strcmp(name, "tap") == 0) {
+        const auto &entries = _state.panel->entries;
+        const auto hit_entry = std::find_if(entries.begin(), entries.end(), [&](const PanelEntry &e) { return e.id == target; });
+        if (hit_entry != entries.end()) {
+            go_ahead(static_cast<int>(hit_entry - entries.begin()), mark.n, now_ms);
+        }
     }
     _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark), false, 0});
 }
@@ -423,7 +438,70 @@ void LinkState::press(const char *component, bool held, uint32_t now_ms)
         return;
     }
     const Mark mark = act(now_ms);
+    const auto &selects = _config.caps.selects;
+    if (!held && _state.panel && std::find(selects.begin(), selects.end(), component) != selects.end()) {
+        go_ahead(shown(now_ms), mark.n, now_ms);
+    }
     _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark), false, 0});
+}
+
+// The entry was used. If that begins or ends a change in its row, what the dial does next is meant for that, and the
+// engine's word for it takes a moment.
+void LinkState::go_ahead(int index, uint32_t n, uint32_t now_ms)
+{
+    Panel &panel = *_state.panel;
+    // One entry alone is always changed, and one without a highlight is never
+    if (index < 0 || static_cast<size_t>(index) >= panel.entries.size() || panel.selected_index < 0 || panel.entries.size() < 2) {
+        return;
+    }
+    const PanelEntry &entry = panel.entries[static_cast<size_t>(index)];
+    const bool ends = panel.editing && index == panel.selected_index;
+    const bool begins = !ends && entry.range && entry.enabled;
+    if (!begins && !panel.editing) {
+        return;
+    }
+    const Panel said = _ahead ? _ahead->said : panel;
+    if (panel.editing) {
+        panel.entries[static_cast<size_t>(panel.selected_index)].range->value = value(now_ms);
+    }
+    _ahead = Ahead{n, now_ms, entry.id, begins, said};
+    panel.selected_index = index;
+    panel.editing = begins;
+    _selection.clear();
+    _selection.scene(index, std::nullopt, _counter.boot());
+    _merger = StepMerger();
+    changed();
+}
+
+void LinkState::take_back()
+{
+    _state.panel = std::move(_ahead->said);
+    _ahead.reset();
+    _selection.clear();
+    _selection.scene(_state.panel->selected_index, std::nullopt, _counter.boot());
+}
+
+// A scene from before the engine has heard of it doesn't take it back
+void LinkState::stay_ahead()
+{
+    if (!_ahead) {
+        return;
+    }
+    const auto entry = [this]() -> int {
+        if (_acknowledged >= _ahead->n || !_state.panel) {
+            return -1;
+        }
+        const auto &entries = _state.panel->entries;
+        const auto at = std::find_if(entries.begin(), entries.end(), [this](const PanelEntry &e) { return e.id == _ahead->entry; });
+        return at == entries.end() || (_ahead->editing && !(at->range && at->enabled)) ? -1 : static_cast<int>(at - entries.begin());
+    }();
+    if (entry < 0) {
+        _ahead.reset();
+        return;
+    }
+    _ahead->said = *_state.panel;
+    _state.panel->selected_index = entry;
+    _state.panel->editing = _ahead->editing;
 }
 
 // The number of a gesture or a press. It means what is shown, so the turns that led there go first.
@@ -481,19 +559,28 @@ int LinkState::shown(uint32_t now_ms)
         return _state.rows->items.empty() ? -1 : _selection.shown(0, _state.rows->last_index(), now_ms);
     }
     if (_state.panel && _state.panel->selected_index >= 0) {
-        return _selection.shown(0, static_cast<int>(_state.panel->entries.size()) - 1, now_ms);
+        return _state.panel->editing ? _state.panel->selected_index
+                                     : _selection.shown(0, static_cast<int>(_state.panel->entries.size()) - 1, now_ms);
     }
     return -1;
 }
 
 double LinkState::value(uint32_t now_ms)
 {
-    const auto &v = _state.value;
-    return v ? _selection.moved(v->value, v->step, v->min, v->max, now_ms) : 0;
+    const auto moved = [&](const auto &v) { return _selection.moved(v.value, v.step, v.min, v.max, now_ms); };
+    if (_state.value) {
+        return moved(*_state.value);
+    }
+    const Range *range = _state.panel ? _state.panel->edited() : nullptr;
+    return range ? moved(*range) : 0;
 }
 
 uint32_t LinkState::version(uint32_t now_ms)
 {
+    if (_ahead && now_ms - _ahead->at_ms >= Selection::DISCARD_MS) {
+        take_back();                        // The engine never said so
+        changed();
+    }
     const int index = shown(now_ms);
     const double number = value(now_ms);
     const bool dials_moved = _dials.has_moved(now_ms);

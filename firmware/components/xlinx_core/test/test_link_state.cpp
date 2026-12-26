@@ -467,6 +467,77 @@ static void a_panel_highlights_only_if_the_engine_does()
     CHECK(link.view(11).shown == 1);
 }
 
+static std::string entries(int selected, int ack_n, bool editing = false, int volume = 35)
+{
+    return R"({"scene_stack_depth":1,"scene_id":"p","scene":{"type":"panel","title":"T","text":"","image":null,"entries":[)"
+           R"({"id":"play","label":"Play","enabled":true,"on":true},{"id":"volume","label":"Volume","enabled":true,"range":)"
+           R"({"affordance":"volume","value":)" + std::to_string(volume) + R"(,"min":0,"max":100,"step":5,"fast_step":5,"unit":"%"}},)"
+           R"({"id":"speed","label":"Speed","enabled":true,"says":"1×"},{"id":"heat","label":"Heat","enabled":false,"range":)"
+           R"({"affordance":"heat","value":1,"min":0,"max":9,"step":1,"fast_step":1,"unit":""}}],"selected_index":)"
+           + std::to_string(selected) + (editing ? R"(,"editing":true)" : "") + R"(,"ack":{"boot":"9c41e0","n":)" + std::to_string(ack_n)
+           + R"(},"app_away":false}})";
+}
+
+static LinkState with_rows()
+{
+    Capabilities caps{"{}", "{}", "{}"};
+    caps.selects = {"push"};
+    LinkState link(LinkConfig{"xlinx", "knob-3f2a", "9c41e0", caps});
+    link.on_connected();
+    send(link, entries(0, 0));
+    return link;
+}
+
+static void a_push_on_a_value_changes_it_at_once()
+{
+    LinkState link = with_rows();
+    CHECK(link.view(0).state.panel->entries[2].says == "1×");
+    link.turn(1, 0);
+    link.press("push", false, 1);           // 1 is the turn, 2 the press
+    link.turn(2, 2);
+    CHECK(link.view(3).state.panel->editing && link.view(3).shown == 1 && link.view(3).value == 45);
+    CHECK(link.tick(50).size() == 3);
+    send(link, entries(1, 1));                 // from before the press
+    CHECK(link.view(60).state.panel->editing && link.view(60).shown == 1 && link.view(60).value == 45);
+    send(link, entries(1, 2, true));
+    CHECK(link.view(70).shown == 1 && link.view(70).value == 45);
+    send(link, entries(1, 3, true, 45));
+    CHECK(link.view(80).value == 45);
+    link.press("push", false, 90);
+    link.turn(1, 91);
+    CHECK(!link.view(92).state.panel->editing && link.view(92).shown == 2);
+    CHECK(link.view(92).state.panel->entries[1].range->value == 45);
+    send(link, entries(1, 4, false, 45));
+    CHECK(link.view(93).shown == 2);
+}
+
+static void a_push_that_nobody_answers_is_taken_back()
+{
+    LinkState link = with_rows();
+    link.gesture("tap", "volume", 0);
+    link.turn(1, 1);
+    CHECK(link.view(2).value == 40 && link.view(2).shown == 1);
+    CHECK(!link.view(3000).state.panel->editing && link.view(3000).shown == 0);
+    link.turn(-1, 3001);
+    link.gesture("tap", "volume", 3002);
+    link.on_disconnected();
+    CHECK(!link.view(3003).state.panel->editing && link.view(3003).shown == 0);
+}
+
+static void only_what_can_be_changed_is()
+{
+    LinkState link = with_rows();
+    link.press("push", false, 0);           // plays
+    CHECK(!link.view(1).state.panel->editing);
+    link.gesture("tap", "heat", 2);
+    CHECK(!link.view(3).state.panel->editing && link.view(3).shown == 0);
+    link.gesture("tap", "volume", 4);
+    link.gesture("tap", "speed", 5);        // ends it, and goes there
+    CHECK(!link.view(6).state.panel->editing && link.view(6).shown == 2);
+    send(link, R"({"scene_stack_depth":1,"scene_id":"g","scene":null})");
+    CHECK(!link.view(7).state.panel && link.view(7).shown == -1);
+}
+
 static void a_wide_range_goes_faster_when_turned_fast()
 {
     const std::string head = R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T",)"
@@ -610,6 +681,9 @@ int main()
     many_rows_and_damaged_text();
     a_value_moves_in_steps_within_its_range();
     a_panel_highlights_only_if_the_engine_does();
+    a_push_on_a_value_changes_it_at_once();
+    a_push_that_nobody_answers_is_taken_back();
+    only_what_can_be_changed_is();
     a_wide_range_goes_faster_when_turned_fast();
     the_devices_menu();
     if (failures) {

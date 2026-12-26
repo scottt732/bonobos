@@ -37,7 +37,7 @@ public:
         bool connected = false;
         DeviceState state;
         int shown = -1;                     // The selection to draw, or -1 without one
-        double value = 0;                   // The value to draw, in a value scene
+        double value = 0;                   // The value to draw, in a value scene or in the entry that is being changed
         uint32_t menu_input = 0;            // The last gesture on another component than the screen; see Menu::ack
         uint32_t version = 0;
         // Why it isn't connected, or, while it is, what the broker keeps from it. Null while all is well, and before
@@ -134,6 +134,9 @@ private:
     Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
+    void go_ahead(int index, uint32_t n, uint32_t now_ms);
+    void stay_ahead();
+    void take_back();
 
     LinkConfig _config;
     Topics _topics;
@@ -145,6 +148,16 @@ private:
     Selection _selection;
     std::vector<Outgoing> _ready;           // In the order they were made, numbered
     uint32_t _last_gesture = 0;
+    // An entry was used that is changed in its row. The dial changes it from now on, or no longer, and the scene that says
+    // so is on its way.
+    struct Ahead {
+        uint32_t n = 0;                     // The input that did it
+        uint32_t at_ms = 0;
+        std::string entry;
+        bool editing = false;
+        Panel said;                         // By the engine, for if it says nothing more
+    };
+    std::optional<Ahead> _ahead;
     uint32_t _menu_input = 0;
     uint32_t _acknowledged = 0;             // By the last scene, of this boot's inputs
     DeviceState _state;
