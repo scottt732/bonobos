@@ -38,6 +38,8 @@ struct PanelEntry {
     bool enabled = false;
     std::string icon = "";          // A name of protocol/icons.json, or empty. Of its two states, the one for now
     bool icon_alone = false;        // It says enough without the label, where it can be drawn
+    bool reads = false;             // Only to be read, such as a temperature: a press does nothing. It isn't dim
+    bool assumed = false;           // `on` is what was sent last, and nothing says whether it is so
 };
 
 // The engine's `gallery` scene. selected_index and window_start are absolute.
@@ -66,6 +68,8 @@ struct Row {
     std::string id;
     std::string label;
     std::string state = {};         // As of a picture
+    bool enabled = true;            // It can't be chosen now: draw it dim. A press is still sent, and the engine says why
+                                    // nothing came of it
 };
 
 // The engine's `list` scene: words to choose from. Indexes are absolute, as in a gallery.
@@ -121,9 +125,33 @@ struct Value {
     double step = 1;
     double fast_step = 1;           // Per detent when turned fast; whole steps
     std::string unit;
+    bool assumed = false;           // What was sent last, and nothing says whether it is so
     std::optional<Mark> ack;
     bool app_away = false;
     std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
+};
+
+// What a control with the hint `adjust` changes, as it is to be shown now, for a display or a ring beside it. It stays the
+// same whatever is open.
+struct Dial {
+    std::string affordance;
+    std::string subject;            // Whose value it is, if it acts on a subject
+    std::string label;
+    double value = 0;               // Ahead of the engine's by what the page hasn't applied yet
+    double min = 0;
+    double max = 0;
+    double step = 1;
+    double fast_step = 1;
+    std::string unit;
+    bool assumed = false;           // What was sent last, and nothing says whether it is so
+    bool enabled = false;           // It can't be changed now: show it dim
+    bool needs_permission = false;  // Only because nobody has allowed the app to change things
+};
+
+// Where a control is that has a place of its own
+struct Fader {
+    std::optional<double> place;    // A share of its way. None until it was moved
+    bool held = false;              // It has the value. If not, show the way to go: from `place` to the value
 };
 
 // The device's own menu, for a board with a control for it. None: opening it does nothing here.
@@ -139,6 +167,7 @@ struct Notice {
     std::string text;
     bool ok = true;
     std::string opens = {};         // The target of a tap on it, for as long as it is there. Empty: a tap on it does nothing.
+    bool needs_permission = false;  // Nobody has allowed the app to change things, so the engine sent nothing
 };
 
 // Apps have something to tell that nobody has answered: a small sign over any scene

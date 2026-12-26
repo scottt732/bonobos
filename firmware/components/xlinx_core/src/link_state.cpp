@@ -2,6 +2,7 @@
 #include "xlinx/link_state.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <utility>
 
@@ -9,9 +10,13 @@ namespace xlinx {
 
 static constexpr const char *TOUCH = "screen_touch";
 static constexpr const char *DIAL = "dial";
+static constexpr uint32_t PAGE_MS = 500;
+static constexpr uint32_t DONE_MS = 2000;       // The engine waits longer for an answer
+static constexpr size_t MOST_ANSWERED = 8, MOST_APPLIED = 16, MOST_ASKED = 16;
 
 LinkState::LinkState(LinkConfig config)
-    : _config(std::move(config)), _topics{_config.prefix, _config.device_id}, _counter(_config.boot)
+    : _config(std::move(config)), _topics{_config.prefix, _config.device_id}, _counter(_config.boot),
+      _dials(_config.caps.adjusts)
 {
 }
 
@@ -30,12 +35,167 @@ std::vector<Outgoing> LinkState::on_connected()
         {_topics.capability("components"), _config.caps.components, true, 1},
         {_topics.capability("surfaces"), _config.caps.surfaces, true, 1},
         {_topics.capability("metadata"), _config.caps.metadata, true, 1},
+        // Always, and after "online": what the broker still has may be from before, or from other firmware
+        page(),
     };
+}
+
+Outgoing LinkState::page()
+{
+    _page_due = _page_soon = false;
+    return {_topics.page(), page_payload(_readings, _offers, _applied, ++_page_seq), true, 1};
+}
+
+void LinkState::readings(std::vector<Reading> readings)
+{
+    _readings = std::move(readings);
+    look_at_page();
+}
+
+void LinkState::look_at_page()
+{
+    std::string reads = page_payload(_readings, _offers, _applied, 0);
+    if (reads != _page) {
+        _page = std::move(reads);
+        _page_due = true;
+    }
+}
+
+void LinkState::offers(std::vector<Offer> offers)
+{
+    _said_offers = offers;
+    _offers = std::move(offers);
+    look_at_page();
+}
+
+std::vector<LinkState::Asked> LinkState::asked()
+{
+    return std::exchange(_asked, {});
+}
+
+void LinkState::done(const Asked &asked, bool ok)
+{
+    const auto it = std::find_if(_in_hand.begin(), _in_hand.end(), [&](const InHand &h) { return h.correlation == asked.correlation; });
+    if (it == _in_hand.end()) {
+        return;                             // The connection broke since, or it took too long: nobody waits for it
+    }
+    _in_hand.erase(it);
+    answer(asked.correlation, ok ? nullptr : "op.failed");
+}
+
+// A caller that forgets done() would keep the page back for good, with all that the board measures
+void LinkState::give_up(uint32_t now_ms)
+{
+    std::vector<std::string> late;
+    for (InHand &one : _in_hand) {
+        if (!one.since) {
+            one.since = now_ms;
+        } else if (now_ms - *one.since >= DONE_MS) {
+            late.push_back(one.correlation);
+        }
+    }
+    for (const std::string &id : late) {
+        _asked.erase(std::remove_if(_asked.begin(), _asked.end(), [&](const Asked &a) { return a.correlation == id; }), _asked.end());
+        _in_hand.erase(std::remove_if(_in_hand.begin(), _in_hand.end(), [&](const InHand &h) { return h.correlation == id; }),
+                       _in_hand.end());
+        _offers = _said_offers;             // It isn't as it was asked to be
+        answer(id, "op.failed");
+    }
+}
+
+void LinkState::answer(const std::string &correlation, const char *error_key)
+{
+    _answered.emplace_back(correlation, error_key);
+    if (_answered.size() > MOST_ANSWERED) {
+        _answered.erase(_answered.begin());
+    }
+    _ready.push_back({_topics.answer(correlation), answer_payload(error_key), false, 1});
+    look_at_page();
+    _page_soon = true;
+}
+
+void LinkState::operate(const Operation &operation)
+{
+    const std::string &id = operation.correlation;
+    if (std::any_of(_in_hand.begin(), _in_hand.end(), [&](const InHand &h) { return h.correlation == id; })) {
+        return;
+    }
+    const auto before = std::find_if(_answered.begin(), _answered.end(), [&](const auto &a) { return a.first == id; });
+    if (before != _answered.end()) {        // It came twice, or its answer got lost
+        _ready.push_back({_topics.answer(id), answer_payload(before->second), false, 1});
+        return;
+    }
+    if (operation.input && !operation.device.empty()) {
+        _applied.erase(std::remove_if(_applied.begin(), _applied.end(), [&](const auto &a) { return a.first == operation.device; }),
+                       _applied.end());
+        _applied.emplace_back(operation.device, *operation.input);
+        if (_applied.size() > MOST_APPLIED) {
+            _applied.erase(_applied.begin());
+        }
+    }
+    const size_t had = _asked.size();
+    const char *wrong = take(operation);
+    if (wrong || _asked.size() == had) {
+        answer(id, wrong);
+    } else {
+        _in_hand.push_back({id, {}});
+    }
+}
+
+// Why not, or null. What is to be done is in _asked then, unless it is so already
+const char *LinkState::take(const Operation &operation)
+{
+    const auto it = std::find_if(_offers.begin(), _offers.end(), [&](const Offer &o) { return o.id == operation.offer; });
+    if (it == _offers.end()) {
+        return "op.unknown_affordance";
+    }
+    if (_asked.size() >= MOST_ASKED) {
+        return "op.busy";
+    }
+    Asked asked{it->id, false, 0, operation.correlation};
+    if (it->kind == Offer::Kind::Button) {
+        if (operation.op != "invoke") {
+            return "op.unsupported";
+        }
+    } else if (it->kind == Offer::Kind::Switch) {
+        if (operation.op != "flip") {
+            return "op.unsupported";
+        }
+        if (!operation.on) {                // Never just the other way: who asked may have seen an old state
+            return "op.bad_args";
+        }
+        if (it->on == operation.on) {
+            return nullptr;
+        }
+        it->on = operation.on;              // For the next one. offers() says how it really is
+        asked.on = *operation.on;
+    } else {
+        double value = 0;
+        if (operation.op == "set" && operation.value) {
+            value = *operation.value;
+        } else if (operation.op == "nudge" && operation.delta && it->value) {
+            value = *it->value + *operation.delta * it->step;
+        } else {
+            return operation.op == "set" || operation.op == "nudge" ? "op.bad_args" : "op.unsupported";
+        }
+        if (it->step > 0) {
+            value = it->min + std::floor((value - it->min) / it->step + 0.5) * it->step;
+        }
+        it->value = asked.value = std::clamp(value, it->min, std::max(it->min, it->max));
+    }
+    _asked.push_back(std::move(asked));
+    return nullptr;
 }
 
 std::vector<std::string> LinkState::subscriptions() const
 {
     std::vector<std::string> topics{_topics.state()};
+    if (_dials.any()) {
+        topics.push_back(_topics.dials());
+    }
+    if (_config.offers) {
+        topics.push_back(_topics.operations() + "+");
+    }
     if (hears_engines()) {
         topics.push_back(_topics.engines());
     }
@@ -52,6 +212,9 @@ void LinkState::on_disconnected()
     _engines.clear();   // If one is cleared while we are away, nothing comes to say so
     _ready.clear();
     _beside.clear();
+    _asked.clear();                         // Nothing is done later than it was asked for
+    _in_hand.clear();
+    _dials.forget_turns();
     _merger = StepMerger();
     _selection.forget_turns();
     if (was_in) {                           // Each try that fails ends here, too
@@ -118,9 +281,22 @@ bool LinkState::holds_back(const std::string &control) const
     return std::find(means.begin(), means.end(), control) != means.end() && !means_understood();
 }
 
-bool LinkState::on_message(const std::string &topic, const char *data, size_t len)
+bool LinkState::on_message(const std::string &topic, const char *data, size_t len, bool retained)
 {
+    if (const std::string start = _topics.operations(); topic.compare(0, start.size(), start) == 0) {
+        if (_connected && _config.offers && !retained && len <= MAX_MESSAGE) {
+            if (const auto operation = parse_operation(topic.substr(start.size()), data, len)) {
+                operate(*operation);
+            }
+        }
+        return true;
+    }
     if (hears_engines() && on_engine(topic, data, len)) {
+        changed();
+        return true;
+    }
+    if (_dials.any() && topic == _topics.dials()) {
+        _dials.hear(len <= MAX_MESSAGE ? parse_dials(data, len) : std::nullopt, _counter.boot());
         changed();
         return true;
     }
@@ -178,11 +354,22 @@ void LinkState::turn(int steps, uint32_t now_ms)
 
 void LinkState::turn(const std::string &control, int steps, uint32_t now_ms)
 {
-    if (control == DIAL) {
+    if (_dials.has(control)) {
+        if (_connected) {
+            _dials.turn(control, steps, now_ms);
+            changed();
+        }
+    } else if (control == DIAL) {
         turn(steps, now_ms);
     } else if (steps != 0 && _connected && !control.empty() && !holds_back(control)) {
         _beside[control].add(steps, now_ms);
     }
+}
+
+void LinkState::move(const std::string &control, double share, uint32_t now_ms)
+{
+    _dials.move(control, share, now_ms, _connected);
+    changed();
 }
 
 Outgoing LinkState::dial(int steps)
@@ -197,44 +384,61 @@ Outgoing LinkState::beside(const std::string &control, int steps)
     return {_topics.input(), turn_payload(control.c_str(), steps, Mark{_counter.boot(), _counter.next()}), false, 0};
 }
 
+Outgoing LinkState::adjust(const Dials::Input &input)
+{
+    const auto &[control, what, amount, range, subject] = input;
+    const Mark mark{_counter.boot(), _counter.next()};
+    return {_topics.input(), adjust_payload(control.c_str(), what, amount, range, subject, mark), false, 0};
+}
+
+void LinkState::adjust(const std::vector<Dials::Input> &inputs, uint32_t now_ms, std::vector<Outgoing> &out)
+{
+    for (const Dials::Input &input : inputs) {
+        out.push_back(adjust(input));
+        _dials.sent(input.control, _counter.last(), now_ms);
+    }
+}
+
 void LinkState::gesture(const char *name, const std::string &target, uint32_t now_ms)
 {
     gesture(TOUCH, name, target, now_ms);
 }
 
-void LinkState::gesture(const char *component, const char *name, const std::string &target, uint32_t, const std::string &item,
+void LinkState::gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms, const std::string &item,
                         const std::string &hit)
 {
     if (!_connected || !component || !*component || !name || !*name || (_old && std::strcmp(component, TOUCH) == 0)) {
         return;
     }
-    const Mark mark = act();
+    const Mark mark = act(now_ms);
     if (std::strcmp(component, TOUCH) != 0) {
         _menu_input = mark.n;
     }
     _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark), false, 0});
 }
 
-void LinkState::press(const char *component, bool held, uint32_t)
+void LinkState::press(const char *component, bool held, uint32_t now_ms)
 {
     if (!_connected || _old || !component || !*component || holds_back(component)) {
         return;
     }
-    const Mark mark = act();
+    const Mark mark = act(now_ms);
     _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark), false, 0});
 }
 
 // The number of a gesture or a press. It means what is shown, so the turns that led there go first.
-Mark LinkState::act()
+Mark LinkState::act(uint32_t now_ms)
 {
     if (auto steps = _merger.flush()) {
         _ready.push_back(dial(*steps));
     }
+    adjust(_dials.turns(std::nullopt), now_ms, _ready);
     for (auto &[control, merger] : _beside) {
         if (auto steps = merger.flush()) {
             _ready.push_back(beside(control, *steps));
         }
     }
+    adjust(_dials.places(now_ms, true), now_ms, _ready);
     _last_gesture = _counter.next();
     return Mark{_counter.boot(), _last_gesture};
 }
@@ -245,14 +449,25 @@ std::vector<Outgoing> LinkState::tick(uint32_t now_ms)
     if (!_connected) {
         return out;
     }
+    give_up(now_ms);
     out.swap(_ready);
+    // Not while something is being done: how it is then is only what was asked for
+    if (_page_due && _in_hand.empty() && (_page_soon || !_page_at || now_ms - *_page_at >= PAGE_MS)) {
+        out.push_back(page());
+        _page_at = now_ms;
+    }
     if (auto steps = _merger.take(now_ms)) {
         out.push_back(dial(*steps));
     }
+    adjust(_dials.turns(now_ms), now_ms, out);
     for (auto &[control, merger] : _beside) {
         if (auto steps = merger.take(now_ms)) {
             out.push_back(beside(control, *steps));
         }
+    }
+    adjust(_dials.places(now_ms), now_ms, out);
+    for (const Dials::Input &question : _dials.questions()) {
+        out.push_back(adjust(question));
     }
     return out;
 }
@@ -281,7 +496,8 @@ uint32_t LinkState::version(uint32_t now_ms)
 {
     const int index = shown(now_ms);
     const double number = value(now_ms);
-    if (index != _last_shown || number != _last_value) {
+    const bool dials_moved = _dials.has_moved(now_ms);
+    if (index != _last_shown || number != _last_value || dials_moved) {
         _last_shown = index;
         _last_value = number;
         changed();                          // also when a turn expired
@@ -311,6 +527,8 @@ LinkState::View LinkState::view(uint32_t now_ms)
     v.connected = _connected;
     v.trouble = _trouble;
     v.menu_input = _menu_input;
+    v.dials = _dials.shown(now_ms);
+    v.faders = _dials.faders();
     v.state = _state;
     // One that was never heard of may only be out of reach for this login, so nothing is concluded from that
     const auto is = [this](bool there) {

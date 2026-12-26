@@ -7,6 +7,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "xlinx/dials.hpp"
 #include "xlinx/input.hpp"
 #include "xlinx/protocol.hpp"
 #include "xlinx/trouble.hpp"
@@ -25,6 +26,7 @@ struct LinkConfig {
     std::string device_id;
     std::string boot;
     Capabilities caps;
+    bool offers = false;                // Others may change something of the board: see LinkState::offers
 };
 
 // The device side of the protocol, without a network: the caller moves the bytes
@@ -47,6 +49,10 @@ public:
         // The controls with `means` while no engine is known to understand them. Nothing is sent from these: an older
         // engine would give them another job.
         std::vector<std::string> held_back;
+        // What the controls with the hint `adjust` change, by their id. One that isn't here has nothing to do.
+        std::map<std::string, Dial> dials;
+        // Where those of them are that have a place of their own
+        std::map<std::string, Fader> faders;
 
         // For a screen that shows one picture at a time: the id to give gesture() as `item`. Empty unless a tap can
         // change that picture's mark.
@@ -62,12 +68,17 @@ public:
     // A key of protocol/troubles.json, when a connection doesn't come about or the broker doesn't allow a topic
     void on_trouble(const char *key);
     // For a message above MAX_MESSAGE only its length matters: data may be null
-    bool on_message(const std::string &topic, const char *data, size_t len);
+    // retained: it was lying on the broker. Nothing is ever done because of such a message.
+    bool on_message(const std::string &topic, const char *data, size_t len, bool retained = false);
 
     // The main dial, which is called "dial"
     void turn(int steps, uint32_t now_ms);
-    // Any other turned control, by its id. It moves nothing in the scene.
+    // Any other turned control, by its id. It moves nothing in the scene. One with the hint `adjust` does nothing while
+    // it has nothing to change.
     void turn(const std::string &control, int steps, uint32_t now_ms);
+    // A control of the kind `absolute`, such as a fader, is now there: a share of its way, from 0 to 1. Tell it all the
+    // time, also while it has nothing to change: it holds a value only from where it reaches or passes it.
+    void move(const std::string &control, double share, uint32_t now_ms);
     // target: the entry it was made on, or empty
     void gesture(const char *name, const std::string &target, uint32_t now_ms);
     // On another component than the screen, such as the device's menu
@@ -77,6 +88,23 @@ public:
                  const std::string &item = {}, const std::string &hit = {});
     // A button. held: it was a long press
     void press(const char *component, bool held, uint32_t now_ms);
+    // What the board measures now, all of it. Other devices can show it. It is sent if it reads differently than before,
+    // twice a second at most. Nothing is measured until this is called.
+    void readings(std::vector<Reading> readings);
+    // What others may change, all of it, and how each is now. Of a board that offers anything, `offers` in its LinkConfig
+    // has to be true. Say it again whenever it is another way, and before done(). What isn't done within two seconds has
+    // failed: the page waits for it, and has to go out.
+    void offers(std::vector<Offer> offers);
+    // What is to be done now: by the caller, who then says that it is
+    struct Asked {
+        std::string offer;
+        bool on = false;                // Of a switch: what it is to be
+        double value = 0;               // Of a number: what it is to be, within its limits
+        std::string correlation;        // For done()
+    };
+    // Each one has to come back to done(): until then the page isn't said again
+    std::vector<Asked> asked();
+    void done(const Asked &asked, bool ok = true);
     std::vector<Outgoing> tick(uint32_t now_ms);
     View view(uint32_t now_ms);
     // The number view() would carry, without copying the state; read it every frame
@@ -91,11 +119,19 @@ private:
 
     Outgoing dial(int steps);
     Outgoing beside(const std::string &control, int steps);
+    Outgoing adjust(const Dials::Input &input);
+    void adjust(const std::vector<Dials::Input> &inputs, uint32_t now_ms, std::vector<Outgoing> &out);
+    Outgoing page();
+    void operate(const Operation &operation);
+    const char *take(const Operation &operation);
+    void answer(const std::string &correlation, const char *error_key);
+    void give_up(uint32_t now_ms);
+    void look_at_page();
     bool hears_engines() const { return _config.caps.blind || !_config.caps.means.empty(); }
     bool on_engine(const std::string &topic, const char *data, size_t len);
     bool holds_back(const std::string &control) const;
     bool means_understood() const;
-    Mark act();
+    Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
 
@@ -104,6 +140,7 @@ private:
     InputCounter _counter;
     StepMerger _merger;
     std::map<std::string, StepMerger> _beside;  // Of the turned controls beside the main dial
+    Dials _dials;                               // Of those with the hint `adjust`
     Pace _pace;
     Selection _selection;
     std::vector<Outgoing> _ready;           // In the order they were made, numbered
@@ -116,6 +153,22 @@ private:
     const Trouble *_trouble = nullptr;
     bool _old = false;                      // The scene is from before a break, so a tap on it may mean something else
                                             // Subscribing again on every connect brings the retained one, which ends this
+    std::vector<Reading> _readings;
+    std::vector<Offer> _offers;             // With what was asked for since, for the next one
+    std::vector<Offer> _said_offers;        // As the caller said them last
+    Applied _applied;
+    std::vector<Asked> _asked;
+    struct InHand {
+        std::string correlation;
+        std::optional<uint32_t> since;      // None until the next tick
+    };
+    std::vector<InHand> _in_hand;           // Asked for, and not done yet
+    std::vector<std::pair<std::string, const char *>> _answered;    // The last ones, as a message may come twice
+    bool _page_soon = false;                // Somebody is waiting to see what came of it
+    std::string _page;                      // As it reads, for telling whether that has changed
+    bool _page_due = false;
+    std::optional<uint32_t> _page_at;       // None: since this connection only what came with it
+    uint32_t _page_seq = 0;
     uint32_t _version = 1;
     int _last_shown = -1;
     double _last_value = 0;

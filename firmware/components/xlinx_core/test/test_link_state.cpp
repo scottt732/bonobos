@@ -28,12 +28,56 @@ static void connect_announces_and_subscribes()
     LinkState link = make();
     CHECK(link.will().topic == "xlinx/devices/knob-3f2a/v1/availability" && link.will().payload == "offline" && link.will().retain);
     auto out = link.on_connected();
-    CHECK(out.size() == 4);
+    CHECK(out.size() == 5);
+    CHECK(out[4].topic == "xlinx/devices/knob-3f2a/v1/page" && out[4].payload.empty() && out[4].retain && out[4].qos == 1);
     CHECK(out[0].payload == "online" && out[0].retain);
     CHECK(out[1].topic == "xlinx/devices/knob-3f2a/v1/capabilities/components" && out[1].retain && out[1].qos == 1);
     CHECK(out[2].topic.ends_with("/capabilities/surfaces") && out[3].topic.ends_with("/capabilities/metadata"));
     CHECK(link.subscriptions() == std::vector<std::string>{STATE});
     CHECK(link.view(0).connected);
+}
+
+static void what_it_measures_goes_out_when_it_reads_differently()
+{
+    LinkState link = make();
+    link.readings({{"outside", "Outside", "°C", -4.52, 1}, {"door", "Door", "", std::nullopt, 0}});
+    CHECK(link.tick(0).empty());            // nobody to tell yet
+    auto out = link.on_connected();
+    CHECK(out[4].payload == R"({"v":1,"seq":1,"affordances":[{"id":"outside","kind":"reading","label":"Outside","state":{"value":"-4.5","unit":"°C"}},)"
+                            R"({"id":"door","kind":"reading","label":"Door","state":{"value":null}}]})");
+    CHECK(link.tick(10).empty());
+    link.readings({{"outside", "Outside", "°C", -4.48, 1}, {"door", "Door", "", std::nullopt, 0}});
+    CHECK(link.tick(20).empty());           // it reads the same
+    link.readings({{"outside", "Outside", "°C", -0.04, 1}});
+    out = link.tick(30);
+    CHECK(out.size() == 1 && out[0].topic.ends_with("/page") && out[0].retain);
+    CHECK(out[0].payload.find("\"value\":\"0.0\",") != std::string::npos && out[0].payload.find("\"seq\":2") != std::string::npos);
+    link.readings({{"outside", "Outside", "°C", 1, 1}});
+    CHECK(link.tick(40).empty() && link.tick(529).empty());
+    link.readings({{"outside", "Outside", "°C", 2, 1}});
+    out = link.tick(530);
+    CHECK(out.size() == 1 && out[0].payload.find("\"value\":\"2.0\",") != std::string::npos);
+    link.on_disconnected();
+    CHECK(link.on_connected()[4].payload.find("\"value\":\"2.0\",") != std::string::npos);    // again, as the engine has let it go
+    link.readings({});
+    out = link.tick(2000);
+    CHECK(out.size() == 1 && out[0].payload.empty());
+}
+
+static void a_measurement_may_be_a_text()
+{
+    const auto says = [](const std::string &text) {
+        const std::string page = page_payload({{"door", "Door", "", std::nullopt, 0, text}}, {}, {}, 1);
+        const size_t from = page.find("\"value\":") + 8;
+        return page.substr(from, page.rfind("}}]}") - from);
+    };
+    CHECK(says("Open") == "\"Open\"");
+    CHECK(says("") == "null");
+    CHECK(says("21 °C 🚪 \"wide\"\n") == R"("21 °C 🚪 \"wide\"")");
+    CHECK(says("a\xff\xc3z\xed\xa0\x80\xf0\x9f") == "\"az\"");  // Not UTF-8
+    CHECK(says(std::string(23, 'x') + "é") == "\"" + std::string(23, 'x') + "é\"");
+    CHECK(says(std::string(24, 'x') + "é") == "\"" + std::string(24, 'x') + "…\"");
+    CHECK(says("  ") == "null");
 }
 
 static void turns_merge_count_and_move_ahead()
@@ -203,6 +247,135 @@ static void turns_for_the_scene_before_do_not_move_the_new_one()
     CHECK(link.view(70).shown == 1);
     send(link, rows(1, 3));
     CHECK(link.view(80).shown == 1);
+}
+
+using Kind = Offer::Kind;
+
+static LinkState board()
+{
+    LinkConfig config{"xlinx", "desk", "9c41e0", Capabilities{"{}", "{}", "{}"}};
+    config.offers = true;
+    LinkState link(std::move(config));
+    link.offers({{Kind::Switch, "pump", "Pump", false}, {Kind::Number, "level", "Level", {}, 40, 0, 100, 5, "%"}, {Kind::Button, "gate", "Open the gate"}});
+    link.on_connected();
+    return link;
+}
+
+static void ask(LinkState &link, const std::string &what, const std::string &op, const std::string &args, const std::string &id,
+                int n = 1, bool retained = false)
+{
+    const std::string body = "{\"context_id\":\"main\",\"op\":\"" + op + "\",\"args\":" + args + ",\"input\":{\"device_id\":\"knob\",\"boot\":\"b\",\"n\":" +
+                             std::to_string(n) + "},\"correlation_id\":\"" + id + "\"}";
+    CHECK(link.on_message("xlinx/endpoints/device:desk/v1/ops/" + what, body.data(), body.size(), retained));
+}
+
+static void others_change_what_the_board_offers()
+{
+    LinkState link = board();
+    CHECK(link.subscriptions().back() == "xlinx/endpoints/device:desk/v1/ops/+");
+    link.offers({{Kind::Switch, "pump", "Pump", true}, {Kind::Number, "level", "Level", {}, 0.3f, 0, 1, 0.1, ""}, {Kind::Button, "gate", "Gate"}});
+    auto out = link.tick(0);
+    CHECK(out.size() == 1);
+    CHECK(out[0].payload == R"({"v":1,"seq":2,"affordances":[{"id":"pump","kind":"toggle","label":"Pump","writes":true,"state":{"on":true}},)"
+                            R"({"id":"level","kind":"range","label":"Level","writes":true,"state":{"value":0.3,"min":0,"max":1,"step":0.1}},)"
+                            R"({"id":"gate","kind":"action","label":"Gate","writes":true,"state":{}}]})");
+    ask(link, "pump", "flip", "{\"on\":false}", "c1", 7);
+    auto asked = link.asked();
+    CHECK(asked.size() == 1 && asked[0].offer == "pump" && !asked[0].on);
+    CHECK(link.asked().empty() && link.tick(10).empty());      // nothing is said before it is done
+    link.offers({{Kind::Switch, "pump", "Pump", false}});
+    CHECK(link.tick(11).empty());
+    link.done(asked[0]);
+    out = link.tick(12);                                        // at once, however short the time since the last page
+    CHECK(out.size() == 2 && out[0].topic == "xlinx/devices/desk/v1/cmd/status/c1" && out[0].payload == R"({"success":true})");
+    CHECK(out[0].qos == 1 && !out[0].retain);
+    CHECK(out[1].payload.find(R"("on":false)") != std::string::npos);
+    CHECK(out[1].payload.find(R"("applied_input":{"knob":{"boot":"b","n":7}})") != std::string::npos);
+}
+
+static void a_switch_never_goes_the_wrong_way()
+{
+    LinkState link = board();
+    ask(link, "pump", "flip", "{\"on\":true}", "c1", 1);
+    ask(link, "pump", "flip", "{\"on\":true}", "c2", 2);     // somebody else, who saw it off, too
+    CHECK(link.asked().size() == 1);
+    ask(link, "pump", "flip", "{}", "c3", 3);
+    CHECK(link.asked().empty());
+    const auto out = link.tick(0);
+    CHECK(out.size() == 2 && out[0].topic.ends_with("/c2") && out[0].payload == R"({"success":true})");
+    CHECK(out[1].payload == R"({"success":false,"error_key":"op.bad_args"})");
+}
+
+static void a_number_stays_within_its_limits()
+{
+    LinkState link = board();
+    ask(link, "level", "nudge", "{\"delta\":2}", "c1", 1);
+    ask(link, "level", "nudge", "{\"delta\":1}", "c2", 2);   // on top of the one before
+    ask(link, "level", "nudge", "{\"delta\":1000}", "c3", 3);
+    ask(link, "level", "set", "{\"value\":-7}", "c4", 4);
+    ask(link, "level", "set", "{\"value\":43.7}", "c5", 5);
+    ask(link, "level", "set", "{\"value\":1e999}", "c6", 6);
+    ask(link, "level", "set", "{\"value\":\"50\"}", "c7", 7);
+    ask(link, "level", "invoke", "{}", "c8", 8);
+    std::vector<double> values;
+    for (const auto &a : link.asked()) {
+        values.push_back(a.value);
+    }
+    CHECK((values == std::vector<double>{50, 55, 100, 0, 45}));
+    const auto out = link.tick(0);
+    CHECK(out.size() == 3 && out[0].payload.find("op.bad_args") != std::string::npos && out[2].payload.find("op.unsupported") != std::string::npos);
+}
+
+static void nothing_is_done_twice_or_late()
+{
+    LinkState link = board();
+    ask(link, "gate", "invoke", "{}", "c1");
+    ask(link, "gate", "invoke", "{}", "c1");                   // the broker may send one twice
+    const auto asked = link.asked();
+    CHECK(asked.size() == 1);
+    link.done(asked[0]);
+    CHECK(link.tick(0).size() == 2);
+    ask(link, "gate", "invoke", "{}", "c1");
+    CHECK(link.asked().empty());
+    auto out = link.tick(1);
+    CHECK(out.size() == 1 && out[0].payload == R"({"success":true})");     // its answer may have been lost
+    ask(link, "gate", "invoke", "{}", "c2", 2, true);
+    CHECK(link.asked().empty() && link.tick(2).empty());        // it lay on the broker
+    ask(link, "fence", "invoke", "{}", "c3", 3);
+    ask(link, "gate", "invoke", "{}", "a/b", 4);
+    out = link.tick(3);
+    CHECK(out.size() == 2 && out[0].payload.find("op.unknown_affordance") != std::string::npos && out[1].topic.ends_with("/page"));
+    ask(link, "gate", "invoke", "{}", "c5", 5);
+    link.on_disconnected();
+    link.on_connected();
+    CHECK(link.asked().empty());
+    ask(link, "gate", "invoke", "{}", "c6", 6);
+    const auto lost = link.asked();
+    link.on_disconnected();
+    link.on_connected();
+    link.done(lost[0]);
+    CHECK(link.tick(5000).empty());
+
+    LinkState plain = make();
+    plain.on_connected();
+    const std::string body = "{\"op\":\"invoke\",\"correlation_id\":\"c\"}";
+    CHECK(plain.on_message("xlinx/endpoints/device:knob-3f2a/v1/ops/gate", body.data(), body.size()));
+    CHECK(plain.tick(0).empty());
+}
+
+static void a_caller_that_never_finishes_does_not_keep_the_page()
+{
+    LinkState link = board();
+    ask(link, "pump", "flip", R"({"on":true})", "c1");
+    ask(link, "gate", "invoke", "{}", "c2", 2);
+    CHECK(link.asked().size() == 2 && link.tick(1000).empty());
+    ask(link, "gate", "invoke", "{}", "c3", 3);
+    CHECK(link.tick(2900).empty());
+    auto out = link.tick(3000);
+    CHECK(out.size() == 2 && has(out[0], "op.failed") && has(out[1], "op.failed"));     // c3 has some time left
+    out = link.tick(4900);
+    CHECK(out.size() == 2 && has(out[0], "op.failed") && has(out[1], R"("on":false)"));  // as it was said last
+    CHECK(link.asked().empty());                                // c3 isn't done later than that
 }
 
 static void a_scene_the_page_opened_by_itself_starts_where_the_engine_says()
@@ -416,6 +589,8 @@ int main()
     a_message_that_cannot_be_shown_says_so();
     a_press_says_if_it_was_long();
     connect_announces_and_subscribes();
+    what_it_measures_goes_out_when_it_reads_differently();
+    a_measurement_may_be_a_text();
     turns_merge_count_and_move_ahead();
     the_same_control_of_another_app_is_another_scene();
     gestures_take_the_next_number();
@@ -425,6 +600,11 @@ int main()
     version_reads_without_a_copy();
     a_tap_does_not_overtake_the_turn_before_it();
     turns_for_the_scene_before_do_not_move_the_new_one();
+    others_change_what_the_board_offers();
+    a_switch_never_goes_the_wrong_way();
+    a_number_stays_within_its_limits();
+    nothing_is_done_twice_or_late();
+    a_caller_that_never_finishes_does_not_keep_the_page();
     a_scene_the_page_opened_by_itself_starts_where_the_engine_says();
     a_tap_is_for_the_picture_that_was_shown();
     many_rows_and_damaged_text();

@@ -120,6 +120,8 @@ std::vector<PanelEntry> entries_of(const cJSON *scene)
         PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), on_of(entry), bool_of(entry, "enabled")};
         e.icon = text_of(entry, "icon");
         e.icon_alone = bool_of(entry, "icon_alone");
+        e.reads = bool_of(entry, "reads");
+        e.assumed = bool_of(entry, "assumed");
         entries.push_back(std::move(e));
     }
     return entries;
@@ -153,7 +155,8 @@ Rows rows_of(const cJSON *scene)
     r.prompt = text_of(scene, "prompt");
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, list_of(scene, "items")) {
-        r.items.push_back({text_of(item, "id"), text_of(item, "label"), item_state_of(item)});
+        const bool enabled = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(item, "enabled"));
+        r.items.push_back({text_of(item, "id"), text_of(item, "label"), item_state_of(item), enabled});
     }
     r.selected_index = int_of(scene, "selected_index", 0);
     r.window_start = int_of(scene, "window_start", 0);
@@ -179,6 +182,36 @@ Panel panel_of(const cJSON *scene)
     return p;
 }
 
+// False without a range to show it in. For a Value or a Dial
+template <typename T> bool read_range(const cJSON *from, T &v)
+{
+    v.min = number_of(from, "min", 0);
+    v.max = number_of(from, "max", 0);
+    v.step = number_of(from, "step", 1);
+    if (v.max < v.min || v.step <= 0) {
+        return false;
+    }
+    v.fast_step = std::max(v.step, number_of(from, "fast_step", v.step));
+    v.value = std::clamp(number_of(from, "value", v.min), v.min, v.max);
+    return true;
+}
+
+std::optional<Dial> dial_of(const cJSON *item)
+{
+    Dial d;
+    if (!cJSON_IsObject(item) || !read_range(item, d)) {
+        return std::nullopt;
+    }
+    d.affordance = text_of(item, "affordance");
+    d.subject = text_of(item, "subject");
+    d.label = text_of(item, "label");
+    d.unit = text_of(item, "unit");
+    d.assumed = bool_of(item, "assumed");
+    d.enabled = bool_of(item, "enabled");
+    d.needs_permission = !d.enabled && text_of(item, "needs") == "permission";
+    return d;
+}
+
 // Nothing without a range to show it in
 std::optional<Value> value_of(const cJSON *scene)
 {
@@ -193,15 +226,11 @@ std::optional<Value> value_of(const cJSON *scene)
         v.tap = Tap{std::move(label), text_of(tap, "icon"), cJSON_IsBool(on) ? std::optional(cJSON_IsTrue(on) != 0) : std::nullopt, bool_of(tap, "enabled")};
     }
     v.image = text_of(scene, "image");
-    v.min = number_of(scene, "min", 0);
-    v.max = number_of(scene, "max", 0);
-    v.step = number_of(scene, "step", 1);
-    if (v.max < v.min || v.step <= 0) {
+    if (!read_range(scene, v)) {
         return std::nullopt;
     }
-    v.fast_step = std::max(v.step, number_of(scene, "fast_step", v.step));
-    v.value = std::clamp(number_of(scene, "value", v.min), v.min, v.max);
     v.unit = text_of(scene, "unit");
+    v.assumed = bool_of(scene, "assumed");
     v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     v.app_away = bool_of(scene, "app_away");
     v.entries = entries_of(scene);
@@ -211,7 +240,8 @@ std::optional<Value> value_of(const cJSON *scene)
 std::optional<Notice> notice_of(const cJSON *scene)
 {
     const cJSON *notice = cJSON_GetObjectItemCaseSensitive(scene, "notice");
-    Notice n{text_of(notice, "id"), text_of(notice, "text"), bool_of(notice, "ok"), text_of(notice, "opens")};
+    Notice n{text_of(notice, "id"), text_of(notice, "text"), bool_of(notice, "ok"), text_of(notice, "opens"),
+             text_of(notice, "needs") == "permission"};
     if (n.id.empty() || n.text.empty()) {
         return std::nullopt;
     }
@@ -304,6 +334,28 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
     return state;
 }
 
+std::optional<DialsState> parse_dials(const char *json, size_t len)
+{
+    if (!json || len == 0) {
+        return std::nullopt;
+    }
+    Json root(parse(json, len));
+    if (!cJSON_IsObject(root.root)) {
+        return std::nullopt;
+    }
+    DialsState state;
+    state.binding_id = text_of(root.root, "binding_id");
+    state.ack = mark_of(cJSON_GetObjectItemCaseSensitive(root.root, "ack"));
+    const cJSON *dials = cJSON_GetObjectItemCaseSensitive(root.root, "dials");
+    const cJSON *item = nullptr;
+    cJSON_ArrayForEach(item, dials) {
+        if (auto dial = dial_of(item); dial && item->string) {     // A list has no names
+            state.dials[item->string] = std::move(*dial);
+        }
+    }
+    return state;
+}
+
 std::string Topics::engine_of(const std::string &topic, const std::string &end) const
 {
     const std::string before = prefix + "/engine/", after = "/v1/" + end;
@@ -321,12 +373,170 @@ bool understands(const char *json, size_t len, const char *addition)
     return known && std::find(known->begin(), known->end(), addition) != known->end();
 }
 
+// One byte that isn't UTF-8 would make the whole page unreadable, and a sensor may send anything
+static std::string readable(const std::string &text)
+{
+    constexpr size_t MOST = 24;     // A small round screen has one line for it, beside the label
+    std::string out;
+    size_t taken = 0;
+    for (size_t i = 0; i < text.size();) {
+        const auto at = [&](size_t n) { return n < text.size() ? static_cast<unsigned char>(text[n]) : 0U; };
+        const unsigned first = at(i);
+        const size_t size = first < 0x80 ? 1 : first >= 0xC2 && first < 0xE0 ? 2 : (first & 0xF0) == 0xE0 ? 3 : first >= 0xF0 && first < 0xF5 ? 4 : 0;
+        bool good = size > 0 && first >= 0x20 && first != 0x7F;
+        for (size_t n = 1; good && n < size; ++n) {
+            good = (at(i + n) & 0xC0) == 0x80;
+        }
+        // Longer than it need be, half of a pair, or past the last character
+        good = good && !(first == 0xE0 && at(i + 1) < 0xA0) && !(first == 0xED && at(i + 1) >= 0xA0) &&
+               !(first == 0xF0 && at(i + 1) < 0x90) && !(first == 0xF4 && at(i + 1) >= 0x90) &&
+               !(first == 0xC2 && at(i + 1) < 0xA0);    // Control characters, too
+        if (!good) {
+            ++i;
+            continue;
+        }
+        if (++taken > MOST) {
+            return out + "…";
+        }
+        out.append(text, i, size);
+        i += size;
+    }
+    return out;
+}
+
+static void add_offer(cJSON *list, const Offer &o)
+{
+    // A float has more digits than anybody has set
+    const auto tidy = [](double v) { return std::floor(v * 1e4 + 0.5) / 1e4; };
+    cJSON *entry = cJSON_CreateObject();
+    cJSON_AddItemToArray(list, entry);
+    cJSON_AddStringToObject(entry, "id", o.id.c_str());
+    cJSON_AddStringToObject(entry, "kind", o.kind == Offer::Kind::Switch ? "toggle" : o.kind == Offer::Kind::Number ? "range" : "action");
+    cJSON_AddStringToObject(entry, "label", o.label.c_str());
+    cJSON_AddTrueToObject(entry, "writes");
+    cJSON *state = cJSON_AddObjectToObject(entry, "state");
+    if (o.kind == Offer::Kind::Switch && o.on) {
+        cJSON_AddBoolToObject(state, "on", *o.on);
+    } else if (o.kind == Offer::Kind::Number) {
+        if (o.value && std::isfinite(*o.value)) {
+            cJSON_AddNumberToObject(state, "value", tidy(*o.value));
+        }
+        cJSON_AddNumberToObject(state, "min", tidy(o.min));
+        cJSON_AddNumberToObject(state, "max", tidy(o.max));
+        cJSON_AddNumberToObject(state, "step", tidy(o.step));
+        if (!o.unit.empty()) {
+            cJSON_AddStringToObject(state, "unit", o.unit.c_str());
+        }
+    }
+}
+
+std::optional<Operation> parse_operation(const std::string &offer, const char *json, size_t len)
+{
+    if (!json || len == 0) {
+        return std::nullopt;
+    }
+    Json root(parse(json, len));
+    Operation o{offer, text_of(root.root, "op"), text_of(root.root, "correlation_id"), {}, {}, {}, {}, {}};
+    // It becomes a part of a topic
+    if (o.correlation.empty() || o.correlation.size() > 64 || o.correlation.find_first_of("/+#") != std::string::npos) {
+        return std::nullopt;
+    }
+    const cJSON *input = cJSON_GetObjectItemCaseSensitive(root.root, "input");
+    o.device = text_of(input, "device_id");
+    o.input = mark_of(input);
+    const cJSON *args = cJSON_GetObjectItemCaseSensitive(root.root, "args");
+    if (const cJSON *on = cJSON_GetObjectItemCaseSensitive(args, "on"); cJSON_IsBool(on)) {
+        o.on = cJSON_IsTrue(on);
+    }
+    const auto number = [args](const char *name) -> std::optional<double> {
+        const cJSON *item = cJSON_GetObjectItemCaseSensitive(args, name);
+        return cJSON_IsNumber(item) && std::isfinite(item->valuedouble) ? std::optional(item->valuedouble) : std::nullopt;
+    };
+    o.value = number("value");
+    o.delta = number("delta");
+    return o;
+}
+
+std::string answer_payload(const char *error_key)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddBoolToObject(root.root, "success", error_key == nullptr);
+    if (error_key) {
+        cJSON_AddStringToObject(root.root, "error_key", error_key);
+    }
+    return print(root.root);
+}
+
+std::string page_payload(const std::vector<Reading> &readings, const std::vector<Offer> &offers, const Applied &applied,
+                         uint32_t seq)
+{
+    if (readings.empty() && offers.empty()) {
+        return "";
+    }
+    Json root(cJSON_CreateObject());
+    cJSON_AddNumberToObject(root.root, "v", 1);
+    cJSON_AddNumberToObject(root.root, "seq", seq);
+    cJSON *list = cJSON_AddArrayToObject(root.root, "affordances");
+    for (const Reading &r : readings) {
+        cJSON *entry = cJSON_CreateObject();
+        cJSON_AddItemToArray(list, entry);
+        cJSON_AddStringToObject(entry, "id", r.id.c_str());
+        cJSON_AddStringToObject(entry, "kind", "reading");
+        cJSON_AddStringToObject(entry, "label", r.label.c_str());
+        cJSON *state = cJSON_AddObjectToObject(entry, "state");
+        const std::string text = readable(r.text);
+        if (text.find_first_not_of(' ') != std::string::npos) {
+            cJSON_AddStringToObject(state, "value", text.c_str());
+        } else if (r.value && std::isfinite(*r.value)) {
+            const double scale = std::pow(10.0, r.decimals);
+            const double rounded = std::floor(*r.value * scale + 0.5) / scale;
+            char digits[32];
+            const int size = std::snprintf(digits, sizeof digits, "%.*f", r.decimals, rounded == 0 ? 0 : rounded);  // Never "-0"
+            if (size > 0 && static_cast<size_t>(size) < sizeof digits) {
+                cJSON_AddStringToObject(state, "value", digits);    // As a text, so 21.0 doesn't turn into 21 beside 21.5
+            } else {
+                cJSON_AddNumberToObject(state, "value", rounded);
+            }
+        } else {
+            cJSON_AddNullToObject(state, "value");
+        }
+        if (!r.unit.empty()) {
+            cJSON_AddStringToObject(state, "unit", r.unit.c_str());
+        }
+    }
+    for (const Offer &o : offers) {
+        add_offer(list, o);
+    }
+    if (!applied.empty()) {
+        cJSON *marks = cJSON_AddObjectToObject(root.root, "applied_input");
+        for (const auto &[device, mark] : applied) {
+            cJSON_AddItemToObject(marks, device.c_str(), input_object(mark));
+        }
+    }
+    return print(root.root);
+}
+
 std::string turn_payload(const char *control, int delta, const Mark &input)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddNumberToObject(payload, "delta", delta);
+    cJSON_AddItemToObject(root.root, "input", input_object(input));
+    return print(root.root);
+}
+
+std::string adjust_payload(const char *control, const char *what, double amount, const std::string &range,
+                           const std::string &subject, const Mark &input)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddStringToObject(root.root, "control", control);
+    cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
+    cJSON_AddNumberToObject(payload, what, amount);
+    cJSON_AddStringToObject(payload, "range", range.c_str());
+    if (!subject.empty()) {
+        cJSON_AddStringToObject(payload, "subject", subject.c_str());
+    }
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }
@@ -382,14 +592,19 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
         cJSON_AddStringToObject(metadata.root, "trusts", trusts.c_str());
     }
     std::vector<std::string> means;
+    std::vector<Adjuster> adjusts;
     const cJSON *component = nullptr;
     cJSON_ArrayForEach(component, components) {
-        if (!text_of(cJSON_GetObjectItemCaseSensitive(component, "input"), "means").empty()) {
+        const cJSON *input = cJSON_GetObjectItemCaseSensitive(component, "input");
+        const std::string kind = text_of(input, "kind");
+        if (!text_of(input, "means").empty()) {
             means.push_back(text_of(component, "id"));
+        } else if (text_of(input, "role") == "adjust" && (kind == "relative" || kind == "absolute")) {
+            adjusts.push_back({text_of(component, "id"), kind == "absolute"});
         }
     }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
-                        cJSON_GetArraySize(surfaces) == 0, std::move(means)};
+                        cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts)};
 }
 
 } // namespace xlinx

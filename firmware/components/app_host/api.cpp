@@ -525,6 +525,25 @@ bool bos_xlinx_entry_icon(int index, char name[49], bool *alone)
     return true;
 }
 
+bool bos_xlinx_entry_more(int index, bos_xlinx_entry_more_t *more)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    *more = {};
+    if (!s.panel || index < 0 || static_cast<size_t>(index) >= s.panel->entries.size()) {
+        return false;
+    }
+    const xlinx::PanelEntry &from = s.panel->entries[static_cast<size_t>(index)];
+    more->reads = from.reads;
+    more->assumed = from.assumed;
+    return true;
+}
+
+bool bos_xlinx_value_assumed(void)
+{
+    const xlinx::DeviceState &s = xlinx_view().state;
+    return s.value && s.value->assumed;
+}
+
 bool bos_xlinx_value(bos_xlinx_value_t *value)
 {
     const xlinx::LinkState::View &v = xlinx_view();

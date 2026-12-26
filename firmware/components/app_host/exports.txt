@@ -97,6 +97,7 @@ bos_ui_set_enabled
 bos_ui_title
 bos_xlinx_entry
 bos_xlinx_entry_icon
+bos_xlinx_entry_more
 bos_xlinx_item
 bos_xlinx_item_mark
 bos_xlinx_list
@@ -111,6 +112,7 @@ bos_xlinx_touch
 bos_xlinx_trouble
 bos_xlinx_turn
 bos_xlinx_value
+bos_xlinx_value_assumed
 bos_xlinx_value_more
 bos_xlinx_waiting
 calloc

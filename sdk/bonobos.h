@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 12                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 13                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -379,6 +379,21 @@ typedef struct {
     bool tap_on;
 } bos_xlinx_value_more_t;
 bool bos_xlinx_value_more(bos_xlinx_value_more_t *more);
+
+/*
+ * Since version 13
+ */
+
+/* More of an entry of a panel. False outside them. */
+typedef struct {
+    bool reads;                     /* Only to be read, such as a temperature: a press does nothing. Don't draw it as a
+                                       button, and don't dim it. Its value comes last, so that is not what to cut off. */
+    bool assumed;                   /* `on` is what was sent last, and nothing says whether it is so: "~" beside it */
+} bos_xlinx_entry_more_t;
+bool bos_xlinx_entry_more(int index, bos_xlinx_entry_more_t *more);
+
+/* The number of a "value" scene is what was sent last, and nothing says whether it is so: write "~35 %" */
+bool bos_xlinx_value_assumed(void);
 
 #ifdef __cplusplus
 }

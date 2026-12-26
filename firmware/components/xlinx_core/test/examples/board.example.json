@@ -1,5 +1,5 @@
 {
-  "metadata": { "model": "ESP32-P4-Knob-Touch-AMOLED-1.75", "name": "Knob", "sdk": "xlinx-esp-idf/1" },
+  "metadata": { "model": "ESP32-P4-Knob-Touch-AMOLED-1.75", "name": "Kitchen dial", "sdk": "xlinx-esp-idf/1" },
   "components": [
     { "id": "dial", "type": "encoder", "input": { "kind": "relative", "role": "relative_input" } },
     {

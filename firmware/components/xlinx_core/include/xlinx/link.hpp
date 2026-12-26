@@ -22,10 +22,15 @@ public:
     static esp_err_t start(LinkConfig config, LinkSettings settings);
     static void turn(int steps);
     static void turn(const std::string &control, int steps);
+    static void move(const std::string &control, double share);
     static void gesture(const char *name, const std::string &target = {});
     static void gesture(const char *component, const char *name, const std::string &target, const std::string &item = {},
                         const std::string &hit = {});
     static void press(const char *component, bool held);
+    static void readings(std::vector<Reading> readings);
+    static void offers(std::vector<Offer> offers);
+    static std::vector<LinkState::Asked> asked();
+    static void done(const LinkState::Asked &asked, bool ok = true);
     static LinkState::View view();
     // LinkState::View::version without the copy: copy the view only when this changes
     static uint32_t version();

@@ -2,8 +2,11 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "xlinx/model.hpp"
 
@@ -16,8 +19,15 @@ struct Topics {
     std::string device_base() const { return prefix + "/devices/" + device + "/v1"; }
     std::string availability() const { return device_base() + "/availability"; }
     std::string capability(const char *kind) const { return device_base() + "/capabilities/" + kind; }
+    // What others ask the board to do, with what the board offers as the last part
+    std::string operations() const { return prefix + "/endpoints/device:" + device + "/v1/ops/"; }
+    std::string answer(const std::string &correlation) const { return device_base() + "/cmd/status/" + correlation; }
+    // What the board measures and offers, for other devices to show
+    std::string page() const { return device_base() + "/page"; }
     std::string input() const { return device_base() + "/input"; }
     std::string state() const { return prefix + "/endpoints/device:" + device + "/v1/state"; }
+    // What the controls with the hint `adjust` change
+    std::string dials() const { return prefix + "/bindings/" + device + "/v1/dials"; }
     // Of every engine; the broker says offline for one that is gone
     std::string engines() const { return prefix + "/engine/+/v1/availability"; }
     // What every engine says about itself, such as the additions to the protocol that it understands
@@ -56,10 +66,23 @@ struct DeviceState {
 // None for what isn't a JSON object
 std::optional<DeviceState> parse_device_state(const char *json, size_t len);
 
+// What the controls with the hint `adjust` change
+struct DialsState {
+    std::string binding_id;         // With another one, turns made before are not meant for it
+    std::optional<Mark> ack;
+    std::map<std::string, Dial> dials;  // By the control's id. One without a range to show it in isn't here
+};
+
+// None for what isn't a JSON object
+std::optional<DialsState> parse_dials(const char *json, size_t len);
+
 // Whether an engine's `web` message says that it understands this addition
 bool understands(const char *json, size_t len, const char *addition);
 
 std::string turn_payload(const char *control, int delta, const Mark &input);
+// what: "delta", or "value" for a place. range and subject say what it was made for; an empty subject is left out.
+std::string adjust_payload(const char *control, const char *what, double amount, const std::string &range,
+                           const std::string &subject, const Mark &input);
 std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input);
 
 // What a gesture was made on. Each may be empty.
@@ -72,6 +95,56 @@ struct Touched {
 
 std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input);
 
+// Something that the board measures
+struct Reading {
+    std::string id;                     // Letters, digits, - and _
+    std::string label;
+    std::string unit;
+    std::optional<double> value;        // None: there is nothing to say now
+    int decimals = 1;                   // As many as are worth reading
+    // In place of a number, such as "Open". Any bytes: what isn't UTF-8 is left out, and it is cut after 24 characters
+    std::string text = {};
+};
+
+// Something of the board that others may change. The engine sends nothing for it until a person has allowed the board to
+// be changed, and asks them again when one is added or gets another name.
+struct Offer {
+    enum class Kind { Switch, Number, Button };
+    Kind kind = Kind::Button;
+    std::string id;                     // As that of a reading, and another one
+    std::string label;
+    std::optional<bool> on{};           // Of a switch. None: not known yet, so it can't be used
+    std::optional<double> value{};      // Of a number, too
+    double min = 0, max = 100, step = 1;
+    std::string unit{};
+};
+
+// Which input of a device the board has dealt with last, by the device's id
+using Applied = std::vector<std::pair<std::string, Mark>>;
+
+// Empty without either. The engine takes 16 of them together, and 4 KiB.
+std::string page_payload(const std::vector<Reading> &readings, const std::vector<Offer> &offers, const Applied &applied,
+                         uint32_t seq);
+
+// What somebody did on another device
+struct Operation {
+    std::string offer, op, correlation, device;
+    std::optional<Mark> input;
+    std::optional<bool> on;
+    std::optional<double> value, delta;
+};
+
+// None if nobody could be answered
+std::optional<Operation> parse_operation(const std::string &offer, const char *json, size_t len);
+
+std::string answer_payload(const char *error_key);      // null: it went well
+
+// A control with the hint `adjust`
+struct Adjuster {
+    std::string id;
+    bool has_place = false;             // Of the kind `absolute`, such as a fader
+};
+
 // The retained capability payloads
 struct Capabilities {
     std::string components;
@@ -79,6 +152,7 @@ struct Capabilities {
     std::string metadata;
     bool blind = false;             // The board has no screen, so nothing it gets says what its controls do
     std::vector<std::string> means{};   // The controls that are made for one thing
+    std::vector<Adjuster> adjusts{};    // Those that change something beside the main dial, as on the board
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

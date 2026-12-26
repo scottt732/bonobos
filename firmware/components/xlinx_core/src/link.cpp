@@ -45,6 +45,7 @@ struct Shared {
     esp_mqtt_client_handle_t client = nullptr;
     SemaphoreHandle_t lock = nullptr;
     std::string topic, body;          // A message arriving in pieces
+    bool is_retained = false;
     // Only the client's own task uses these two
     bool is_in = false, is_explained = false;
     std::atomic<bool> is_refused = false;
@@ -156,6 +157,7 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
         if (event->current_data_offset == 0) {
             s_shared->topic.assign(event->topic, event->topic_len);
             s_shared->body.clear();
+            s_shared->is_retained = event->retain;
         }
         if (event->total_data_len > static_cast<int>(LinkState::MAX_MESSAGE)) {
             if (event->current_data_offset == 0) {      // Never kept, but the screen should say so
@@ -167,7 +169,7 @@ void on_event(void *, esp_event_base_t, int32_t id, void *data)
         s_shared->body.append(event->data, event->data_len);
         if (event->current_data_offset + event->data_len >= event->total_data_len) {
             Locked locked;
-            s_shared->state->on_message(s_shared->topic, s_shared->body.data(), s_shared->body.size());
+            s_shared->state->on_message(s_shared->topic, s_shared->body.data(), s_shared->body.size(), s_shared->is_retained);
         }
     }
 }
@@ -267,6 +269,8 @@ esp_err_t Link::start(LinkConfig config, LinkSettings settings)
     cfg.credentials.username = s_shared->settings.username.c_str();
     cfg.credentials.authentication.password = s_shared->settings.password.c_str();
     cfg.session.keepalive = 20;
+    // The broker keeps nothing for a board that is away: "Open the gate" must not arrive when it is back an hour later
+    cfg.session.disable_clean_session = false;
     cfg.session.last_will.topic = s_shared->will.topic.c_str();
     cfg.session.last_will.msg = s_shared->will.payload.c_str();
     cfg.session.last_will.msg_len = static_cast<int>(s_shared->will.payload.size());
@@ -303,6 +307,14 @@ void Link::turn(const std::string &control, int steps)
     }
 }
 
+void Link::move(const std::string &control, double share)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->move(control, share, now_ms());
+    }
+}
+
 void Link::gesture(const char *name, const std::string &target)
 {
     if (s_shared) {
@@ -327,6 +339,39 @@ void Link::press(const char *component, bool held)
         Locked locked;
         s_shared->state->press(component, held, now_ms());
         s_shared->is_pressed = true;
+    }
+}
+
+void Link::readings(std::vector<Reading> readings)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->readings(std::move(readings));
+    }
+}
+
+void Link::offers(std::vector<Offer> offers)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->offers(std::move(offers));
+    }
+}
+
+std::vector<LinkState::Asked> Link::asked()
+{
+    if (!s_shared) {
+        return {};
+    }
+    Locked locked;
+    return s_shared->state->asked();
+}
+
+void Link::done(const LinkState::Asked &asked, bool ok)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->done(asked, ok);
     }
 }
 
