@@ -408,6 +408,11 @@ void LinkState::adjust(const std::vector<Dials::Input> &inputs, uint32_t now_ms,
     }
 }
 
+static bool is_one_of(const std::vector<std::string> &names, const char *name)
+{
+    return std::find(names.begin(), names.end(), name) != names.end();
+}
+
 void LinkState::gesture(const char *name, const std::string &target, uint32_t now_ms)
 {
     gesture(TOUCH, name, target, now_ms);
@@ -422,7 +427,9 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
     const Mark mark = act(now_ms);
     if (std::strcmp(component, TOUCH) != 0) {
         _menu_input = mark.n;
-    } else if (_state.panel && !target.empty() && std::strcmp(name, "tap") == 0) {
+    } else if (is_one_of(_config.caps.back_gestures, name) || (target.empty() && std::strcmp(name, "tap") == 0)) {
+        end_change(mark.n, now_ms);
+    } else if (_state.panel && std::strcmp(name, "tap") == 0) {
         const auto &entries = _state.panel->entries;
         const auto hit_entry = std::find_if(entries.begin(), entries.end(), [&](const PanelEntry &e) { return e.id == target; });
         if (hit_entry != entries.end()) {
@@ -438,9 +445,10 @@ void LinkState::press(const char *component, bool held, uint32_t now_ms)
         return;
     }
     const Mark mark = act(now_ms);
-    const auto &selects = _config.caps.selects;
-    if (!held && _state.panel && std::find(selects.begin(), selects.end(), component) != selects.end()) {
+    if (!held && _state.panel && is_one_of(_config.caps.selects, component)) {
         go_ahead(shown(now_ms), mark.n, now_ms);
+    } else if (!held && is_one_of(_config.caps.backs, component)) {
+        end_change(mark.n, now_ms);
     }
     _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark), false, 0});
 }
@@ -471,6 +479,13 @@ void LinkState::go_ahead(int index, uint32_t n, uint32_t now_ms)
     _selection.scene(index, std::nullopt, _counter.boot());
     _merger = StepMerger();
     changed();
+}
+
+void LinkState::end_change(uint32_t n, uint32_t now_ms)
+{
+    if (_state.panel && _state.panel->editing) {
+        go_ahead(_state.panel->selected_index, n, now_ms);
+    }
 }
 
 void LinkState::take_back()

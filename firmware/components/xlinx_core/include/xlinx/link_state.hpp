@@ -135,6 +135,7 @@ private:
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
     void go_ahead(int index, uint32_t n, uint32_t now_ms);
+    void end_change(uint32_t n, uint32_t now_ms);
     void stay_ahead();
     void take_back();
 

@@ -154,6 +154,8 @@ struct Capabilities {
     std::vector<std::string> means{};   // The controls that are made for one thing
     std::vector<Adjuster> adjusts{};    // Those that change something beside the main dial, as on the board
     std::vector<std::string> selects{};     // The buttons that use what is highlighted
+    std::vector<std::string> backs{};       // The buttons that lead back
+    std::vector<std::string> back_gestures{};   // Those on the screen that do
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

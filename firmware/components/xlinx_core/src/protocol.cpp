@@ -611,7 +611,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     std::vector<std::string> means;
     std::vector<Adjuster> adjusts;
-    std::vector<std::string> selects;
+    std::vector<std::string> selects, backs, back_gestures;
     const cJSON *component = nullptr;
     cJSON_ArrayForEach(component, components) {
         const cJSON *input = cJSON_GetObjectItemCaseSensitive(component, "input");
@@ -622,10 +622,20 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
             adjusts.push_back({text_of(component, "id"), kind == "absolute"});
         } else if (text_of(input, "role") == "select" && kind == "press") {
             selects.push_back(text_of(component, "id"));
+        } else if (text_of(input, "role") == "back" && kind == "press") {
+            backs.push_back(text_of(component, "id"));
+        } else if (kind == "gesture" && text_of(component, "id") == "screen_touch") {
+            const cJSON *gesture = nullptr;
+            cJSON_ArrayForEach(gesture, cJSON_GetObjectItemCaseSensitive(input, "gestures")) {
+                if (gesture->string && cJSON_IsString(gesture) && std::strcmp(gesture->valuestring, "back") == 0) {
+                    back_gestures.push_back(gesture->string);
+                }
+            }
         }
     }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
-                        cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects)};
+                        cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects),
+                        std::move(backs), std::move(back_gestures)};
 }
 
 } // namespace xlinx
