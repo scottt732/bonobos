@@ -327,6 +327,10 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
         _selection.clear();
         _merger = StepMerger();
     }
+    if (_state.view != _view && _connected) {  // Turns that wait were made for the scene before, and go with its view
+        send_waiting();
+    }
+    _view = _state.view;
     const auto follow = [&](int index, const std::optional<Mark> &ack) { _selection.scene(index, ack, _counter.boot()); };
     if (const auto &g = _state.gallery) {
         follow(g->selected_index, g->ack);
@@ -385,19 +389,19 @@ Outgoing LinkState::dial(int steps)
 {
     const uint32_t n = _counter.next();
     _selection.renumber(n);
-    return {_topics.input(), turn_payload(DIAL, steps, Mark{_counter.boot(), n}), false, 0};
+    return {_topics.input(), turn_payload(DIAL, steps, Mark{_counter.boot(), n}, _view), false, 0};
 }
 
 Outgoing LinkState::beside(const std::string &control, int steps)
 {
-    return {_topics.input(), turn_payload(control.c_str(), steps, Mark{_counter.boot(), _counter.next()}), false, 0};
+    return {_topics.input(), turn_payload(control.c_str(), steps, Mark{_counter.boot(), _counter.next()}, _view), false, 0};
 }
 
 Outgoing LinkState::adjust(const Dials::Input &input)
 {
     const auto &[control, what, amount, range, subject] = input;
     const Mark mark{_counter.boot(), _counter.next()};
-    return {_topics.input(), adjust_payload(control.c_str(), what, amount, range, subject, mark), false, 0};
+    return {_topics.input(), adjust_payload(control.c_str(), what, amount, range, subject, mark, _view), false, 0};
 }
 
 void LinkState::adjust(const std::vector<Dials::Input> &inputs, uint32_t now_ms, std::vector<Outgoing> &out)
@@ -436,7 +440,13 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
             go_ahead(static_cast<int>(hit_entry - entries.begin()), mark.n, now_ms);
         }
     }
-    _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark), false, 0});
+    _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark, _view, has_read()), false, 0});
+}
+
+bool LinkState::has_read() const
+{
+    return !_view.empty() && _read == _view && _state.panel &&
+           std::any_of(_state.panel->entries.begin(), _state.panel->entries.end(), [](const PanelEntry &e) { return e.read_first; });
 }
 
 void LinkState::press(const char *component, bool held, uint32_t now_ms)
@@ -450,7 +460,7 @@ void LinkState::press(const char *component, bool held, uint32_t now_ms)
     } else if (!held && is_one_of(_config.caps.backs, component)) {
         end_change(mark.n, now_ms);
     }
-    _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark), false, 0});
+    _ready.push_back({_topics.input(), press_payload(component, held, _state.subject, mark, _view, has_read()), false, 0});
 }
 
 // The entry was used. If that begins or ends a change in its row, what the dial does next is meant for that, and the
@@ -520,17 +530,22 @@ void LinkState::stay_ahead()
 }
 
 // The number of a gesture or a press. It means what is shown, so the turns that led there go first.
-Mark LinkState::act(uint32_t now_ms)
+void LinkState::send_waiting()
 {
     if (auto steps = _merger.flush()) {
         _ready.push_back(dial(*steps));
     }
-    adjust(_dials.turns(std::nullopt), now_ms, _ready);
     for (auto &[control, merger] : _beside) {
         if (auto steps = merger.flush()) {
             _ready.push_back(beside(control, *steps));
         }
     }
+}
+
+Mark LinkState::act(uint32_t now_ms)
+{
+    send_waiting();
+    adjust(_dials.turns(std::nullopt), now_ms, _ready);
     adjust(_dials.places(now_ms, true), now_ms, _ready);
     _last_gesture = _counter.next();
     return Mark{_counter.boot(), _last_gesture};

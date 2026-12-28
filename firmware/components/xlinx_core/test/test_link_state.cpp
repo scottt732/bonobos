@@ -511,6 +511,19 @@ static void a_push_on_a_value_changes_it_at_once()
     CHECK(link.view(93).shown == 2);
 }
 
+static void a_key_beside_the_screen_ends_no_change()
+{
+    LinkState link = with_rows();
+    link.turn(1, 0);
+    link.press("push", false, 1);
+    link.gesture("tap", "mute", 10);
+    CHECK(link.view(11).state.panel->editing && link.view(11).shown == 1);
+    const auto sent = link.tick(50);
+    CHECK(!sent.empty() && sent.back().payload.find(R"("target":"mute")") != std::string::npos);
+    link.turn(1, 60);
+    CHECK(link.view(61).value == 40);
+}
+
 static void a_push_that_nobody_answers_is_taken_back()
 {
     LinkState link = with_rows();
@@ -682,6 +695,7 @@ int main()
     a_value_moves_in_steps_within_its_range();
     a_panel_highlights_only_if_the_engine_does();
     a_push_on_a_value_changes_it_at_once();
+    a_key_beside_the_screen_ends_no_change();
     a_push_that_nobody_answers_is_taken_back();
     only_what_can_be_changed_is();
     a_wide_range_goes_faster_when_turned_fast();

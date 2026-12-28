@@ -27,6 +27,8 @@ public:
     static void gesture(const char *component, const char *name, const std::string &target, const std::string &item = {},
                         const std::string &hit = {});
     static void press(const char *component, bool held);
+    // Once a panel is drawn: see LinkState::shows_all_of
+    static void shows_all_of(const std::string &view);
     static void readings(std::vector<Reading> readings);
     static void offers(std::vector<Offer> offers);
     static std::vector<LinkState::Asked> asked();

@@ -14,5 +14,6 @@
   "more": true,
   "ack": { "boot": "9c41e0", "n": 118 },
   "app_away": false,
+  "view": "v1",
   "of": "browser@chrome/tab-812"
 }

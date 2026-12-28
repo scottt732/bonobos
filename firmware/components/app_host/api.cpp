@@ -535,7 +535,16 @@ bool bos_xlinx_entry_more(int index, bos_xlinx_entry_more_t *more)
     const xlinx::PanelEntry &from = s.panel->entries[static_cast<size_t>(index)];
     more->reads = from.reads;
     more->assumed = from.assumed;
+    more->read_first = from.read_first;
     return true;
+}
+
+void bos_xlinx_shows_all_of(const char *title, const char *text)
+{
+    // What an app read within one tick may come from different versions, and its copy may be cut. So its words say which it was
+    const xlinx::DeviceState &s = xlinx_view().state;
+    const bool all = title && text && s.panel && s.panel->title == title && s.panel->text == text;
+    xlinx::Link::shows_all_of(all ? s.view : "");
 }
 
 bool bos_xlinx_value_assumed(void)

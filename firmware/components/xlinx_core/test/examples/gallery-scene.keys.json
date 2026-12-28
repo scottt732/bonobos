@@ -1,0 +1,21 @@
+{
+  "type": "gallery",
+  "affordance": "photos",
+  "items": [
+    { "id": "photo-1", "label": "", "image": "http://192.0.2.1:8000/images/7d092f51d0fc868d70e9f09646bcf9aa75ec3b98.jpg" },
+    { "id": "photo-2", "label": "", "image": "http://192.0.2.1:8000/images/99791dd4907e2cb4aeb7117f22392bbf59ced4bf.jpg" }
+  ],
+  "selected_index": 1,
+  "window_start": 0,
+  "total": 2,
+  "more": false,
+  "ack": { "boot": "9c41e0", "n": 6 },
+  "app_away": false,
+  "keys": [
+    { "id": "all", "label": "All photos", "enabled": true, "on": true },
+    { "id": "albums", "label": "Albums", "enabled": true, "on": false },
+    { "id": "favorite", "label": "Favorite", "enabled": true, "icon": "heart" },
+    { "id": "share", "label": "Share", "enabled": false }
+  ],
+  "of": "photos@1/library"
+}

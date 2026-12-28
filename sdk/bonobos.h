@@ -389,11 +389,18 @@ typedef struct {
     bool reads;                     /* Only to be read, such as a temperature: a press does nothing. Don't draw it as a
                                        button, and don't dim it. Its value comes last, so that is not what to cut off. */
     bool assumed;                   /* `on` is what was sent last, and nothing says whether it is so: "~" beside it */
+    bool read_first;                /* The whole title and text of the panel come before a tap on it, as for a command
+                                       that an agent wants to run: see bos_xlinx_shows_all_of() */
 } bos_xlinx_entry_more_t;
 bool bos_xlinx_entry_more(int index, bos_xlinx_entry_more_t *more);
 
 /* The number of a "value" scene is what was sent last, and nothing says whether it is so: write "~35 %" */
 bool bos_xlinx_value_assumed(void);
+
+/* Once a panel is drawn: this title and text, as they were read, are all there to be read, with nothing cut. They may have
+ * to be scrolled to. Without it nothing comes of a tap on an entry that is read_first. It counts for these words alone, so
+ * it ends by itself when others come. NULL: something is cut. */
+void bos_xlinx_shows_all_of(const char *title, const char *text);
 
 #ifdef __cplusplus
 }

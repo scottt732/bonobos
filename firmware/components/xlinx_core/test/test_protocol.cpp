@@ -132,6 +132,12 @@ static void panel_list_and_value()
         CHECK(p.entries.size() == 2 && p.entries[0].icon == "bookmark-simple" && !p.entries[0].icon_alone);
         CHECK(p.selected_index == -1 && p.ack && p.ack->n == 131);
     }
+    CHECK(s && s->keys.empty());
+    s = state_with(example("gallery-scene.keys.json"));
+    CHECK(s && s->gallery && s->gallery->entries.empty() && s->keys.size() == 4);
+    if (s && s->keys.size() == 4) {
+        CHECK(s->keys[0].id == "all" && s->keys[0].on == true && s->keys[2].icon == "heart" && !s->keys[3].enabled);
+    }
     s = state_with(example("list-scene.chooser.json"));
     CHECK(s && s->rows && s->notice);
     if (s && s->rows && s->notice) {
@@ -179,8 +185,8 @@ static void damaged_scenes()
 
 static void inputs()
 {
-    CHECK(same_json(turn_payload("dial", 5, Mark{"9c41e0", 118}), example("device-input.turn.json")));
-    CHECK(same_json(gesture_payload("screen_touch", "swipe_right", {}, Mark{"9c41e0", 120}),
+    CHECK(same_json(turn_payload("dial", 5, Mark{"9c41e0", 118}, "v1"), example("device-input.turn.json")));
+    CHECK(same_json(gesture_payload("screen_touch", "swipe_right", {}, Mark{"9c41e0", 120}, "v1"),
                     example("device-input.gesture.json")));
     CHECK(same_json(gesture_payload("screen_touch", "tap", {.target = "save"}, Mark{"9c41e0", 133}),
                     example("device-input.tap-target.json")));

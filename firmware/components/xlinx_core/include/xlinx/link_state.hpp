@@ -88,6 +88,10 @@ public:
                  const std::string &item = {}, const std::string &hit = {});
     // A button. held: it was a long press
     void press(const char *component, bool held, uint32_t now_ms);
+    // All of a panel's title and text is there to be read, with nothing cut. view: State::view as it was drawn, or empty.
+    // Without this, the engine refuses a press on an entry that is `read_first`. It ends by itself when the panel says
+    // something else.
+    void shows_all_of(const std::string &view) { _read = view; }
     // What the board measures now, all of it. Other devices can show it. It is sent if it reads differently than before,
     // twice a second at most. Nothing is measured until this is called.
     void readings(std::vector<Reading> readings);
@@ -131,6 +135,7 @@ private:
     bool on_engine(const std::string &topic, const char *data, size_t len);
     bool holds_back(const std::string &control) const;
     bool means_understood() const;
+    void send_waiting();
     Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
@@ -162,6 +167,9 @@ private:
     uint32_t _menu_input = 0;
     uint32_t _acknowledged = 0;             // By the last scene, of this boot's inputs
     DeviceState _state;
+    std::string _view;  // Of the scene that is there: goes with every input
+    std::string _read;  // The one that was drawn with all of its text
+    bool has_read() const;
     std::map<std::string, Engine> _engines;     // By id
     bool _connected = false;
     const Trouble *_trouble = nullptr;

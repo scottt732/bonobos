@@ -41,11 +41,13 @@ struct DeviceState {
     std::string scene_id;
     std::string scene_type;         // The scene's `type`, or empty (the `binding` base has none)
     std::string of;                 // Whose scene it is: another one is another scene, also if all else is alike
+    std::string view;               // What every control means here, as an opaque name. It goes back with every input.
     std::string subject;            // What a press here acts on, or empty. It goes back with every press and gesture.
     int depth = 0;
     // Something came that can't be shown, being damaged or too long: say so, instead of an empty screen. Not for a
     // scene type this SDK doesn't know, nor when there is nothing at all.
     bool unreadable = false;
+    bool is_private = false;        // What it shows isn't for keeping: write it into no log and no file
     std::string bound_app_id;       // From the `binding` base scene, else empty
     // From the same scene, only for a device without a screen: the inputs that do something now, such as "dial" and
     // "press.long". None: the engine can't say.
@@ -55,6 +57,8 @@ struct DeviceState {
     std::optional<Rows> rows;
     std::optional<Panel> panel;
     std::optional<Value> value;
+    // What is on the board's own keys, for one that says how many it has. A press on one is a tap that names its id
+    std::vector<PanelEntry> keys;
     std::optional<Notice> notice;
     std::optional<Waiting> waiting;
     std::optional<Menu> menu;
@@ -79,11 +83,12 @@ std::optional<DialsState> parse_dials(const char *json, size_t len);
 // Whether an engine's `web` message says that it understands this addition
 bool understands(const char *json, size_t len, const char *addition);
 
-std::string turn_payload(const char *control, int delta, const Mark &input);
+// view: DeviceState::view of the scene that the person saw. An empty one is left out.
+std::string turn_payload(const char *control, int delta, const Mark &input, const std::string &view = {});
 // what: "delta", or "value" for a place. range and subject say what it was made for; an empty subject is left out.
 std::string adjust_payload(const char *control, const char *what, double amount, const std::string &range,
-                           const std::string &subject, const Mark &input);
-std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input);
+                           const std::string &subject, const Mark &input, const std::string &view = {});
+std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input, const std::string &view = {}, bool read = false);
 
 // What a gesture was made on. Each may be empty.
 struct Touched {
@@ -93,7 +98,7 @@ struct Touched {
     std::string subject;            // DeviceState::subject
 };
 
-std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input);
+std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input, const std::string &view = {}, bool read = false);
 
 // Something that the board measures
 struct Reading {

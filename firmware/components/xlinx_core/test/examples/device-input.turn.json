@@ -1,1 +1,1 @@
-{ "control": "dial", "payload": { "delta": 5 }, "input": { "boot": "9c41e0", "n": 118 } }
+{ "control": "dial", "payload": { "delta": 5, "view": "v1" }, "input": { "boot": "9c41e0", "n": 118 } }

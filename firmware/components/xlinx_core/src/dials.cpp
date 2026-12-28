@@ -256,7 +256,9 @@ std::map<std::string, Dial> Dials::shown(uint32_t now_ms)
 {
     std::map<std::string, Dial> shown = _dials;
     for (auto &[id, dial] : shown) {
-        dial.value = value(id, dial, now_ms);
+        const double now = value(id, dial, now_ms);
+        dial.assumed = dial.assumed || (!dial.says.empty() && now != dial.value);   // The words are still those of the value before
+        dial.value = now;
     }
     return shown;
 }

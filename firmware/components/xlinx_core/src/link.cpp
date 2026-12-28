@@ -342,6 +342,14 @@ void Link::press(const char *component, bool held)
     }
 }
 
+void Link::shows_all_of(const std::string &view)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->shows_all_of(view);
+    }
+}
+
 void Link::readings(std::vector<Reading> readings)
 {
     if (s_shared) {

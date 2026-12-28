@@ -137,19 +137,21 @@ std::optional<Range> range_of(const cJSON *entry)
     r.affordance = text_of(from, "affordance");
     r.subject = text_of(from, "subject");
     r.unit = text_of(from, "unit");
+    r.says = text_of(from, "says");
     r.assumed = bool_of(from, "assumed");
     return r;
 }
 
-std::vector<PanelEntry> entries_of(const cJSON *scene)
+std::vector<PanelEntry> entries_of(const cJSON *scene, const char *part = "entries")
 {
     std::vector<PanelEntry> entries;
     const cJSON *entry = nullptr;
-    cJSON_ArrayForEach(entry, list_of(scene, "entries")) {
+    cJSON_ArrayForEach(entry, list_of(scene, part)) {
         PanelEntry e{text_of(entry, "id"), text_of(entry, "label"), on_of(entry), bool_of(entry, "enabled")};
         e.icon = text_of(entry, "icon");
         e.icon_alone = bool_of(entry, "icon_alone");
         e.reads = bool_of(entry, "reads");
+        e.read_first = bool_of(entry, "read_first");
         e.assumed = bool_of(entry, "assumed");
         e.says = text_of(entry, "says");
         e.range = range_of(entry);
@@ -225,6 +227,7 @@ std::optional<Dial> dial_of(const cJSON *item)
     d.subject = text_of(item, "subject");
     d.label = text_of(item, "label");
     d.unit = text_of(item, "unit");
+    d.says = text_of(item, "says");
     d.assumed = bool_of(item, "assumed");
     d.enabled = bool_of(item, "enabled");
     d.needs_permission = !d.enabled && text_of(item, "needs") == "permission";
@@ -249,6 +252,7 @@ std::optional<Value> value_of(const cJSON *scene)
         return std::nullopt;
     }
     v.unit = text_of(scene, "unit");
+    v.says = text_of(scene, "says");
     v.assumed = bool_of(scene, "assumed");
     v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     v.app_away = bool_of(scene, "app_away");
@@ -342,7 +346,10 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
             state.bound_app_id = text_of(scene, "bound_app_id");
             state.controls = texts_of(scene, "controls");
         }
+        state.keys = entries_of(scene, "keys");
         state.of = text_of(scene, "of");
+        state.view = text_of(scene, "view");
+        state.is_private = bool_of(scene, "private");
         state.subject = text_of(scene, "subject");
         state.notice = notice_of(scene);
         state.waiting = waiting_of(scene);
@@ -535,18 +542,33 @@ std::string page_payload(const std::vector<Reading> &readings, const std::vector
     return print(root.root);
 }
 
-std::string turn_payload(const char *control, int delta, const Mark &input)
+static void add_view(cJSON *payload, const std::string &view)
+{
+    if (!view.empty()) {
+        cJSON_AddStringToObject(payload, "view", view.c_str());
+    }
+}
+
+static void add_read(cJSON *payload, bool read)
+{
+    if (read) {
+        cJSON_AddBoolToObject(payload, "read", true);
+    }
+}
+
+std::string turn_payload(const char *control, int delta, const Mark &input, const std::string &view)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
     cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
     cJSON_AddNumberToObject(payload, "delta", delta);
+    add_view(payload, view);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }
 
 std::string adjust_payload(const char *control, const char *what, double amount, const std::string &range,
-                           const std::string &subject, const Mark &input)
+                           const std::string &subject, const Mark &input, const std::string &view)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
@@ -556,11 +578,12 @@ std::string adjust_payload(const char *control, const char *what, double amount,
     if (!subject.empty()) {
         cJSON_AddStringToObject(payload, "subject", subject.c_str());
     }
+    add_view(payload, view);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }
 
-std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input)
+std::string press_payload(const char *control, bool held, const std::string &subject, const Mark &input, const std::string &view, bool read)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
@@ -569,11 +592,13 @@ std::string press_payload(const char *control, bool held, const std::string &sub
     if (!subject.empty()) {
         cJSON_AddStringToObject(payload, "subject", subject.c_str());
     }
+    add_view(payload, view);
+    add_read(payload, read);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }
 
-std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input)
+std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input, const std::string &view, bool read)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddStringToObject(root.root, "control", control);
@@ -586,6 +611,8 @@ std::string gesture_payload(const char *control, const char *gesture, const Touc
             cJSON_AddStringToObject(payload, name, id.c_str());
         }
     }
+    add_view(payload, view);
+    add_read(payload, read);
     cJSON_AddItemToObject(root.root, "input", input_object(input));
     return print(root.root);
 }

@@ -107,6 +107,7 @@ bos_xlinx_notice_opens
 bos_xlinx_panel
 bos_xlinx_press
 bos_xlinx_scene_info
+bos_xlinx_shows_all_of
 bos_xlinx_status
 bos_xlinx_touch
 bos_xlinx_trouble

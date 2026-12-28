@@ -40,6 +40,7 @@ struct Range {
     double step = 1;
     double fast_step = 1;           // Per detent when turned fast; whole steps
     std::string unit;
+    std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
 };
 
@@ -51,6 +52,7 @@ struct PanelEntry {
     bool enabled = false;
     std::string icon = "";          // A name of protocol/icons.json, or empty. Of its two states, the one for now
     bool icon_alone = false;        // It says enough without the label, where it can be drawn
+    bool read_first = false;        // The panel's whole title and text come before a press: see LinkState::shows_all_of
     bool reads = false;             // Only to be read, such as a temperature: a press does nothing. It isn't dim
     bool assumed = false;           // `on` is what was sent last, and nothing says whether it is so
     std::string says = "";          // What is chosen or measured, to stand beside the label, or empty
@@ -148,6 +150,7 @@ struct Value {
     double step = 1;
     double fast_step = 1;           // Per detent when turned fast; whole steps
     std::string unit;
+    std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
     std::optional<Mark> ack;
     bool app_away = false;
@@ -166,6 +169,7 @@ struct Dial {
     double step = 1;
     double fast_step = 1;
     std::string unit;
+    std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
     bool enabled = false;           // It can't be changed now: show it dim
     bool needs_permission = false;  // Only because nobody has allowed the app to change things
