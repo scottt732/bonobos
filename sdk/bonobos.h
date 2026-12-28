@@ -399,7 +399,7 @@ bool bos_xlinx_value_assumed(void);
 
 /* Once a panel is drawn: this title and text, as they were read, are all there to be read, with nothing cut. They may have
  * to be scrolled to. Without it nothing comes of a tap on an entry that is read_first. It counts for these words alone, so
- * it ends by itself when others come. NULL: something is cut. */
+ * it ends by itself when others come. NULL: something is cut, or lies over them, such as a notice. */
 void bos_xlinx_shows_all_of(const char *title, const char *text);
 
 #ifdef __cplusplus
