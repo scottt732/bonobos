@@ -118,6 +118,7 @@ struct Panel {
     int selected_index = -1;        // -1: entries are tapped, and none is highlighted
     std::optional<Mark> ack;
     bool app_away = false;
+    bool cut = false;               // The engine had to cut the title or the text for this screen
     bool editing = false;           // The dial changes the range at selected_index, and moves no longer through the entries
 
     // The one that is being changed, or null

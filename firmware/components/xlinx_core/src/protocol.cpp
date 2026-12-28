@@ -207,6 +207,7 @@ Panel panel_of(const cJSON *scene)
     Panel p;
     p.title = text_of(scene, "title");
     p.text = text_of(scene, "text");
+    p.cut = bool_of(scene, "cut");
     p.image = text_of(scene, "image");
     p.entries = entries_of(scene);
     p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);
