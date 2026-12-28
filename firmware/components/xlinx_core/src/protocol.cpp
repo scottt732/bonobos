@@ -316,6 +316,23 @@ std::string wrap(const char *name, const cJSON *value)
 
 } // namespace
 
+static std::optional<Sign> sign_of(const cJSON *scene)
+{
+    if (!bool_of(scene, "known")) {
+        return std::nullopt;
+    }
+    Sign sign{bool_of(scene, "lit"), {}, text_of(scene, "text"), text_of(scene, "engine")};
+    const std::string color = text_of(scene, "color");
+    if (color.size() == 7 && color[0] == '#' && color.find_first_not_of("0123456789abcdef", 1) == std::string::npos) {
+        uint32_t all = 0;
+        for (const char c : color.substr(1)) {
+            all = all << 4 | static_cast<uint32_t>(c <= '9' ? c - '0' : c - 'a' + 10);
+        }
+        sign.color = all;
+    }
+    return sign;
+}
+
 std::optional<DeviceState> parse_device_state(const char *json, size_t len)
 {
     if (!json || len == 0) {
@@ -339,6 +356,8 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
             state.panel = panel_of(scene);
         } else if (state.scene_type == "value") {
             state.value = value_of(scene);
+        } else if (state.scene_type == "sign") {
+            state.sign = sign_of(scene);
         }
         const bool known = state.scene_type == "gallery" || state.scene_type == "list" || state.scene_type == "panel" ||
                            state.scene_type == "value";
@@ -662,9 +681,16 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
             }
         }
     }
+    bool shows = false, has_screen = false;
+    const cJSON *surface = nullptr;
+    cJSON_ArrayForEach(surface, surfaces) {
+        const std::string role = text_of(surface, "role");
+        shows = shows || role == "sign";
+        has_screen = has_screen || role == "main_display";
+    }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
                         cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects),
-                        std::move(backs), std::move(back_gestures)};
+                        std::move(backs), std::move(back_gestures), shows && !has_screen};
 }
 
 } // namespace xlinx

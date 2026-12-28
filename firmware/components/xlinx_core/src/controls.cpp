@@ -67,6 +67,9 @@ Light StatusLight::says(const LinkState::View &view, uint32_t now_ms)
     if (_refused) {
         return Light::Refused;
     }
+    if (view.sign) {
+        return Light::Ready;                // It shows something, which is all that a sign does
+    }
     // Without a list, an app is there all the same
     const auto &does = view.state.controls;
     const bool ready = does ? !does->empty() : !view.state.bound_app_id.empty();

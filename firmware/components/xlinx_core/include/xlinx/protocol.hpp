@@ -62,6 +62,7 @@ struct DeviceState {
     std::optional<Notice> notice;
     std::optional<Waiting> waiting;
     std::optional<Menu> menu;
+    std::optional<Sign> sign;       // What a sign was told last. Show LinkState::View::sign: this may no longer be so
 
     // Something this SDK can draw
     bool drawable() const { return gallery || rows || panel || value; }
@@ -161,6 +162,7 @@ struct Capabilities {
     std::vector<std::string> selects{};     // The buttons that use what is highlighted
     std::vector<std::string> backs{};       // The buttons that lead back
     std::vector<std::string> back_gestures{};   // Those on the screen that do
+    bool sign = false;              // The board only shows one value: see LinkState::View::sign
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

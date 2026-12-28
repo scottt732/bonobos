@@ -53,6 +53,9 @@ public:
         std::map<std::string, Dial> dials;
         // Where those of them are that have a place of their own
         std::map<std::string, Fader> faders;
+        // For a board that is a sign. None: nobody knows, which isn't the same as dark, so show it in another way. A lamp
+        // with one color stays off.
+        std::optional<Sign> sign;
 
         // For a screen that shows one picture at a time: the id to give gesture() as `item`. Empty unless a tap can
         // change that picture's mark.
@@ -131,7 +134,7 @@ private:
     void answer(const std::string &correlation, const char *error_key);
     void give_up(uint32_t now_ms);
     void look_at_page();
-    bool hears_engines() const { return _config.caps.blind || !_config.caps.means.empty(); }
+    bool hears_engines() const { return _config.caps.blind || _config.caps.sign || !_config.caps.means.empty(); }
     bool on_engine(const std::string &topic, const char *data, size_t len);
     bool holds_back(const std::string &control) const;
     bool means_understood() const;

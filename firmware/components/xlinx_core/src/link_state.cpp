@@ -652,6 +652,13 @@ LinkState::View LinkState::view(uint32_t now_ms)
         return std::any_of(_engines.begin(), _engines.end(), [there](const auto &e) { return e.second.online == there; });
     };
     v.engine_gone = is(false) && !is(true);
+    // The scene is retained, and an engine that has gone can't take it back. An older one doesn't say who it is
+    if (const auto &sign = _state.sign; sign && _config.caps.sign && _connected && !_old) {
+        const auto by = _engines.find(sign->engine);
+        if (sign->engine.empty() ? is(true) : by != _engines.end() && by->second.online == true) {
+            v.sign = sign;
+        }
+    }
     if (!means_understood()) {
         v.held_back = _config.caps.means;
     }

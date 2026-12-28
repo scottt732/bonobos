@@ -189,6 +189,14 @@ struct Menu {
     std::optional<Mark> ack;        // The last time it was opened or put away, as the engine heard it
 };
 
+// What a light or a small screen shows that only shows
+struct Sign {
+    bool lit = false;
+    std::optional<uint32_t> color;  // Such as 0xd03020. None: the lamp's own
+    std::string text;
+    std::string engine;             // That says so
+};
+
 // Something to say once, briefly, over any scene
 struct Notice {
     std::string id;
