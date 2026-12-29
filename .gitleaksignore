@@ -1,0 +1,2 @@
+# The official store's public key, which checks its signature. Not a secret.
+4bf14d2a15ca7dcea8d815e84f69246eeb5c40a3:firmware/components/app_host/stores.cpp:generic-api-key:20

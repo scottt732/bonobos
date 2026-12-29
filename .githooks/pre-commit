@@ -1,0 +1,8 @@
+#!/bin/sh
+# Looks at what is staged for keys and passwords. It reads git's index only, so files that are being worked on stay where they are.
+# Once in a new clone: git config core.hooksPath .githooks   (and: brew install gitleaks)
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks isn't installed, so nothing looked for keys in this commit (brew install gitleaks)" >&2
+  exit 1
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner
