@@ -264,6 +264,7 @@ std::optional<Value> value_of(const cJSON *scene)
     v.unit = text_of(scene, "unit");
     v.says = text_of(scene, "says");
     v.assumed = bool_of(scene, "assumed");
+    v.unknown = bool_of(scene, "unknown");
     v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     v.app_away = bool_of(scene, "app_away");
     v.entries = entries_of(scene);

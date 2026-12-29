@@ -643,6 +643,17 @@ static void a_wide_range_goes_faster_when_turned_fast()
     CHECK(link.view(now).value == 30);
 }
 
+static void a_turn_of_what_nobody_knows_is_sent_and_not_shown()
+{
+    LinkState link = make();
+    link.on_connected();
+    send(link, R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"heat","title":"Heat","image":null,)"
+               R"("value":0,"min":0,"max":100,"step":5,"unit":"","unknown":true,"says":"–","ack":null,"app_away":false}})");
+    link.turn(2, 1000);
+    CHECK(link.view(1001).value == 0 && link.view(1001).state.value->unknown);
+    CHECK(link.tick(1100).size() == 1);
+}
+
 static void the_devices_menu()
 {
     LinkState link = make();
@@ -758,6 +769,7 @@ int main()
     a_push_that_nobody_answers_is_taken_back();
     only_what_can_be_changed_is();
     a_wide_range_goes_faster_when_turned_fast();
+    a_turn_of_what_nobody_knows_is_sent_and_not_shown();
     the_devices_menu();
     if (failures) {
         return 1;

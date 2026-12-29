@@ -425,7 +425,8 @@ void LinkState::turn(int steps, uint32_t now_ms)
         return;
     }
     _merger.add(steps, now_ms);
-    if (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0)) {
+    // From where nobody knows, no turn leads anywhere. It is sent all the same: a person may ask why nothing came of it
+    if (_state.gallery || _state.rows || (_state.value && !_state.value->unknown) || (_state.panel && _state.panel->selected_index >= 0)) {
         // Show the move at once; it is numbered when it goes out
         _selection.sent(Selection::UNSENT, steps, now_ms);
     }

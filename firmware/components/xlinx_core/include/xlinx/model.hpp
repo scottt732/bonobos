@@ -158,6 +158,7 @@ struct Value {
     bool app_away = false;
     std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
+    bool unknown = false;           // Nobody knows the value: it is the lowest one then, and `says` is "–"
 };
 
 // What a control with the hint `adjust` changes, as it is to be shown now, for a display or a ring beside it. It stays the
