@@ -145,7 +145,12 @@ void Dials::turn(const std::string &control, int detents, uint32_t now_ms)
         return;
     }
     Turned &one = _turned[control];
-    const int steps = one.pace.steps(detents, dial->fast_step / dial->step, now_ms);
+    const double value = one.ahead.moved(dial->value, dial->step, dial->min, dial->max, now_ms);
+    const int steps = one.stops.turn({dial->affordance, dial->subject, value, dial->min, dial->max, dial->step, dial->marks},
+                                     one.pace.steps(detents, dial->fast_step / dial->step, now_ms));
+    if (steps == 0) {
+        return;
+    }
     one.merger.add(steps, now_ms);
     one.ahead.sent(Selection::UNSENT, steps, now_ms);
 }

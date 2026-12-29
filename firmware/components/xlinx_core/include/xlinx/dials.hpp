@@ -73,6 +73,7 @@ private:
     struct Turned {
         StepMerger merger;
         Pace pace;
+        Stops stops;
         Selection ahead;
     };
     struct Touch {

@@ -120,4 +120,34 @@ void Selection::clear()
     _base = 0;
 }
 
+int Stops::turn(const Way &way, int steps)
+{
+    const double near = way.step / 1000;
+    if (_on && (_on->affordance != way.affordance || _on->subject != way.subject || std::abs(_on->value - way.value) > near)) {
+        _on.reset();
+    }
+    if (way.marks.empty()) {
+        return steps;
+    }
+    const int to = steps > 0 ? 1 : -1;
+    const auto at = [&](int gone) { return std::clamp(way.value + gone * way.step, way.min, way.max); };
+    int gone = 0;
+    for (int left = std::abs(steps); left > 0; left--) {
+        const bool waits = _on && _on->to == to;
+        _on.reset();
+        if (waits) {
+            continue;
+        }
+        if (at(gone) == (to > 0 ? way.max : way.min)) {
+            break;  // Nothing is behind the end, however often it is turned
+        }
+        gone += to;
+        const double value = at(gone);
+        if (std::any_of(way.marks.begin(), way.marks.end(), [&](double mark) { return std::abs(mark - value) <= near; })) {
+            _on = On{way.affordance, way.subject, value, to};
+        }
+    }
+    return gone;
+}
+
 } // namespace xlinx

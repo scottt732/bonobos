@@ -378,7 +378,11 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     stay_ahead();
     // Another scene. If a gesture made here opened it, the turns after that gesture are meant for it. If
     // not, the page opened it by itself, and every turn on its way was meant for the scene before.
-    if (about(_state) != before && !_ahead && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
+    const bool another = about(_state) != before;
+    if (another) {
+        _stops.forget();
+    }
+    if (another && !_ahead && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
         _selection.clear();
         _merger = StepMerger();
     }
@@ -407,10 +411,18 @@ void LinkState::turn(int steps, uint32_t now_ms)
     if (steps == 0 || !_connected || holds_back(DIAL)) {
         return;
     }
+    const auto along = [&](const auto &v) {
+        const double value = _selection.moved(v.value, v.step, v.min, v.max, now_ms);
+        const int paced = _pace.steps(steps, v.fast_step / v.step, now_ms);
+        return _stops.turn({v.affordance, v.subject, value, v.min, v.max, v.step, v.marks}, paced);
+    };
     if (const auto &v = _state.value) {
-        steps = _pace.steps(steps, v->fast_step / v->step, now_ms);
+        steps = along(*v);
     } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
-        steps = _pace.steps(steps, range->fast_step / range->step, now_ms);
+        steps = along(*range);
+    }
+    if (steps == 0) {
+        return;
     }
     _merger.add(steps, now_ms);
     if (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0)) {

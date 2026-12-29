@@ -114,6 +114,8 @@ Preview preview_of(const cJSON *item)
     return p.width > 0 && p.height > 0 ? p : Preview{};
 }
 
+constexpr size_t MOST_MARKS = 16;
+
 // False without a range to show it in. For a Value, a Range or a Dial
 template <typename T> bool read_range(const cJSON *from, T &v)
 {
@@ -125,6 +127,12 @@ template <typename T> bool read_range(const cJSON *from, T &v)
     }
     v.fast_step = std::max(v.step, number_of(from, "fast_step", v.step));
     v.value = std::clamp(number_of(from, "value", v.min), v.min, v.max);
+    const cJSON *mark;
+    cJSON_ArrayForEach(mark, cJSON_GetObjectItemCaseSensitive(from, "marks")) {
+        if (cJSON_IsNumber(mark) && v.marks.size() < MOST_MARKS) {
+            v.marks.push_back(mark->valuedouble);
+        }
+    }
     return true;
 }
 

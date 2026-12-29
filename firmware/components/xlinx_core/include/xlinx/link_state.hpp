@@ -164,6 +164,7 @@ private:
     std::map<std::string, StepMerger> _beside;  // Of the turned controls beside the main dial
     Dials _dials;                               // Of those with the hint `adjust`
     Pace _pace;
+    Stops _stops;
     Selection _selection;
     std::vector<Outgoing> _ready;           // In the order they were made, numbered
     uint32_t _last_gesture = 0;

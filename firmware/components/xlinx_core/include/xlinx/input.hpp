@@ -85,4 +85,33 @@ private:
     std::vector<Sent> _sent;
 };
 
+// Lets a dial stop on a mark: "A dial stops on a mark" in XLINK_PROTOCOL.md. One for each dial. It goes by where the dial has
+// come from, and by no time.
+class Stops {
+public:
+    // What a dial changes, in the numbers that are drawn
+    struct Way {
+        const std::string &affordance;
+        const std::string &subject;
+        double value;               // As it is shown, with the turns before this one
+        double min;
+        double max;
+        double step;
+        const std::vector<double> &marks;
+    };
+    // How many of these steps the value goes
+    int turn(const Way &way, int steps);
+    void forget() { _on.reset(); }
+
+private:
+    struct On {
+        std::string affordance;
+        std::string subject;
+        double value;
+        int to;
+    };
+    // The mark that the dial has come onto, and in which direction. A step on from there does nothing, once
+    std::optional<On> _on;
+};
+
 } // namespace xlinx

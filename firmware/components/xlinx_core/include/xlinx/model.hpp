@@ -42,6 +42,7 @@ struct Range {
     std::string unit;
     std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
+    std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
 };
 
 // Something that can be done here: a line of a panel, or beside another scene
@@ -156,6 +157,7 @@ struct Value {
     std::optional<Mark> ack;
     bool app_away = false;
     std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
+    std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
 };
 
 // What a control with the hint `adjust` changes, as it is to be shown now, for a display or a ring beside it. It stays the
@@ -174,6 +176,7 @@ struct Dial {
     bool assumed = false;           // What was sent last, and nothing says whether it is so
     bool enabled = false;           // It can't be changed now: show it dim
     bool needs_permission = false;  // Only because nobody has allowed the app to change things
+    std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
 };
 
 // Where a control is that has a place of its own
