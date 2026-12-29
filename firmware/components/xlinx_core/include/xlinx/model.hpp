@@ -161,6 +161,13 @@ struct Value {
     bool unknown = false;           // Nobody knows the value: it is the lowest one then, and `says` is "–"
 };
 
+// How a control with a place of its own, such as a fader, takes hold of a value
+enum class TakesHold : uint8_t {
+    PICKUP,                         // Once it reaches or passes the value
+    JUMP,                           // As soon as a hand moves it. The value goes to where it is
+    SCALED,                         // As soon as a hand moves it. The value goes by a share of the way that is left
+};
+
 // What a control with the hint `adjust` changes, as it is to be shown now, for a display or a ring beside it. It stays the
 // same whatever is open.
 struct Dial {
@@ -179,6 +186,8 @@ struct Dial {
     bool needs_permission = false;  // Only because nobody has allowed the app to change things
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
     std::string why = {};           // Why it isn't enabled, in the app's words, or empty
+    bool unknown = false;           // Nobody knows the value: it is `min` then, and a fader can set it
+    TakesHold takes_hold = TakesHold::PICKUP;   // Of a fader
 };
 
 // What a button with a name on it does (`printed` in its input), for a light in or beside it
@@ -194,7 +203,7 @@ struct NamedButton {
 // Where a control is that has a place of its own
 struct Fader {
     std::optional<double> place;    // A share of its way. None until it was moved
-    bool held = false;              // It has the value. If not, show the way to go: from `place` to the value
+    bool held = false;              // It has the value. If not, and for PICKUP, show the way to go: from `place` to the value
 };
 
 // The device's own menu, for a board with a control for it. None: opening it does nothing here.

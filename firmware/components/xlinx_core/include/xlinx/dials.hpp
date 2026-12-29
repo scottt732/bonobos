@@ -14,7 +14,8 @@
 
 namespace xlinx {
 
-// A control with a place of its own. It never makes a value jump: it holds one only from where it reaches or passes it.
+// A control with a place of its own. It holds a value from where it reaches or passes it. If the engine says so, a hand only
+// has to move it a little.
 class Slide {
 public:
     Fader fader() const { return {_place, _held}; }
@@ -30,8 +31,17 @@ public:
     void let_go();
 
 private:
+    struct Bend {
+        double at, value;
+    };
+    bool takes_hold(std::optional<double> before, double share, const Dial &dial);
+    // The place that the value gets
+    double target(double share) const;
+
     std::optional<double> _place;
     bool _held = false;
+    std::optional<double> _rest;    // Where it was when it last held nothing
+    std::optional<Bend> _bent;      // Where it took hold, and where the value was then. None: they are together
     double _goal = 0;
     bool _due = false;
     uint32_t _waits_for = 0;        // The input that isn't acknowledged yet, or 0

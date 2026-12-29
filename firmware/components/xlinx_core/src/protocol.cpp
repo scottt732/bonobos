@@ -242,6 +242,9 @@ std::optional<Dial> dial_of(const cJSON *item)
     d.enabled = bool_of(item, "enabled");
     d.needs_permission = !d.enabled && text_of(item, "needs") == "permission";
     d.why = d.enabled ? "" : text_of(item, "why");
+    d.unknown = bool_of(item, "unknown");
+    const std::string way = text_of(item, "takes_hold");
+    d.takes_hold = way == "jump" ? TakesHold::JUMP : way == "scaled" ? TakesHold::SCALED : TakesHold::PICKUP;
     return d;
 }
 

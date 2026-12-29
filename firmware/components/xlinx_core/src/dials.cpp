@@ -26,23 +26,52 @@ void Slide::move(double share, const Dial *dial)
 {
     const std::optional<double> before = std::exchange(_place, share);
     if (!dial || !dial->enabled || dial->max <= dial->min) {
+        _rest = share;
         return;
     }
-    const double value = value_at(share, *dial);
-    if (!_held) {
-        const double there = (dial->value - dial->min) / (dial->max - dial->min);
-        const bool passed = before && (*before - there) * (share - there) <= 0;
-        if (!passed && std::abs(value - dial->value) > dial->step / 2) {
-            return;
-        }
-        _held = true;
-        _goal = dial->value;
+    if (!_held && !takes_hold(before, share, *dial)) {
+        return;
     }
+    if (_bent && (share == 0 || share == 1) && share != _bent->at) {
+        _bent.reset();                          // Both are at an end, and go together from there
+    }
+    const double value = value_at(target(share), *dial);
     // It trembles, and steps are all that counts
     if (std::abs(value - _goal) > dial->step / 1000) {
         _goal = value;
         _due = true;
     }
+}
+
+bool Slide::takes_hold(std::optional<double> before, double share, const Dial &dial)
+{
+    const double there = std::clamp((dial.value - dial.min) / (dial.max - dial.min), 0.0, 1.0);
+    const bool passed = before && (*before - there) * (share - there) <= 0;
+    const bool reached = passed || std::abs(value_at(share, dial) - dial.value) <= dial.step / 2;
+    if (!reached || dial.unknown) {
+        // It may be what the hardware says by itself, or a hand that moved it while it had to reach the value
+        const double rest = dial.takes_hold == TakesHold::PICKUP ? share : _rest.value_or(share);
+        _rest = rest;
+        if (std::abs(share - rest) < TOUCH) {
+            return false;
+        }
+        if (dial.takes_hold == TakesHold::SCALED) {
+            _bent = Bend{rest, there};
+        }
+    }
+    _held = true;
+    _goal = dial.value;
+    _due = dial.unknown;                        // Nobody knows it, so it is news also where it is what stands for that
+    return true;
+}
+
+double Slide::target(double share) const
+{
+    if (!_bent) {
+        return share;
+    }
+    const auto [at, value] = *_bent;
+    return share > at ? value + (1 - value) * (share - at) / (1 - at) : share < at ? value * share / at : value;
 }
 
 void Slide::hear(const Dial *dial, bool same, uint32_t applied)
@@ -55,7 +84,7 @@ void Slide::hear(const Dial *dial, bool same, uint32_t applied)
         _waits_for = 0;
     }
     // Somebody else changed it, unless what the hand did is only on its way
-    if (_held && !ahead() && std::abs(dial->value - _goal) > dial->step * 1.001) {
+    if (_held && !ahead() && !dial->unknown && std::abs(dial->value - _goal) > dial->step * 1.001) {
         let_go();
     }
 }
@@ -69,7 +98,7 @@ std::optional<double> Slide::take(uint32_t now_ms, bool always)
         return std::nullopt;
     }
     _due = false;
-    return _place;
+    return _place ? std::optional(target(*_place)) : std::nullopt;
 }
 
 void Slide::sent(uint32_t n, uint32_t now_ms)
@@ -82,6 +111,8 @@ void Slide::let_go()
 {
     _held = _due = false;
     _waits_for = 0;
+    _rest = _place;
+    _bent.reset();
 }
 
 Dials::Dials(std::vector<Adjuster> board) : _board(std::move(board))
