@@ -131,6 +131,10 @@ struct Offer {
     std::vector<Option> options{};      // Of a choice: what there is to choose from
     std::optional<std::string> selected{};      // The id of one of them. Another: it is at one that others may not choose, and they can choose. None: not known yet, so it can't be used
     std::optional<double> back_to{};    // What "Reset" on a device puts a number to, on one of its steps
+    std::optional<bool> on_first{};     // How a switch begins, for "As it begins" in the presets
+    std::string option_first{};         // The same for a choice: the id of one of its options. "Reset" goes there, too
+    bool passing = false;               // Of the moment, such as how far a blind is: a preset leaves it out. For a switch or a number
+    bool assumed = false;               // How it is is what was sent last, and nothing says whether it is so, as with infrared. Not for a button
 };
 
 // Which input of a device the board has dealt with last, by the device's id

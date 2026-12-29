@@ -172,7 +172,7 @@ void LinkState::operate(const Operation &operation)
     }
 }
 
-// Why not, or null. What is to be done is in _asked then, unless it is so already
+// Why not, or null. What is to be done is in _asked then, unless it is so already. If that is only assumed, it is done again
 const char *LinkState::take(const Operation &operation)
 {
     const auto it = std::find_if(_offers.begin(), _offers.end(), [&](const Offer &o) { return o.id == operation.offer; });
@@ -194,7 +194,7 @@ const char *LinkState::take(const Operation &operation)
         if (!operation.on) {                // Never just the other way: who asked may have seen an old state
             return "op.bad_args";
         }
-        if (it->on == operation.on) {
+        if (it->on == operation.on && !it->assumed) {
             return nullptr;
         }
         it->on = operation.on;              // For the next one. offers() says how it really is
@@ -209,7 +209,7 @@ const char *LinkState::take(const Operation &operation)
         if (std::none_of(it->options.begin(), it->options.end(), [&](const auto &o) { return o.id == operation.option; })) {
             return "op.unknown_option";
         }
-        if (it->selected == operation.option) {
+        if (it->selected == operation.option && !it->assumed) {
             return nullptr;
         }
         it->selected = asked.option = operation.option;

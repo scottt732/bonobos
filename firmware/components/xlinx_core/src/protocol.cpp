@@ -558,9 +558,23 @@ static void add_offer(cJSON *list, const Offer &o)
     cJSON_AddStringToObject(entry, "label", o.label.c_str());
     cJSON_AddTrueToObject(entry, "writes");
     add_icon(entry, o.icon);
+    if (o.passing && (o.kind == Offer::Kind::Switch || o.kind == Offer::Kind::Number)) {
+        cJSON_AddTrueToObject(entry, "passing");
+    }
     cJSON *state = cJSON_AddObjectToObject(entry, "state");
-    if (o.kind == Offer::Kind::Switch && o.on) {
-        cJSON_AddBoolToObject(state, "on", *o.on);
+    if (o.assumed && o.kind != Offer::Kind::Button) {
+        cJSON_AddTrueToObject(state, "assumed");
+    }
+    const auto is_option = [&o](const std::string &id) {
+        return std::any_of(o.options.begin(), o.options.end(), [&id](const auto &one) { return one.id == id; });
+    };
+    if (o.kind == Offer::Kind::Switch) {
+        if (o.on) {
+            cJSON_AddBoolToObject(state, "on", *o.on);
+        }
+        if (o.on_first) {
+            cJSON_AddBoolToObject(state, "default", *o.on_first);
+        }
     } else if (o.kind == Offer::Kind::Number) {
         if (o.value && std::isfinite(*o.value)) {
             cJSON_AddNumberToObject(state, "value", tidy(*o.value));
@@ -583,8 +597,10 @@ static void add_offer(cJSON *list, const Offer &o)
             cJSON_AddStringToObject(one, "label", option.label.c_str());
         }
         if (o.selected) {
-            const bool is_one = std::any_of(o.options.begin(), o.options.end(), [&o](const auto &one) { return one.id == *o.selected; });
-            cJSON_AddItemToObject(state, "selected", is_one ? cJSON_CreateString(o.selected->c_str()) : cJSON_CreateNull());
+            cJSON_AddItemToObject(state, "selected", is_option(*o.selected) ? cJSON_CreateString(o.selected->c_str()) : cJSON_CreateNull());
+        }
+        if (is_option(o.option_first)) {
+            cJSON_AddStringToObject(state, "default", o.option_first.c_str());
         }
     }
 }
