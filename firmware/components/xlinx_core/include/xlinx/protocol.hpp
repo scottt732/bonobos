@@ -197,6 +197,17 @@ struct Follows {
     std::map<std::string, Heard> heard; // By the id that the board gave it
 };
 
+// What a program was told last of one of them, so that it is told once at the start, when nobody knows anything yet, and then each time
+// that it is another.
+class LastHeard {
+public:
+    // What to tell it now, if anything. all: as LinkState::heard(seen) gives it, none if nothing has come since the last time
+    std::optional<Heard> next(const std::string &id, const std::optional<std::map<std::string, Heard>> &all);
+
+private:
+    std::optional<Heard> _last;         // None: it has never been told anything
+};
+
 // None if it is empty or damaged: then nobody knows any of them
 std::optional<Follows> parse_follows(const char *json, size_t len);
 

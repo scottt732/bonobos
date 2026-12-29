@@ -348,6 +348,23 @@ bool Heard::operator==(const Heard &other) const
     return _said.has_value() == other._said.has_value() && (!_said || all(*_said) == all(*other._said));
 }
 
+std::optional<Heard> LastHeard::next(const std::string &id, const std::optional<std::map<std::string, Heard>> &all)
+{
+    if (!all && _last) {
+        return std::nullopt;
+    }
+    Heard now;
+    if (all) {
+        const auto found = all->find(id);
+        now = found != all->end() ? found->second : now;
+    }
+    if (_last == now) {
+        return std::nullopt;
+    }
+    _last = now;
+    return now;
+}
+
 std::optional<Follows> parse_follows(const char *json, size_t len)
 {
     if (!json || len == 0) {
