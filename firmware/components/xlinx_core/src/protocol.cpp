@@ -241,7 +241,22 @@ std::optional<Dial> dial_of(const cJSON *item)
     d.assumed = bool_of(item, "assumed");
     d.enabled = bool_of(item, "enabled");
     d.needs_permission = !d.enabled && text_of(item, "needs") == "permission";
+    d.why = d.enabled ? "" : text_of(item, "why");
     return d;
+}
+
+NamedButton named_of(const cJSON *item)
+{
+    NamedButton b;
+    b.affordance = text_of(item, "affordance");
+    b.option = text_of(item, "option");
+    if (const cJSON *on = cJSON_GetObjectItemCaseSensitive(item, "on"); cJSON_IsBool(on)) {
+        b.on = cJSON_IsTrue(on) != 0;
+    }
+    b.enabled = bool_of(item, "enabled");
+    b.needs_permission = !b.enabled && text_of(item, "needs") == "permission";
+    b.why = b.enabled ? "" : text_of(item, "why");
+    return b;
 }
 
 // Nothing without a range to show it in
@@ -478,6 +493,11 @@ std::optional<DialsState> parse_dials(const char *json, size_t len)
     cJSON_ArrayForEach(item, dials) {
         if (auto dial = dial_of(item); dial && item->string) {     // A list has no names
             state.dials[item->string] = std::move(*dial);
+        }
+    }
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(root.root, "buttons")) {
+        if (item->string && cJSON_IsObject(item)) {
+            state.buttons[item->string] = named_of(item);
         }
     }
     return state;
@@ -795,7 +815,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     const bool follows = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(metadata.root, "follows")) > 0;
     std::vector<std::string> means;
     std::vector<Adjuster> adjusts;
-    std::vector<std::string> selects, backs, back_gestures;
+    std::vector<std::string> selects, backs, back_gestures, named;
     const cJSON *component = nullptr;
     cJSON_ArrayForEach(component, components) {
         const cJSON *input = cJSON_GetObjectItemCaseSensitive(component, "input");
@@ -808,6 +828,8 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
             selects.push_back(text_of(component, "id"));
         } else if (text_of(input, "role") == "back" && kind == "press") {
             backs.push_back(text_of(component, "id"));
+        } else if (kind == "press" && text_of(input, "role").empty() && cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(input, "printed"))) {
+            named.push_back(text_of(component, "id"));
         } else if (kind == "gesture" && text_of(component, "id") == "screen_touch") {
             const cJSON *gesture = nullptr;
             cJSON_ArrayForEach(gesture, cJSON_GetObjectItemCaseSensitive(input, "gestures")) {
@@ -826,7 +848,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
                         cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects),
-                        std::move(backs), std::move(back_gestures), shows && !has_screen, follows};
+                        std::move(backs), std::move(back_gestures), shows && !has_screen, follows, std::move(named)};
 }
 
 } // namespace xlinx

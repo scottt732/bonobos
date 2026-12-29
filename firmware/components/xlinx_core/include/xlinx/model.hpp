@@ -178,6 +178,17 @@ struct Dial {
     bool enabled = false;           // It can't be changed now: show it dim
     bool needs_permission = false;  // Only because nobody has allowed the app to change things
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
+    std::string why = {};           // Why it isn't enabled, in the app's words, or empty
+};
+
+// What a button with a name on it does (`printed` in its input), for a light in or beside it
+struct NamedButton {
+    std::string affordance;
+    std::string option;             // Of a choice, or empty
+    std::optional<bool> on;         // The switch is on, or this option is the one. None for an action, and if nobody knows
+    bool enabled = false;
+    bool needs_permission = false;  // Only because nobody has allowed the app to change things
+    std::string why;                // Why it isn't enabled, in the app's words, or empty
 };
 
 // Where a control is that has a place of its own

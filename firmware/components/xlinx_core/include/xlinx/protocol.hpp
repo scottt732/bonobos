@@ -78,6 +78,7 @@ struct DialsState {
     std::string binding_id;         // With another one, turns made before are not meant for it
     std::optional<Mark> ack;
     std::map<std::string, Dial> dials;  // By the control's id. One without a range to show it in isn't here
+    std::map<std::string, NamedButton> buttons; // By the button's id: those whose name is on this page
 };
 
 // None for what isn't a JSON object
@@ -229,6 +230,7 @@ struct Capabilities {
     std::vector<std::string> back_gestures{};   // Those on the screen that do
     bool sign = false;              // The board only shows one value: see LinkState::View::sign
     bool follows = false;           // Its metadata has `follows`: see LinkState::heard
+    std::vector<std::string> named{};       // The buttons with a name on them: see LinkState::View::buttons
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

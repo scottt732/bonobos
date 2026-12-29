@@ -14,6 +14,11 @@ static constexpr uint32_t PAGE_MS = 500;
 static constexpr uint32_t DONE_MS = 2000;       // The engine waits longer for an answer
 static constexpr size_t MOST_ANSWERED = 8, MOST_APPLIED = 16, MOST_ASKED = 16;
 
+static bool is_one_of(const std::vector<std::string> &names, const char *name)
+{
+    return std::find(names.begin(), names.end(), name) != names.end();
+}
+
 LinkState::LinkState(LinkConfig config)
     : _config(std::move(config)), _topics{_config.prefix, _config.device_id}, _counter(_config.boot),
       _dials(_config.caps.adjusts)
@@ -234,7 +239,7 @@ const char *LinkState::take(const Operation &operation)
 std::vector<std::string> LinkState::subscriptions() const
 {
     std::vector<std::string> topics{_topics.state()};
-    if (_dials.any()) {
+    if (hears_dials()) {
         topics.push_back(_topics.dials());
     }
     if (_config.offers) {
@@ -336,6 +341,12 @@ bool LinkState::holds_back(const std::string &control) const
     return std::find(means.begin(), means.end(), control) != means.end() && !means_understood();
 }
 
+// A button whose name isn't on this page. An engine from before this would give its press another job
+bool LinkState::has_nothing(const std::string &button) const
+{
+    return is_one_of(_config.caps.named, button.c_str()) && _buttons.count(button) == 0;
+}
+
 bool LinkState::on_message(const std::string &topic, const char *data, size_t len, bool retained)
 {
     if (const std::string start = _topics.operations(); topic.compare(0, start.size(), start) == 0) {
@@ -356,8 +367,15 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
         ++_heard;
         return true;
     }
-    if (_dials.any() && topic == _topics.dials()) {
-        _dials.hear(len <= MAX_MESSAGE ? parse_dials(data, len) : std::nullopt, _counter.boot());
+    if (hears_dials() && topic == _topics.dials()) {
+        auto said = len <= MAX_MESSAGE ? parse_dials(data, len) : std::nullopt;
+        _buttons.clear();
+        for (const std::string &id : _config.caps.named) {
+            if (said && said->buttons.count(id) > 0) {
+                _buttons[id] = std::move(said->buttons[id]);
+            }
+        }
+        _dials.hear(std::move(said), _counter.boot());
         changed();
         return true;
     }
@@ -416,8 +434,10 @@ void LinkState::turn(int steps, uint32_t now_ms)
         const int paced = _pace.steps(steps, v.fast_step / v.step, now_ms);
         return _stops.turn({v.affordance, v.subject, value, v.min, v.max, v.step, v.marks}, paced);
     };
+    // From where nobody knows, no turn leads anywhere. It is sent as it was made: a person may ask why nothing came of it
+    const bool nowhere = _state.value && _state.value->unknown;
     if (const auto &v = _state.value) {
-        steps = along(*v);
+        steps = nowhere ? steps : along(*v);
     } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
         steps = along(*range);
     }
@@ -425,8 +445,7 @@ void LinkState::turn(int steps, uint32_t now_ms)
         return;
     }
     _merger.add(steps, now_ms);
-    // From where nobody knows, no turn leads anywhere. It is sent all the same: a person may ask why nothing came of it
-    if (_state.gallery || _state.rows || (_state.value && !_state.value->unknown) || (_state.panel && _state.panel->selected_index >= 0)) {
+    if (!nowhere && (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0))) {
         // Show the move at once; it is numbered when it goes out
         _selection.sent(Selection::UNSENT, steps, now_ms);
     }
@@ -480,11 +499,6 @@ void LinkState::adjust(const std::vector<Dials::Input> &inputs, uint32_t now_ms,
     }
 }
 
-static bool is_one_of(const std::vector<std::string> &names, const char *name)
-{
-    return std::find(names.begin(), names.end(), name) != names.end();
-}
-
 void LinkState::gesture(const char *name, const std::string &target, uint32_t now_ms)
 {
     gesture(TOUCH, name, target, now_ms);
@@ -519,7 +533,7 @@ bool LinkState::has_read() const
 
 void LinkState::press(const char *component, bool held, uint32_t now_ms)
 {
-    if (!_connected || _old || !component || !*component || holds_back(component)) {
+    if (!_connected || _old || !component || !*component || holds_back(component) || has_nothing(component)) {
         return;
     }
     const Mark mark = act(now_ms);
@@ -733,6 +747,7 @@ LinkState::View LinkState::view(uint32_t now_ms)
     v.menu_input = _menu_input;
     v.dials = _dials.shown(now_ms);
     v.faders = _dials.faders();
+    v.buttons = _buttons;
     v.state = _state;
     // One that was never heard of may only be out of reach for this login, so nothing is concluded from that
     const auto is = [this](bool there) {

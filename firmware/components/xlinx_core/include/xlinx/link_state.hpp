@@ -53,6 +53,8 @@ public:
         std::map<std::string, Dial> dials;
         // Where those of them are that have a place of their own
         std::map<std::string, Fader> faders;
+        // The buttons with a name on them, by their id. One that isn't here has nothing to do, and its press isn't sent.
+        std::map<std::string, NamedButton> buttons;
         // For a board that is a sign. None: nobody knows, which isn't the same as dark, so show it in a way that is
         // no answer, such as a slow pulse.
         std::optional<Sign> sign;
@@ -147,6 +149,8 @@ private:
     bool hears_engines() const { return _config.caps.blind || _config.caps.sign || _config.caps.follows || !_config.caps.means.empty(); }
     bool on_engine(const std::string &topic, const char *data, size_t len);
     bool holds_back(const std::string &control) const;
+    bool has_nothing(const std::string &button) const;
+    bool hears_dials() const { return _dials.any() || !_config.caps.named.empty(); }
     bool means_understood() const;
     void send_waiting();
     Mark act(uint32_t now_ms);
@@ -163,6 +167,7 @@ private:
     StepMerger _merger;
     std::map<std::string, StepMerger> _beside;  // Of the turned controls beside the main dial
     Dials _dials;                               // Of those with the hint `adjust`
+    std::map<std::string, NamedButton> _buttons;    // Those with a name on them that have something to do
     Pace _pace;
     Stops _stops;
     Selection _selection;
