@@ -560,6 +560,9 @@ static void add_offer(cJSON *list, const Offer &o)
         cJSON_AddNumberToObject(state, "min", tidy(o.min));
         cJSON_AddNumberToObject(state, "max", tidy(o.max));
         cJSON_AddNumberToObject(state, "step", tidy(o.step));
+        if (o.back_to) {
+            cJSON_AddNumberToObject(state, "default", tidy(*o.back_to));
+        }
         if (!o.unit.empty()) {
             cJSON_AddStringToObject(state, "unit", o.unit.c_str());
         }

@@ -130,6 +130,7 @@ struct Offer {
     std::string icon{};                 // A name of protocol/icons.json
     std::vector<Option> options{};      // Of a choice: what there is to choose from
     std::optional<std::string> selected{};      // The id of one of them. Another: it is at one that others may not choose, and they can choose. None: not known yet, so it can't be used
+    std::optional<double> back_to{};    // What "Reset" on a device puts a number to, on one of its steps
 };
 
 // Which input of a device the board has dealt with last, by the device's id
