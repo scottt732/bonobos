@@ -293,6 +293,26 @@ static void others_change_what_the_board_offers()
     CHECK(out[1].payload.find(R"("applied_input":{"knob":{"boot":"b","n":7}})") != std::string::npos);
 }
 
+static void it_says_why_not()
+{
+    LinkState link = board();
+    link.tick(0);
+    ask(link, "pump", "flip", "{\"on\":true}", "c1", 1);
+    link.refuse(link.asked().at(0), "The tank is empty");
+    auto out = link.tick(1);
+    CHECK(out.size() == 2 && out[0].payload == R"({"success":false,"error_key":"op.failed","text":"The tank is empty"})");
+    CHECK(has(out[1], R"("on":false)"));                         // It is as it was, without being said again
+    ask(link, "pump", "flip", "{\"on\":true}", "c1", 1);
+    CHECK(has(link.tick(2).at(0), "The tank is empty"));         // The same words again
+    // 64 bytes at most, and never half a letter
+    const std::string sixty = std::string(62, 'a');
+    CHECK(answer_payload("op.failed", sixty + "ü").find("aü\"") != std::string::npos);
+    CHECK(answer_payload("op.failed", sixty + "üb").find(std::string(61, 'a') + "…\"") != std::string::npos);
+    CHECK(page_payload({{"t", "T", "", 1.0, 0, "", "drop"}}, {{Kind::Button, "b", "B", {}, {}, 0, 0, 0, "", "gear"}}, {}, 1) ==
+          R"({"v":1,"seq":1,"affordances":[{"id":"t","kind":"reading","label":"T","icon":"drop","state":{"value":"1"}},)"
+          R"({"id":"b","kind":"action","label":"B","writes":true,"icon":"gear","state":{}}]})");
+}
+
 static void a_switch_never_goes_the_wrong_way()
 {
     LinkState link = board();
@@ -304,6 +324,42 @@ static void a_switch_never_goes_the_wrong_way()
     const auto out = link.tick(0);
     CHECK(out.size() == 2 && out[0].topic.ends_with("/c2") && out[0].payload == R"({"success":true})");
     CHECK(out[1].payload == R"({"success":false,"error_key":"op.bad_args"})");
+}
+
+static void one_of_several_is_chosen()
+{
+    LinkState link = board();
+    Offer wind{Kind::Choice, "wind", "Wind"};
+    wind.options = {{"steady", "Steady"}, {"breeze", "Bree\"ze"}};
+    link.offers({wind});
+    CHECK(link.tick(0).at(0).payload.find(R"({"id":"wind","kind":"choice","label":"Wind","writes":true,"state":{"options":[)"
+                                          R"({"id":"steady","label":"Steady"},{"id":"breeze","label":"Bree\"ze"}]}})") != std::string::npos);
+    wind.selected = "steady";
+    link.offers({wind});
+    CHECK(has(link.tick(1000).at(0), R"("selected":"steady")"));
+    ask(link, "wind", "choose", R"({"option":"breeze"})", "c1", 1);
+    ask(link, "wind", "choose", R"({"option":"breeze"})", "c2", 2);     // it will be that already
+    ask(link, "wind", "choose", R"({"option":"steady"})", "c3", 3);
+    ask(link, "wind", "choose", R"({"option":"storm"})", "c4", 4);
+    ask(link, "wind", "choose", "{}", "c5", 5);
+    ask(link, "wind", "set", R"({"value":1})", "c6", 6);
+    const auto asked = link.asked();
+    CHECK(asked.size() == 2 && asked[0].option == "breeze" && asked[1].option == "steady");
+    const auto out = link.tick(1001);
+    CHECK(out.size() == 4 && has(out[0], "true") && has(out[1], "op.unknown_option") && has(out[2], "op.bad_args") && has(out[3], "op.unsupported"));
+}
+
+static void a_step_that_comes_while_the_board_says_how_it_is_isnt_lost()
+{
+    LinkState link = board();
+    ask(link, "level", "nudge", "{\"delta\":1}", "c1", 1);
+    const auto first = link.asked().at(0);
+    ask(link, "level", "nudge", "{\"delta\":1}", "c2", 2);   // while the board does the first
+    link.offers({{Kind::Number, "level", "Level", {}, first.value, 0, 100, 5, "%"}});
+    link.done(first);
+    ask(link, "level", "nudge", "{\"delta\":1}", "c3", 3);
+    const auto more = link.asked();
+    CHECK(more.size() == 2 && more[0].value == first.value + 5 && more[1].value == first.value + 10);
 }
 
 static void a_number_stays_within_its_limits()
@@ -685,7 +741,10 @@ int main()
     a_tap_does_not_overtake_the_turn_before_it();
     turns_for_the_scene_before_do_not_move_the_new_one();
     others_change_what_the_board_offers();
+    it_says_why_not();
     a_switch_never_goes_the_wrong_way();
+    a_step_that_comes_while_the_board_says_how_it_is_isnt_lost();
+    one_of_several_is_chosen();
     a_number_stays_within_its_limits();
     nothing_is_done_twice_or_late();
     a_caller_that_never_finishes_does_not_keep_the_page();

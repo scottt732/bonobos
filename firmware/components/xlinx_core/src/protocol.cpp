@@ -420,9 +420,8 @@ bool understands(const char *json, size_t len, const char *addition)
 }
 
 // One byte that isn't UTF-8 would make the whole page unreadable, and a sensor may send anything
-static std::string readable(const std::string &text)
+static std::string readable(const std::string &text, size_t most, size_t most_bytes)
 {
-    constexpr size_t MOST = 24;     // A small round screen has one line for it, beside the label
     std::string out;
     size_t taken = 0;
     for (size_t i = 0; i < text.size();) {
@@ -441,13 +440,31 @@ static std::string readable(const std::string &text)
             ++i;
             continue;
         }
-        if (++taken > MOST) {
+        if (++taken > most || (out.size() + size > most_bytes - 3 && out.size() + text.size() - i > most_bytes)) {
             return out + "…";
         }
         out.append(text, i, size);
         i += size;
     }
     return out;
+}
+
+static void add_icon(cJSON *entry, const std::string &icon)
+{
+    if (!icon.empty()) {
+        cJSON_AddStringToObject(entry, "icon", icon.c_str());
+    }
+}
+
+static const char *kind_of(Offer::Kind kind)
+{
+    switch (kind) {
+    case Offer::Kind::Switch: return "toggle";
+    case Offer::Kind::Number: return "range";
+    case Offer::Kind::Choice: return "choice";
+    case Offer::Kind::Button: break;
+    }
+    return "action";
 }
 
 static void add_offer(cJSON *list, const Offer &o)
@@ -457,9 +474,10 @@ static void add_offer(cJSON *list, const Offer &o)
     cJSON *entry = cJSON_CreateObject();
     cJSON_AddItemToArray(list, entry);
     cJSON_AddStringToObject(entry, "id", o.id.c_str());
-    cJSON_AddStringToObject(entry, "kind", o.kind == Offer::Kind::Switch ? "toggle" : o.kind == Offer::Kind::Number ? "range" : "action");
+    cJSON_AddStringToObject(entry, "kind", kind_of(o.kind));
     cJSON_AddStringToObject(entry, "label", o.label.c_str());
     cJSON_AddTrueToObject(entry, "writes");
+    add_icon(entry, o.icon);
     cJSON *state = cJSON_AddObjectToObject(entry, "state");
     if (o.kind == Offer::Kind::Switch && o.on) {
         cJSON_AddBoolToObject(state, "on", *o.on);
@@ -472,6 +490,17 @@ static void add_offer(cJSON *list, const Offer &o)
         cJSON_AddNumberToObject(state, "step", tidy(o.step));
         if (!o.unit.empty()) {
             cJSON_AddStringToObject(state, "unit", o.unit.c_str());
+        }
+    } else if (o.kind == Offer::Kind::Choice) {
+        cJSON *options = cJSON_AddArrayToObject(state, "options");
+        for (const Offer::Option &option : o.options) {
+            cJSON *one = cJSON_CreateObject();
+            cJSON_AddItemToArray(options, one);
+            cJSON_AddStringToObject(one, "id", option.id.c_str());
+            cJSON_AddStringToObject(one, "label", option.label.c_str());
+        }
+        if (o.selected) {
+            cJSON_AddStringToObject(state, "selected", o.selected->c_str());
         }
     }
 }
@@ -500,15 +529,19 @@ std::optional<Operation> parse_operation(const std::string &offer, const char *j
     };
     o.value = number("value");
     o.delta = number("delta");
+    o.option = text_of(args, "option");
     return o;
 }
 
-std::string answer_payload(const char *error_key)
+std::string answer_payload(const char *error_key, const std::string &text)
 {
     Json root(cJSON_CreateObject());
     cJSON_AddBoolToObject(root.root, "success", error_key == nullptr);
     if (error_key) {
         cJSON_AddStringToObject(root.root, "error_key", error_key);
+    }
+    if (const std::string words = readable(text, 64, 64); !words.empty()) {
+        cJSON_AddStringToObject(root.root, "text", words.c_str());
     }
     return print(root.root);
 }
@@ -529,8 +562,9 @@ std::string page_payload(const std::vector<Reading> &readings, const std::vector
         cJSON_AddStringToObject(entry, "id", r.id.c_str());
         cJSON_AddStringToObject(entry, "kind", "reading");
         cJSON_AddStringToObject(entry, "label", r.label.c_str());
+        add_icon(entry, r.icon);
         cJSON *state = cJSON_AddObjectToObject(entry, "state");
-        const std::string text = readable(r.text);
+        const std::string text = readable(r.text, 24, 96);  // A small round screen has one line for it, beside the label
         if (text.find_first_not_of(' ') != std::string::npos) {
             cJSON_AddStringToObject(state, "value", text.c_str());
         } else if (r.value && std::isfinite(*r.value)) {

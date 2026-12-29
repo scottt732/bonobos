@@ -110,12 +110,14 @@ struct Reading {
     int decimals = 1;                   // As many as are worth reading
     // In place of a number, such as "Open". Any bytes: what isn't UTF-8 is left out, and it is cut after 24 characters
     std::string text = {};
+    std::string icon = {};              // A name of protocol/icons.json
 };
 
 // Something of the board that others may change. The engine sends nothing for it until a person has allowed the board to
 // be changed, and asks them again when one is added or gets another name.
 struct Offer {
-    enum class Kind { Switch, Number, Button };
+    enum class Kind { Switch, Number, Button, Choice };
+    struct Option { std::string id, label; };
     Kind kind = Kind::Button;
     std::string id;                     // As that of a reading, and another one
     std::string label;
@@ -123,6 +125,9 @@ struct Offer {
     std::optional<double> value{};      // Of a number, too
     double min = 0, max = 100, step = 1;
     std::string unit{};
+    std::string icon{};                 // A name of protocol/icons.json
+    std::vector<Option> options{};      // Of a choice: what there is to choose from
+    std::optional<std::string> selected{};      // The id of one of them. None: not known yet, so it can't be used
 };
 
 // Which input of a device the board has dealt with last, by the device's id
@@ -138,12 +143,14 @@ struct Operation {
     std::optional<Mark> input;
     std::optional<bool> on;
     std::optional<double> value, delta;
+    std::string option{};
 };
 
 // None if nobody could be answered
 std::optional<Operation> parse_operation(const std::string &offer, const char *json, size_t len);
 
-std::string answer_payload(const char *error_key);      // null: it went well
+// null: it went well. text: why not, for the person who did it. At most 64 bytes of it are sent
+std::string answer_payload(const char *error_key, const std::string &text = {});
 
 // A control with the hint `adjust`
 struct Adjuster {

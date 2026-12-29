@@ -33,6 +33,7 @@ public:
     static void offers(std::vector<Offer> offers);
     static std::vector<LinkState::Asked> asked();
     static void done(const LinkState::Asked &asked, bool ok = true);
+    static void refuse(const LinkState::Asked &asked, const std::string &why);
     static LinkState::View view();
     // LinkState::View::version without the copy: copy the view only when this changes
     static uint32_t version();

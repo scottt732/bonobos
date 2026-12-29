@@ -383,6 +383,14 @@ void Link::done(const LinkState::Asked &asked, bool ok)
     }
 }
 
+void Link::refuse(const LinkState::Asked &asked, const std::string &why)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->refuse(asked, why);
+    }
+}
+
 uint32_t Link::version()
 {
     if (!s_shared) {

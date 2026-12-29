@@ -63,9 +63,26 @@ void LinkState::look_at_page()
 
 void LinkState::offers(std::vector<Offer> offers)
 {
-    _said_offers = offers;
-    _offers = std::move(offers);
+    _said_offers = std::move(offers);
+    look_ahead();
     look_at_page();
+}
+
+// How it will be once all that waits is done: the next one goes on from there
+void LinkState::look_ahead()
+{
+    _offers = _said_offers;
+    for (const Asked &asked : _asked) {
+        for (Offer &offer : _offers) {
+            if (offer.id == asked.offer && offer.kind == Offer::Kind::Switch) {
+                offer.on = asked.on;
+            } else if (offer.id == asked.offer && offer.kind == Offer::Kind::Number) {
+                offer.value = asked.value;
+            } else if (offer.id == asked.offer && offer.kind == Offer::Kind::Choice) {
+                offer.selected = asked.option;
+            }
+        }
+    }
 }
 
 std::vector<LinkState::Asked> LinkState::asked()
@@ -75,12 +92,25 @@ std::vector<LinkState::Asked> LinkState::asked()
 
 void LinkState::done(const Asked &asked, bool ok)
 {
+    finish(asked, ok ? nullptr : "op.failed");
+}
+
+void LinkState::refuse(const Asked &asked, const std::string &why)
+{
+    finish(asked, "op.failed", why);
+}
+
+void LinkState::finish(const Asked &asked, const char *error_key, const std::string &text)
+{
     const auto it = std::find_if(_in_hand.begin(), _in_hand.end(), [&](const InHand &h) { return h.correlation == asked.correlation; });
     if (it == _in_hand.end()) {
         return;                             // The connection broke since, or it took too long: nobody waits for it
     }
     _in_hand.erase(it);
-    answer(asked.correlation, ok ? nullptr : "op.failed");
+    if (error_key) {
+        look_ahead();                       // It isn't as it was asked to be
+    }
+    answer(asked.correlation, error_key, text);
 }
 
 // A caller that forgets done() would keep the page back for good, with all that the board measures
@@ -98,18 +128,18 @@ void LinkState::give_up(uint32_t now_ms)
         _asked.erase(std::remove_if(_asked.begin(), _asked.end(), [&](const Asked &a) { return a.correlation == id; }), _asked.end());
         _in_hand.erase(std::remove_if(_in_hand.begin(), _in_hand.end(), [&](const InHand &h) { return h.correlation == id; }),
                        _in_hand.end());
-        _offers = _said_offers;             // It isn't as it was asked to be
+        look_ahead();                       // It isn't as it was asked to be
         answer(id, "op.failed");
     }
 }
 
-void LinkState::answer(const std::string &correlation, const char *error_key)
+void LinkState::answer(const std::string &correlation, const char *error_key, const std::string &text)
 {
-    _answered.emplace_back(correlation, error_key);
+    _answered.emplace_back(correlation, answer_payload(error_key, text));
     if (_answered.size() > MOST_ANSWERED) {
         _answered.erase(_answered.begin());
     }
-    _ready.push_back({_topics.answer(correlation), answer_payload(error_key), false, 1});
+    _ready.push_back({_topics.answer(correlation), _answered.back().second, false, 1});
     look_at_page();
     _page_soon = true;
 }
@@ -122,7 +152,7 @@ void LinkState::operate(const Operation &operation)
     }
     const auto before = std::find_if(_answered.begin(), _answered.end(), [&](const auto &a) { return a.first == id; });
     if (before != _answered.end()) {        // It came twice, or its answer got lost
-        _ready.push_back({_topics.answer(id), answer_payload(before->second), false, 1});
+        _ready.push_back({_topics.answer(id), before->second, false, 1});
         return;
     }
     if (operation.input && !operation.device.empty()) {
@@ -169,6 +199,20 @@ const char *LinkState::take(const Operation &operation)
         }
         it->on = operation.on;              // For the next one. offers() says how it really is
         asked.on = *operation.on;
+    } else if (it->kind == Offer::Kind::Choice) {
+        if (operation.op != "choose") {
+            return "op.unsupported";
+        }
+        if (operation.option.empty()) {
+            return "op.bad_args";
+        }
+        if (std::none_of(it->options.begin(), it->options.end(), [&](const auto &o) { return o.id == operation.option; })) {
+            return "op.unknown_option";
+        }
+        if (it->selected == operation.option) {
+            return nullptr;
+        }
+        it->selected = asked.option = operation.option;
     } else {
         double value = 0;
         if (operation.op == "set" && operation.value) {

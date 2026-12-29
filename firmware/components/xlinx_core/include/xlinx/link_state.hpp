@@ -53,8 +53,8 @@ public:
         std::map<std::string, Dial> dials;
         // Where those of them are that have a place of their own
         std::map<std::string, Fader> faders;
-        // For a board that is a sign. None: nobody knows, which isn't the same as dark, so show it in another way. A lamp
-        // with one color stays off.
+        // For a board that is a sign. None: nobody knows, which isn't the same as dark, so show it in a way that is
+        // no answer, such as a slow pulse.
         std::optional<Sign> sign;
 
         // For a screen that shows one picture at a time: the id to give gesture() as `item`. Empty unless a tap can
@@ -108,10 +108,13 @@ public:
         bool on = false;                // Of a switch: what it is to be
         double value = 0;               // Of a number: what it is to be, within its limits
         std::string correlation;        // For done()
+        std::string option{};           // Of a choice: the id of what it is to be
     };
     // Each one has to come back to done(): until then the page isn't said again
     std::vector<Asked> asked();
     void done(const Asked &asked, bool ok = true);
+    // Instead of done(): it isn't done, and why, in words for the person
+    void refuse(const Asked &asked, const std::string &why);
     std::vector<Outgoing> tick(uint32_t now_ms);
     View view(uint32_t now_ms);
     // The number view() would carry, without copying the state; read it every frame
@@ -131,7 +134,9 @@ private:
     Outgoing page();
     void operate(const Operation &operation);
     const char *take(const Operation &operation);
-    void answer(const std::string &correlation, const char *error_key);
+    void finish(const Asked &asked, const char *error_key, const std::string &text = {});
+    void look_ahead();
+    void answer(const std::string &correlation, const char *error_key, const std::string &text = {});
     void give_up(uint32_t now_ms);
     void look_at_page();
     bool hears_engines() const { return _config.caps.blind || _config.caps.sign || !_config.caps.means.empty(); }
@@ -188,7 +193,7 @@ private:
         std::optional<uint32_t> since;      // None until the next tick
     };
     std::vector<InHand> _in_hand;           // Asked for, and not done yet
-    std::vector<std::pair<std::string, const char *>> _answered;    // The last ones, as a message may come twice
+    std::vector<std::pair<std::string, std::string>> _answered;     // The last ones and what was said, as a message may come twice
     bool _page_soon = false;                // Somebody is waiting to see what came of it
     std::string _page;                      // As it reads, for telling whether that has changed
     bool _page_due = false;
