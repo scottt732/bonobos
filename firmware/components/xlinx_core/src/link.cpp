@@ -391,6 +391,24 @@ void Link::refuse(const LinkState::Asked &asked, const std::string &why)
     }
 }
 
+std::map<std::string, Heard> Link::heard()
+{
+    if (!s_shared) {
+        return {};
+    }
+    Locked locked;
+    return s_shared->state->heard();
+}
+
+std::optional<std::map<std::string, Heard>> Link::heard(uint32_t &seen)
+{
+    if (!s_shared) {
+        return std::nullopt;
+    }
+    Locked locked;
+    return s_shared->state->heard(seen);
+}
+
 uint32_t Link::version()
 {
     if (!s_shared) {

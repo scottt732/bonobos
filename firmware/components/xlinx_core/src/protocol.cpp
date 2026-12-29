@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <set>
+#include <tuple>
 #include <utility>
 #include "cJSON.h"
 
@@ -333,6 +334,60 @@ static std::optional<Sign> sign_of(const cJSON *scene)
     return sign;
 }
 
+double Heard::share_or(double otherwise) const
+{
+    if (!_said || !_said->value || !_said->min || !_said->max || !(*_said->min < *_said->max)) {
+        return otherwise;
+    }
+    return std::clamp((*_said->value - *_said->min) / (*_said->max - *_said->min), 0.0, 1.0);
+}
+
+bool Heard::operator==(const Heard &other) const
+{
+    const auto all = [](const Said &s) { return std::tie(s.is_assumed, s.value, s.min, s.max, s.on, s.text); };
+    return _said.has_value() == other._said.has_value() && (!_said || all(*_said) == all(*other._said));
+}
+
+std::optional<Follows> parse_follows(const char *json, size_t len)
+{
+    if (!json || len == 0) {
+        return std::nullopt;
+    }
+    Json root(parse(json, len));
+    const cJSON *heard = cJSON_GetObjectItemCaseSensitive(root.root, "heard");
+    if (!cJSON_IsObject(heard)) {
+        return std::nullopt;
+    }
+    Follows follows{text_of(root.root, "engine"), {}};
+    const cJSON *one = nullptr;
+    cJSON_ArrayForEach(one, heard) {
+        const auto number = [one](const char *name) {
+            const cJSON *item = cJSON_GetObjectItemCaseSensitive(one, name);
+            return cJSON_IsNumber(item) && std::isfinite(item->valuedouble) ? std::optional(item->valuedouble) : std::nullopt;
+        };
+        if (!one->string) {
+            continue;
+        }
+        if (!bool_of(one, "known")) {
+            follows.heard[one->string] = Heard();
+            continue;
+        }
+        Heard::Said said;
+        said.is_assumed = bool_of(one, "assumed");
+        said.value = number("value");
+        said.min = number("min");
+        said.max = number("max");
+        if (const cJSON *on = cJSON_GetObjectItemCaseSensitive(one, "on"); cJSON_IsBool(on)) {
+            said.on = cJSON_IsTrue(on);
+        }
+        if (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(one, "text"))) {
+            said.text = text_of(one, "text");
+        }
+        follows.heard[one->string] = Heard(std::move(said));
+    }
+    return follows;
+}
+
 std::optional<DeviceState> parse_device_state(const char *json, size_t len)
 {
     if (!json || len == 0) {
@@ -500,7 +555,8 @@ static void add_offer(cJSON *list, const Offer &o)
             cJSON_AddStringToObject(one, "label", option.label.c_str());
         }
         if (o.selected) {
-            cJSON_AddStringToObject(state, "selected", o.selected->c_str());
+            const bool is_one = std::any_of(o.options.begin(), o.options.end(), [&o](const auto &one) { return one.id == *o.selected; });
+            cJSON_AddItemToObject(state, "selected", is_one ? cJSON_CreateString(o.selected->c_str()) : cJSON_CreateNull());
         }
     }
 }
@@ -691,6 +747,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     if (!trusts.empty()) {
         cJSON_AddStringToObject(metadata.root, "trusts", trusts.c_str());
     }
+    const bool follows = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(metadata.root, "follows")) > 0;
     std::vector<std::string> means;
     std::vector<Adjuster> adjusts;
     std::vector<std::string> selects, backs, back_gestures;
@@ -724,7 +781,7 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     }
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
                         cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects),
-                        std::move(backs), std::move(back_gestures), shows && !has_screen};
+                        std::move(backs), std::move(back_gestures), shows && !has_screen, follows};
 }
 
 } // namespace xlinx

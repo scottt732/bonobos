@@ -26,6 +26,8 @@ struct Topics {
     std::string page() const { return device_base() + "/page"; }
     std::string input() const { return device_base() + "/input"; }
     std::string state() const { return prefix + "/endpoints/device:" + device + "/v1/state"; }
+    // The values of others that a person has picked for what the board said in `follows`
+    std::string follows() const { return prefix + "/endpoints/device:" + device + "/v1/follows"; }
     // What the controls with the hint `adjust` change
     std::string dials() const { return prefix + "/bindings/" + device + "/v1/dials"; }
     // Of every engine; the broker says offline for one that is gone
@@ -127,7 +129,7 @@ struct Offer {
     std::string unit{};
     std::string icon{};                 // A name of protocol/icons.json
     std::vector<Option> options{};      // Of a choice: what there is to choose from
-    std::optional<std::string> selected{};      // The id of one of them. None: not known yet, so it can't be used
+    std::optional<std::string> selected{};      // The id of one of them. Another: it is at one that others may not choose, and they can choose. None: not known yet, so it can't be used
 };
 
 // Which input of a device the board has dealt with last, by the device's id
@@ -158,6 +160,46 @@ struct Adjuster {
     bool has_place = false;             // Of the kind `absolute`, such as a fader
 };
 
+// One value that the board hears of somebody else, or that nobody knows it: the app is away, says nothing, or a person has
+// picked none. So there is no way to a value without saying what counts then.
+class Heard {
+public:
+    struct Said {
+        bool is_assumed = false;
+        std::optional<double> value{}, min{}, max{};
+        std::optional<bool> on{};
+        std::optional<std::string> text{};
+    };
+    Heard() = default;
+    explicit Heard(Said said) : _said(std::move(said)) {}
+
+    bool is_known() const { return _said.has_value(); }
+    // The app isn't sure that it is so
+    bool is_assumed() const { return _said && _said->is_assumed; }
+    // Of a number
+    double value_or(double otherwise) const { return _said ? _said->value.value_or(otherwise) : otherwise; }
+    // From 0 to 1, of a number that has limits
+    double share_or(double otherwise) const;
+    // Of a switch
+    bool on_or(bool otherwise) const { return _said ? _said->on.value_or(otherwise) : otherwise; }
+    // As a person reads it, such as "35 %". Of a number, and of words
+    std::string text_or(std::string otherwise) const { return _said && _said->text ? *_said->text : otherwise; }
+
+    bool operator==(const Heard &other) const;
+    bool operator!=(const Heard &other) const { return !(*this == other); }
+
+private:
+    std::optional<Said> _said;
+};
+
+struct Follows {
+    std::string engine;                 // Who says so
+    std::map<std::string, Heard> heard; // By the id that the board gave it
+};
+
+// None if it is empty or damaged: then nobody knows any of them
+std::optional<Follows> parse_follows(const char *json, size_t len);
+
 // The retained capability payloads
 struct Capabilities {
     std::string components;
@@ -170,6 +212,7 @@ struct Capabilities {
     std::vector<std::string> backs{};       // The buttons that lead back
     std::vector<std::string> back_gestures{};   // Those on the screen that do
     bool sign = false;              // The board only shows one value: see LinkState::View::sign
+    bool follows = false;           // Its metadata has `follows`: see LinkState::heard
 };
 
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.

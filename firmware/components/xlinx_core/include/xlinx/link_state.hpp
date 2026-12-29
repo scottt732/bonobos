@@ -115,6 +115,11 @@ public:
     void done(const Asked &asked, bool ok = true);
     // Instead of done(): it isn't done, and why, in words for the person
     void refuse(const Asked &asked, const std::string &why);
+    // The values of others that the board hears now, by the ids in `follows` of its metadata. One that isn't here is one that nobody
+    // knows, and so is each of them while there is no connection, or while the engine that said it is gone.
+    std::map<std::string, Heard> heard() const;
+    // The same, only if anything has come since `seen`, which begins as 0 and is the caller's to keep
+    std::optional<std::map<std::string, Heard>> heard(uint32_t &seen) const;
     std::vector<Outgoing> tick(uint32_t now_ms);
     View view(uint32_t now_ms);
     // The number view() would carry, without copying the state; read it every frame
@@ -139,7 +144,7 @@ private:
     void answer(const std::string &correlation, const char *error_key, const std::string &text = {});
     void give_up(uint32_t now_ms);
     void look_at_page();
-    bool hears_engines() const { return _config.caps.blind || _config.caps.sign || !_config.caps.means.empty(); }
+    bool hears_engines() const { return _config.caps.blind || _config.caps.sign || _config.caps.follows || !_config.caps.means.empty(); }
     bool on_engine(const std::string &topic, const char *data, size_t len);
     bool holds_back(const std::string &control) const;
     bool means_understood() const;
@@ -179,6 +184,8 @@ private:
     std::string _read;  // The one that was drawn with all of its text
     bool has_read() const;
     std::map<std::string, Engine> _engines;     // By id
+    std::optional<Follows> _follows;            // None: nothing has come since this connection
+    uint32_t _heard = 1;                        // Another one whenever what heard() says may be another
     bool _connected = false;
     const Trouble *_trouble = nullptr;
     bool _old = false;                      // The scene is from before a break, so a tap on it may mean something else

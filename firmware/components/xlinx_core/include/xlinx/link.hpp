@@ -34,6 +34,9 @@ public:
     static std::vector<LinkState::Asked> asked();
     static void done(const LinkState::Asked &asked, bool ok = true);
     static void refuse(const LinkState::Asked &asked, const std::string &why);
+    // See LinkState::heard
+    static std::map<std::string, Heard> heard();
+    static std::optional<std::map<std::string, Heard>> heard(uint32_t &seen);
     static LinkState::View view();
     // LinkState::View::version without the copy: copy the view only when this changes
     static uint32_t version();

@@ -240,6 +240,9 @@ std::vector<std::string> LinkState::subscriptions() const
     if (_config.offers) {
         topics.push_back(_topics.operations() + "+");
     }
+    if (_config.caps.follows) {
+        topics.push_back(_topics.follows());
+    }
     if (hears_engines()) {
         topics.push_back(_topics.engines());
     }
@@ -254,6 +257,8 @@ void LinkState::on_disconnected()
     const bool was_in = std::exchange(_connected, false);
     _old = true;
     _engines.clear();   // If one is cleared while we are away, nothing comes to say so
+    _follows.reset();
+    ++_heard;
     _ready.clear();
     _beside.clear();
     _asked.clear();                         // Nothing is done later than it was asked for
@@ -342,7 +347,13 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
         return true;
     }
     if (hears_engines() && on_engine(topic, data, len)) {
+        ++_heard;
         changed();
+        return true;
+    }
+    if (_config.caps.follows && topic == _topics.follows()) {
+        _follows = len <= MAX_MESSAGE ? parse_follows(data, len) : std::nullopt;
+        ++_heard;
         return true;
     }
     if (_dials.any() && topic == _topics.dials()) {
@@ -664,6 +675,25 @@ uint32_t LinkState::version(uint32_t now_ms)
         changed();                          // also when a turn expired
     }
     return _version;
+}
+
+std::map<std::string, Heard> LinkState::heard() const
+{
+    if (!_connected || !_follows) {
+        return {};
+    }
+    // The message is retained, and an engine that has gone can't take it back
+    const auto by = _engines.find(_follows->engine);
+    return by != _engines.end() && by->second.online == true ? _follows->heard : std::map<std::string, Heard>{};
+}
+
+std::optional<std::map<std::string, Heard>> LinkState::heard(uint32_t &seen) const
+{
+    if (seen == _heard) {
+        return std::nullopt;
+    }
+    seen = _heard;
+    return heard();
 }
 
 std::string LinkState::View::marked_item() const
