@@ -460,14 +460,22 @@ std::optional<Follows> parse_follows(const char *json, size_t len)
 
 std::optional<DeviceState> parse_device_state(const char *json, size_t len)
 {
+    std::optional<DeviceState> state(std::in_place);
+    if (!parse_device_state(json, len, *state)) {
+        state.reset();
+    }
+    return state;
+}
+
+bool parse_device_state(const char *json, size_t len, DeviceState &state)
+{
     if (!json || len == 0) {
-        return std::nullopt;
+        return false;
     }
     Json root(parse(json, len));
     if (!cJSON_IsObject(root.root)) {
-        return std::nullopt;
+        return false;
     }
-    DeviceState state;
     state.scene_id = text_of(root.root, "scene_id");
     state.depth = int_of(root.root, "scene_stack_depth", 0);
     const cJSON *scene = cJSON_GetObjectItemCaseSensitive(root.root, "scene");
@@ -502,7 +510,7 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
     } else {
         state.unreadable = true;
     }
-    return state;
+    return true;
 }
 
 std::optional<DialsState> parse_dials(const char *json, size_t len)

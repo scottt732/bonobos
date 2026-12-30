@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
 
 namespace xlinx {
@@ -382,15 +383,20 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
     if (topic != _topics.state()) {
         return false;
     }
+    on_state(data, len);
+    return true;
+}
+
+void LinkState::on_state(const char *data, size_t len)
+{
     _old = false;
     const std::string before = about(_state);
     const uint32_t acknowledged = _acknowledged;
-    std::optional<DeviceState> state;
-    if (len <= MAX_MESSAGE) {
-        state = parse_device_state(data, len);
+    auto state = std::make_unique<DeviceState>();       // Too large for the stack of the task that messages come on
+    if (!(len <= MAX_MESSAGE && parse_device_state(data, len, *state))) {
+        state->unreadable = len > 0;
     }
-    _state = std::move(state).value_or(DeviceState{});
-    _state.unreadable = _state.unreadable || (!state && len > 0);
+    _state = std::move(*state);
     const std::optional<Mark> mark = ack_of(_state);
     _acknowledged = mark && mark->boot == _counter.boot() ? mark->n : 0;
     stay_ahead();
@@ -421,7 +427,6 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
         _selection.clear();
     }
     changed();
-    return true;
 }
 
 void LinkState::turn(int steps, uint32_t now_ms)

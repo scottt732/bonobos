@@ -150,6 +150,7 @@ private:
     void look_at_page();
     bool hears_engines() const { return _config.caps.blind || _config.caps.sign || _config.caps.follows || !_config.caps.means.empty(); }
     bool on_engine(const std::string &topic, const char *data, size_t len);
+    void on_state(const char *data, size_t len);
     bool holds_back(const std::string &control) const;
     bool has_nothing(const std::string &button) const;
     bool hears_dials() const { return _dials.any() || !_config.caps.named.empty(); }

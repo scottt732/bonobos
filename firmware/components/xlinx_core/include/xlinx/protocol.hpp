@@ -72,6 +72,9 @@ struct DeviceState {
 
 // None for what isn't a JSON object
 std::optional<DeviceState> parse_device_state(const char *json, size_t len);
+// The same into one that is there already and new. False, and nothing in it, for what isn't a JSON object. A DeviceState
+// is large for the stack of a board's task: keep it on the heap.
+bool parse_device_state(const char *json, size_t len, DeviceState &state);
 
 // What the controls with the hint `adjust` change
 struct DialsState {

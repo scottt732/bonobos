@@ -11,6 +11,11 @@ board="$PWD/../../board.example.json"
 [ -f "$board" ] || board="$PWD/examples/board.example.json"
 flags="-std=c++17 -Wall -Wextra -Wno-missing-field-initializers -Werror -fsanitize=address,undefined -I../include -Ivendor"
 defs="-DXLINX_EXAMPLES=\"$examples\" -DXLINX_BOARD=\"$board\""
+# Messages come on a task with 6 KB of stack, where a large value in one function crashes a board and no computer. Pointers
+# are twice as large here, so a board has more room than this says.
+for source in input dials protocol link_state controls trouble troubles; do
+    c++ -std=c++17 -O2 -Wframe-larger-than=1200 -Werror -I../include -Ivendor -c ../src/$source.cpp -o "$out/frames.o"
+done
 cc -std=c99 -fsanitize=address,undefined -Wno-deprecated-declarations -c vendor/cJSON.c -o "$out/cJSON.o"
 c++ $flags test_input.cpp ../src/input.cpp -o "$out/input"
 c++ $flags $defs test_protocol.cpp ../src/protocol.cpp "$out/cJSON.o" -o "$out/protocol"
