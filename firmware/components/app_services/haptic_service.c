@@ -17,10 +17,12 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "nvs.h"
+#include "hal/gpio_ll.h"
 #include "hal/systimer_ll.h"
 #include "esp_board_periph.h"
 #include "periph_gpio.h"
 #include "haptic_service.h"
+#include "steady_tick.h"
 
 #define HAPTIC_PERIPH_IN1       "gpio_haptic_in1"
 #define HAPTIC_PERIPH_IN2       "gpio_haptic_in2"
@@ -58,7 +60,8 @@ static int s_dial_strength = 2;
 /* A spinning motor disturbs this board enough that both SYSTIMER counters now and then jump
  * back by seconds. The FreeRTOS tick alarms then wait for a time that is seconds away and the
  * interrupt watchdog resets the chip after 800 ms. While the motor runs, a GPTimer checks every
- * 500 us that the counters only move forward and puts one that went back where it belongs. */
+ * 500 us that the counters only move forward and puts one that went back where it belongs. What reads
+ * them in between is in steady_tick.c. On this board a click made them jump 0.4 times on average. */
 static gptimer_handle_t s_guard;
 static SemaphoreHandle_t s_guard_mutex;
 static bool s_guard_running;
@@ -67,28 +70,11 @@ static uint32_t s_guard_last_cycles;
 static uint32_t s_cpu_cycles_per_us;
 static volatile uint32_t s_guard_repairs;
 
-static uint64_t IRAM_ATTR systimer_counter_read(uint32_t unit)
-{
-    systimer_ll_counter_snapshot(&SYSTIMER, unit);
-    while (!systimer_ll_is_counter_value_valid(&SYSTIMER, unit)) {
-    }
-    // LO, HI, then LO again: another reader may take a new snapshot in between
-    uint32_t lo;
-    uint32_t hi;
-    uint32_t lo_start = systimer_ll_get_counter_value_low(&SYSTIMER, unit);
-    do {
-        lo = lo_start;
-        hi = systimer_ll_get_counter_value_high(&SYSTIMER, unit);
-        lo_start = systimer_ll_get_counter_value_low(&SYSTIMER, unit);
-    } while (lo_start != lo);
-    return ((uint64_t)hi << 32) | lo;
-}
-
 static void guard_sample(void)
 {
     s_guard_last_cycles = esp_cpu_get_cycle_count();
     for (uint32_t unit = 0; unit < SYSTIMER_LL_COUNTER_NUM; unit++) {
-        s_guard_last[unit] = systimer_counter_read(unit);
+        s_guard_last[unit] = steady_counter_read(unit);
     }
 }
 
@@ -102,7 +88,7 @@ static bool IRAM_ATTR guard_cb(gptimer_handle_t timer, const gptimer_alarm_event
     const uint64_t elapsed = (uint64_t)(cycles - s_guard_last_cycles) * SYSTIMER_TICKS_PER_US / s_cpu_cycles_per_us;
     s_guard_last_cycles = cycles;
     for (uint32_t unit = 0; unit < SYSTIMER_LL_COUNTER_NUM; unit++) {
-        uint64_t value = systimer_counter_read(unit);
+        uint64_t value = steady_counter_read(unit);
         if (value < s_guard_last[unit]) {
             // A missed alarm fires as soon as the counter passes it again
             value = s_guard_last[unit] + elapsed;
@@ -134,7 +120,11 @@ static void guard_stop(void)
         return;
     }
     xSemaphoreTake(s_guard_mutex, portMAX_DELAY);
-    if (s_guard_running) {
+    // A click may have started since this one ended, and found the guard running
+    taskENTER_CRITICAL(&s_lock);
+    const bool is_over = s_step > s_count;
+    taskEXIT_CRITICAL(&s_lock);
+    if (s_guard_running && is_over) {
         gptimer_stop(s_guard);
         s_guard_running = false;
     }
@@ -142,7 +132,9 @@ static void guard_stop(void)
     s_guard_repairs = 0;
     xSemaphoreGive(s_guard_mutex);
     if (repairs) {
-        ESP_LOGW(TAG, "Put the system timer back %" PRIu32 " time(s) while vibrating", repairs);
+        const steady_tick_counts_t counts = steady_tick_counts();
+        ESP_LOGW(TAG, "Put the system timer back %" PRIu32 " time(s) while vibrating. Since the start, %" PRIu32
+                 " tick(s) kept from it and %" PRIu32 " time(s) asked again", repairs, counts.held, counts.asked_again);
     }
 }
 
@@ -219,6 +211,20 @@ static void step_cb(void *arg)
     } else {
         guard_stop();
     }
+}
+
+/* Nobody else stops the motor after a crash: the report alone takes seconds, and the motor may only run for
+ * a moment. The linker puts this before ESP-IDF's own (--wrap in CMakeLists.txt). */
+void __real_esp_panic_handler(void *info);
+void __wrap_esp_panic_handler(void *info);
+
+void IRAM_ATTR __wrap_esp_panic_handler(void *info)
+{
+    if (s_in1 != GPIO_NUM_NC) {
+        gpio_ll_set_level(&GPIO, s_in1, 0);
+        gpio_ll_set_level(&GPIO, s_in2, 0);
+    }
+    __real_esp_panic_handler(info);
 }
 
 esp_err_t haptic_service_init(void)
