@@ -31,6 +31,10 @@ Since API 11 it can take a tap or a swipe with two fingers (`bos_two_fingers`). 
 Since API 12 it can show who plays a song, and what a tap does (`bos_xlinx_value_more`).
 Since API 13 it can tell what is only to be read, and what is only believed to be so (`bos_xlinx_entry_more`, `bos_xlinx_value_assumed`),
 and say that a question was there to be read (`bos_xlinx_shows_all_of`).
+Since API 14 it can use Arxenal without bringing functions of its own for it, such as turned letters, triangles and more of the
+C library's mathematics, and ask how much memory there is and how much of LVGL's stack was never used (`bos_memory`).
+
+An app says in `app.json` which API it needs, and one built for 14 runs on no firmware before it. So install the firmware first.
 
 ## Folders
 
