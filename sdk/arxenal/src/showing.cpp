@@ -329,7 +329,7 @@ Extent KeyValues::measure(int width)
     for (size_t i = 0; i < _options.rows.size(); i++) {
         const KeyValue &one = _options.rows[i];
         if (text_width(face, one.label) + text_width(face, one.value) + t.words_gap() + 2 > width) {
-            _below[i] = wrap_text(face, one.value, width, 20);
+            _below[i] = wrap_text(face, one.value, width, 20, true);
         }
         high += face.cap + (_below[i].empty() ? 0 : (t.metrics.tiny ? 3 : t.px(12)) + static_cast<int>(_below[i].size() - 1) * face.line + face.cap) + (i + 1 < _options.rows.size() ? row_gap(t) : 0);
     }

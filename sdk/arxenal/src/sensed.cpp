@@ -343,6 +343,7 @@ void Faced::paint_body(Painter &p, Box box)
 
 void MaybeTween::go(Maybe to, uint32_t ms)
 {
+    _around.reset();
     if (to) {
         _known ? _at.go(*to, ms) : _at.jump(*to);
     }
@@ -356,8 +357,9 @@ void MaybeTween::turn(Maybe to, uint32_t ms)
             const float turn = motion::turn(motion::around(_at.now()), motion::around(*to));
             _at.jump(motion::around(_at.now()));
             _at.go(_at.now() + turn, ms);
+            _around = motion::around(*to);
         } else {
-            _at.jump(*to);
+            _at.jump(*to), _around.reset();
         }
     }
     _known = to.has_value();

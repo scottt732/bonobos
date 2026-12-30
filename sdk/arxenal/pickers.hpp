@@ -113,6 +113,8 @@ private:
     TimeOptions _options;
     int _part = Hour;                           // Which one the dial sets
     int _hour, _minute;                         // Where the wheels are
+    bool _told = false;                         // The app heard of a change, whatever it made of that
+
     int _exact = 0;                             // The minute that it is. A person can only set steps, the app any
     Tween _hours_at, _minutes_at, _seconds_at;
     Dragged _drag;
@@ -231,6 +233,9 @@ private:
     bool reach_for(int x, int y, bool first);   // False if there is nothing to take hold of
     bool reach_area(int x, int y, bool first);
     ColorOptions _options;
+    struct {
+        float saturation = -1, third = -1, was = 0;
+    } _kept;                                // What the app said for a square, as long as it is there: black has none
     float _hue = 0, _saturation = 100, _third = 50;     // Degrees and percent, as fine as the colour that was set
     int _alpha = 255;
     int _part = 0;                              // What the dial sets

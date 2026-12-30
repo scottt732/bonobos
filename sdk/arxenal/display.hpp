@@ -134,8 +134,9 @@ protected:
 
 private:
     bool switches() const { return _options.trailing == Trailing::Switch || _options.trailing == Trailing::Check; }
+    int words_height() const;
     RowOptions _options;
-    std::vector<std::string> _lines;
+    std::vector<std::string> _name, _value, _lines;     // The second only where it has no room beside the name
     Tween _sway;
 };
 Ref<Row> row(lv_obj_t *parent, RowOptions options);

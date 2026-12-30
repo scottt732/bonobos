@@ -425,10 +425,11 @@ Result DatePicker::perform(const std::string &, const Operation &operation)
         return Result::BadArguments;
     }
     const Ref<DatePicker> self(this);
-    if (value() != before) {
-        call(_options.on_change, value());
+    const std::string said = value();
+    if (said != before) {
+        call(_options.on_change, said);
     }
-    if (self) {
+    if (self && value() == said) {              // Else it is what the app answered
         _begun.at(value());
         call(_options.on_done, value());
     }

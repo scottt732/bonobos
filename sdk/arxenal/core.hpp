@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -179,6 +180,7 @@ public:
         }
     }
     bool other() const { return _is != _from; }
+    const std::string &now() const { return _is; }
 
 private:
     std::string _from, _is;
@@ -264,6 +266,8 @@ public:
     bool offered() const override;
     static Component *of(lv_obj_t *obj);                // nullptr for objects that aren't ours
     bool takes(int x, int y) const { return !_lets_through || is_drawn(x, y); }         // Whether a finger that comes down there, in the component, is for it
+    // Which of its places a finger there is for, in the component: the one that it is on, or else the nearest that is smaller than a finger, if it is no further from that than a finger needs. -1: none
+    int finger_stop(int x, int y) const;
     virtual Part part() const { return Part::Other; }
     virtual bool together() const { return false; }     // What it and those in it offer is one component to others: Affordance::together
     virtual void covered() {}                           // Nobody can be at it now: something is over it, it is disabled, or it is hidden, also with what it is in. Before the next thing is done, and maybe more than once
@@ -290,6 +294,7 @@ protected:
     virtual int reach() const { return focus_reach(theme()); }      // How far it draws beyond its box
     virtual void animated(const Tween &) { invalidate(); }
     virtual void enabled_changed() {}
+    virtual void relabeled() {}                         // set_label() was called, and `label` is that by now: for one that draws it only if it had one, or keeps it. Not for a name(), which nobody sees
     virtual void parts_changed() {}                     // Others of its parts are disabled now
     virtual void parts_renamed() {}                     // For one that keeps what its parts are called: they, or all of it, have another name now
     virtual bool part_is_off(int) const { return false; }       // Whether one that a hand has, by its number for finger_has(), can't be changed any more
@@ -345,6 +350,8 @@ protected:
     uint32_t context() const { return _context; }       // The key of what it is in, or of itself for what is over others
     Affordance about(Kind kind) const;                  // Id, label and enabled are filled in
 
+    // An app is hearing something of this now. What it sets meanwhile is its answer, and nobody's hand: it can say no, or another value, and hears of none of that
+    bool telling() const { return _telling > 0; }
     // Last, as it may delete anything, even this component. The callback may put another in its own place, and what it is given may be of this: so it gets copies.
     // What is gone tells nobody
     template <class... Args, class... Given> void call(const std::function<void(Args...)> &callback, Given... given)
@@ -352,7 +359,9 @@ protected:
         if (callback && alive()) {
             const Busy busy(*this);
             const std::function<void(Args...)> told = callback;
+            _telling++;
             told(given...);
+            _telling--;
         }
     }
 
@@ -368,6 +377,11 @@ private:
     void press_event(lv_event_code_t code);
     void lose_touch();
     void begin(int width);
+    int _telling = 0;
+    Box for_finger(Box box) const;      // At least as large as the smallest control, around its middle
+    int64_t finger_far(lv_point_t at) const;
+    bool finger_near(lv_point_t at) const;      // Beside it, and nothing else is there or nearer
+    void make_room_for_finger();
     const Component *inside_of() const; // The nearest one that it is in, or nullptr
     void look_around();                 // Whether it can be used, by itself and by what it is in
     void pass_on();                     // The same for all that is in it

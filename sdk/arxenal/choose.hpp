@@ -34,6 +34,9 @@ struct TabsOptions {
 class Tabs final : public Choosing {
 public:
     Tabs(lv_obj_t *parent, TabsOptions options);
+    static constexpr int MOST = MOST_CHOICES;   // They move sideways
+    // As of a segmented control: whether all of them are seen beside each other. If not they are whole all the same, and move sideways
+    static bool fits(const TabsOptions &options, const Theme &theme, int width = 0);
     Box stop_box(int stop) const override;
     void stop_reached(int stop) override;
 
@@ -217,6 +220,9 @@ struct WheelOptions {
 class Wheel final : public Component {
 public:
     Wheel(lv_obj_t *parent, WheelOptions options);
+    static constexpr int MOST = MOST_CHOICES;   // Of a choice. By itself it takes any number
+    // As of a segmented control. Any number of items fits. Only a name that is wider than all of it doesn't, as that would be cut. It looks at the first 200, as the width of one that goes by its items does
+    static bool fits(const WheelOptions &options, const Theme &theme, int width = 0);
     int chosen() const { return _chosen; }
     void choose(int index);                 // Doesn't call back
     void reset();                           // To `reset_to`, as if a person did it. Nothing if there is no such item
@@ -361,9 +367,10 @@ protected:
     int count() const override { return static_cast<int>(_options.items.size()); }
     ListItem option(int index) const override;
     void picked(int index) override;
+    void relabeled() override;
 
 private:
-    bool words() const { return _options.shows_label && !label().empty(); }
+    bool words() const { return _options.shows_label && !_options.label.empty(); }
     MenuOptions _options;
 };
 Ref<Menu> menu(lv_obj_t *parent, MenuOptions options);

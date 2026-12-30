@@ -34,7 +34,7 @@ The pictures show the skins Graphite, Paper, Hairline, Bubble, Ink and Console. 
   `if (volume) volume->set_value(3);`.
 - **Layout is LVGL's.** `page()` is a scrolling column that knows how wide a round screen is. `in_a_row()` and
   `in_a_column()` are plain flex containers. A component's `obj()` is an ordinary `lv_obj_t`.
-- **`on_change` is for what a person did.** Setting a value from code doesn't call it.
+- **`on_change` is for what a person did.** Setting a value from code doesn't call it, also inside of a callback: [An app that says no](#an-app-that-says-no).
 - **A callback may do anything**: delete the component that calls it or the whole screen, open or close something, disable, hide, or put another callback in its own place. What the kit was in the middle of ends there: if a dial or a finger was on its way to a control, and that is gone, covered or
   disabled once the control before it has let go, nothing is done to it. A `Ref` that a function returns may be empty for the same reason, after `dialog()` or `sheet()` too. Functions that only answer (`item`, `validate`, `says`, `marked`, `clock`) must only answer.
 - **What isn't a number isn't taken.** `set_value(NAN)` changes nothing, and what only shows something says that it isn't known.
@@ -56,6 +56,7 @@ The dial follows one rule everywhere:
 - A list is held like a value, and a press picks. `back()` lets go of it when there is something else, such as a search field, so
   the dial can go there. Then a press takes it again.
 - A tap on a control is the same as moving the focus there and pressing. A tap beside all controls only lets go.
+- **A part that is smaller than a finger gets what is beside it as well**, up to the size of a small button, and of two the nearer one. What another control has stays with that one. Nothing is drawn larger, and a tiny screen has none of it.
 - **A finger is as good as the dial**: what it holds or drags ends when it is disabled, hidden or covered, and has to be begun anew. The rest of that touch is for nobody. A value stays what it was then; a slide goes back to its start.
 - **Where a finger lets go says what is meant, and never how fast it went.** A wheel, a list and the wheels of a time or a date come to rest on the nearest row. A page that is scrolled, and the pages of a carousel, go on by themselves.
 - **A finger is ahead of an app that answers late.** What the app says of a value that a finger has waits until that is up, and only the last of it counts, unless the app was told of a newer one since. It is so for everything that can be dragged, and no time is in it. What the dial holds is as the app says, at once.
@@ -96,7 +97,7 @@ amp->set_marked_part("sustain", true);                  // The dial of the scene
 - `set_part_names()`, or the option `part_names`, for the same: what the app calls the parts, `{{"sustain", "Halten"}}`. With an empty name nothing is written, for who writes it beside the component, and others hear the kit's word. The third is the letter where only that has room, as on the switches of a strip: `{"mute", "Stumm", "M"}`.
 - `.empty_middle = true` of a colour picker writes nothing in its ring. Without it a name is there as a whole or not at all, as a small ring has room for a few letters.
 - `.tempo_unit = "BPM"` of a transport and `.level_unit = "dBFS"` of a mixer strip are written as they are given, in place of bpm and dB.
-- `CATALOGUE_VERSION` is the round of the catalogue that this kit is of, and `CardHand::MOST` how many items a hand is made for. `List`, `Radial`, `Breadcrumb`, `Swatches` and `LogView` have one, too. Tell others these, and don't copy them.
+- `CATALOGUE_VERSION` is the round of the catalogue that this kit is of, and `CardHand::MOST` how many items a hand is made for. `List`, `Radial`, `Breadcrumb`, `Swatches` and `LogView` have one, too, and so have the five for a choice: `Segmented`, `Radio`, `Tabs`, `Wheel` and `BottomBar`. Tell others these, and don't copy them.
 
 **Two old things still go by time.** Nothing new gets them, and other platforms don't have them:
 
@@ -106,6 +107,40 @@ amp->set_marked_part("sustain", true);                  // The dial of the scene
 - *Several steps at once when the dial turns fast:* slider, arc dial and number, if they have more than 40 steps.
 
 A test goes through all examples and holds the kit to this list.
+
+### An app that says no
+
+A component shows what a hand chose, and then tells the app. If the app doesn't want that, it says what is so, with the same method that it uses at any other time. **Nothing goes back by itself**: without a word from the app what the hand chose stays.
+
+```cpp
+Ref<Segmented> mode;
+mode = segmented(in, {.label = "Mode", .choices = modes, .on_change = [&](int to) {
+    if (!engine.set_mode(to)) {
+        mode->choose(engine.mode());            // Right here, or whenever the engine answers
+    }
+}});
+```
+
+What the kit promises, for every component and every callback that reports a change:
+
+- **A setter may be called inside of the component's own callback.** It tells nobody a second time, and what is drawn after that, and what others are offered, is what was set.
+- **At once or later is the same.** The app may say the old value or one that neither had said. Until it says something, what the hand chose is so.
+- **While a finger is down, its value shows**, also after a no. Once it is up, what the app said last counts, unless it was told of something newer since: so say no to each `on_change` that you don't want. A dial, a press, a key and others have no such time. With them it is so at once.
+- **What the app answers is its own.** `on_done` isn't called for it when the focus goes elsewhere, nor after a whole value that others gave. Enter does call it, as somebody means what is there. Where one act has two callbacks, as a time with seconds has, the second one has what the hand chose, too.
+- **Others that asked for it get `Result::Done`**, as the app was told. What came of it they see in the value.
+- What comes back is the one that it was: a stop of a gradient has its old id, and a note its place among the selected ones.
+
+| To say it with | |
+| --- | --- |
+| `choose()` | What has choices, and a wheel. -1 is none |
+| `set_value()`, `set_on()`, `set()` | A value, a switch, and what has several numbers. `set_unknown()` if nobody knows it |
+| `hold_value()` | A field. It also takes back a text that won't do, which `set_value()` refuses |
+| `show()`, `set_open()`, `select()`, `pick()` | A page or a point, a row of a tree, notes, cards |
+| `set_mark()`, `set_tempo()`, `set_fader()` and the like | One part of several: see the component |
+
+An app that sends all of its state after each change does this without a thought. One that sends it only when something is another in its own state has to say it here, as nothing is another there. A drawer is gone once somebody went somewhere, so there is nothing to say no with.
+
+`test/says_no.hpp` tries it: every component that a hand can change, by all that a hand, a dial, a keyboard and others can do, with an app that says no at once, one that says it later, and one that says something else.
 
 ### Pages
 
@@ -289,6 +324,7 @@ to do:
 | `invalidate()`, `resize()`, `changed()`, `call()` | After a value changed, in this order: draw it, measure it anew if it needs that, tell the registry, and call back. `call()` comes last, as it may delete anything, this too. What is gone tells nobody, and can still be asked: its `obj()` is nullptr |
 | `take_dial()`, `has_dial()` | For a finger: brings the dial to one of its places, and says whether it is there. If not, do nothing: what let go before may have covered, disabled or deleted this |
 | `touch()` | Gets `Cancel` when a drag ends without having been finished, also because something covered it: go back to how it was |
+| `relabeled()` | `set_label()` was called: for one that keeps its label in a place of its own, or draws it only if it was made with one |
 | `reads()` | What it says to who doesn't see it, if it only shows something |
 
 If places can come and go, call `stage()->rearranged()`, so that the dial stays on what it was on. What the kit on other platforms has to offer for the same is in [the catalogue](../catalogue/README.md#a-component-of-an-apps-own).
@@ -425,7 +461,7 @@ All [examples](test/specimens.hpp) are whole on a round screen of 466 pixels, an
 `test/fuzz.cpp` is all examples with callbacks that do what an app may do at any moment, by a seed: open a dialog, close what is open, clear or delete the screen, put another callback in their own place, disable, hide or remove what calls them. Hands turn, press, tap, drag and type meanwhile, and others send nonsense. The tests have a few thousand
 steps of that under the sanitizers, and `./test/run.sh fuzz 1000` as many as you like. `test/test_secrets.cpp` looks through every piece of memory that is given back for a password that is still in it.
 
-`test/test_a2ui.cpp` holds [an agent's surfaces](#an-agents-surfaces) to all of `../catalogue/a2ui/cases`, says every page of the catalogue as an agent would, and sends messages that nobody would write. After each of them a view that followed all along has to offer the same as a new one. So does each component after every option of it was taken away and put back, each list emptied, and everything done that others can do. `ARXENAL_A2UI_SEEDS=5000` sends more, and `ARXENAL_A2UI_CASES` names another file of cases. `test_a2ui <font> --record <file>` writes what comes of the steps in a file, for a person to read before it is a case.
+`test/test_a2ui.cpp` holds [an agent's surfaces](#an-agents-surfaces) to all of `../catalogue/a2ui/cases`, says every page of the catalogue as an agent would, and sends messages that nobody would write. After each of them a view that followed all along has to offer the same as a new one. So does each component after every option of it was taken away and put back, each list emptied, each number, switch and choice set to another, also those that nobody had said, and everything done that others can do. There every pixel has to be the same, too. That and [an app that says no](#an-app-that-says-no) take long, so `run.sh` has up to eight do them at once: `test_a2ui <font> <catalogue> --set [<part> <parts>]`. `ARXENAL_A2UI_SET=slider` does one component alone, `ARXENAL_A2UI_TRY` one of its tries, and with `ARXENAL_A2UI_LOOK=<directory>` both pictures are written there when they differ. `ARXENAL_A2UI_SEEDS=5000` sends more, and `ARXENAL_A2UI_CASES` names another file of cases. `test_a2ui <font> --record <file>` writes what comes of the steps in a file, for a person to read before it is a case.
 
 Everything is built twice, with `-ffp-contract=on` and `off`: whether a compiler joins a multiplication and an addition mustn't change what the kit says.
 
@@ -465,6 +501,20 @@ icon_button(in, icons::heart, "Like", [] { like(); });
 ```cpp
 segmented(in, {.label = "Period", .choices = {{"", "Day"}, {"", "Week"}}, .on_change = [](int i) { show(i); }});
 ```
+
+**Will it fit?** Ask before you make one. It is asked with the theme of the stage, goes by what the control itself is laid out by, and makes nothing:
+
+```cpp
+const SegmentedOptions options = {.label = "Period", .choices = choices};
+const int count = static_cast<int>(choices.size());
+if (count <= Segmented::MOST && Segmented::fits(options, stage->theme(), 354)) {       // 0 is as wide as a column
+    segmented(in, options);
+} else {
+    row(in, {.label = "Period", .value = choices[now].label, .on_press = [] { open(); }});      // All of it can be read, and a press opens the choices
+}
+```
+
+`Radio`, `Tabs`, `Wheel` and `BottomBar` have the same. For a radio, `height` can be given as well, for one that has to be seen as a whole. Tabs that don't fit move sideways, and are whole all the same. A wheel takes any number, and only a name that is wider than all of it doesn't fit. `MOST` is 7 for a segmented control and a bottom bar: of so many each is still as wide as a finger needs on a round screen of 240 pixels.
 
 #### Switch
 
@@ -803,6 +853,8 @@ toggle(box->content(), {.label = "Lights", .width = FILL});
 row(in, {.label = "Wi-Fi", .detail = "Connected", .icon = &icons::wifi, .trailing = Trailing::Chevron, .on_press = [] { open(); }});
 row(in, {.label = "Night light", .trailing = Trailing::Switch, .on_change = [](bool on) { set(on); }});
 ```
+
+The name gives way to the value. If the two don't fit beside each other, the value goes below the name, in as many lines as it needs, and the name may have two. So an address is never cut.
 
 #### Divider
 

@@ -541,11 +541,30 @@ Extent BottomBar::measure(int width)
     return {width == NATURAL ? t.metrics.column() : width, sizes::BOTTOM_BAR.of(t)};
 }
 
-Box BottomBar::stop_box(int stop) const
+static Box bar_box(Box all, int count, int stop)
 {
-    const int count = LV_MAX(1, Choosing::stops()), left = bounds().w * stop / count;
-    return {left, 0, bounds().w * (stop + 1) / count - left, bounds().h};
+    count = LV_MAX(1, count);
+    const int left = all.w * stop / count;
+    return {left, 0, all.w * (stop + 1) / count - left, all.h};
 }
+
+// What is drawn in a part of it, for the words
+static int bar_room(const Theme &theme, int wide) { return theme.metrics.tiny ? wide : wide - 4; }
+
+bool BottomBar::fits(const BottomBarOptions &options, const Theme &theme, int width)
+{
+    const int count = static_cast<int>(options.choices.size());
+    for (int i = 0; i < count; i++) {
+        const Choice &one = options.choices[static_cast<size_t>(i)];
+        const Box box = bar_box({0, 0, width > 0 ? width : theme.metrics.column(), 0}, count, i);
+        if (!(theme.metrics.tiny && one.icon) && text_width(theme.fonts.small, one.label) > LV_MAX(0, bar_room(theme, box.w))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Box BottomBar::stop_box(int stop) const { return bar_box(bounds(), Choosing::stops(), stop); }
 
 void BottomBar::paint(Painter &p)
 {
@@ -566,7 +585,7 @@ void BottomBar::paint(Painter &p)
             if (one.icon) {
                 p.icon(*one.icon, box.cx(), top + size / 2, size, color, on ? 1.4f : 1);
             }
-            p.text(small, one.label, {box.x + 2, top + size + gap, box.w - 4, small.cap}, Align::Center, color);
+            p.text(small, one.label, {box.x + 2, top + size + gap, bar_room(t, box.w), small.cap}, Align::Center, color);
         }
         if (on) {                                       // Not by its colour alone
             const int wide = tiny ? box.w - 4 : box.w * 4 / 10, line = tiny ? 1 : t.px(4);

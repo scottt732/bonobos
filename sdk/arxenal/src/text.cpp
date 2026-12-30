@@ -3,6 +3,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace arx {
 
@@ -60,11 +61,15 @@ static size_t fitting(const Face &face, const char *text, size_t length, int wid
     return length;
 }
 
+static int cut_so_far;
+int texts_cut() { return cut_so_far; }
+
 std::string fit_text(const Face &face, const std::string &text, int width, TextRules::Cut cut)
 {
     if (text_width(face, text) <= width) {
         return text;
     }
+    cut_so_far++;
     const std::string dots = cut == TextRules::Cut::Dots ? "..." : "";
     const int rest = width - text_width(face, dots);
     if (rest < 0) {
@@ -77,7 +82,7 @@ std::string fit_text(const Face &face, const std::string &text, int width, TextR
     return text.substr(0, end) + dots;
 }
 
-std::vector<std::string> wrap_text(const Face &face, const std::string &text, int width, int max_lines)
+std::vector<std::string> wrap_text(const Face &face, const std::string &text, int width, int max_lines, bool of_value)
 {
     std::vector<std::string> lines;
     size_t at = 0;
@@ -91,6 +96,7 @@ std::vector<std::string> wrap_text(const Face &face, const std::string &text, in
             std::string rest = text.substr(at, end - at);
             if (broken && end + 1 < text.size()) {
                 rest += "...";
+                cut_so_far++;
             }
             lines.push_back(fit_text(face, rest, width));
             break;
@@ -105,8 +111,14 @@ std::vector<std::string> wrap_text(const Face &face, const std::string &text, in
         while (space > at && text[space] != ' ') {
             space--;
         }
+        size_t sign = of_value && space == at ? fits : at;
+        while (sign > at && !strchr(":./-,;", text[sign - 1])) {
+            sign--;
+        }
         if (space > at) {
             fits = space;
+        } else if (sign > at) {
+            fits = sign;
         } else if (fits == at) {
             next_letter(text.data(), text.size(), fits);        // Not even one letter fits: go on anyway
         }

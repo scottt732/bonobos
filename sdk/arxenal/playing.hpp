@@ -308,6 +308,9 @@ private:
     PianoRollOptions _options;
     std::string _endings;
     int _part = 0, _count = 0;                  // 0 where, 1 how high, 2 how long, 3 how hard
+    std::vector<std::string> there(const std::vector<std::string> &ids) const;
+    std::vector<std::string> _selected;         // As they were said last, by the app or by a person, also those that aren't there now
+    float _length = 0;                          // As it was said. It is no shorter than a step
     int _low = 0;                               // The lowest that shows
     bool _several = false, _editing = false;
     std::vector<RollNote> _start;               // As they were when this edit began

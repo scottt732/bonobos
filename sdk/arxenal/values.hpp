@@ -140,6 +140,7 @@ public:
 
 protected:
     bool goes_by_time() const override { return true; }
+    void relabeled() override { _bare = label().empty(); }
     Extent measure(int width) override;
     void paint(Painter &p) override;
     bool touch(const Touch &touch) override;
@@ -274,6 +275,7 @@ protected:
     int stop_radius(int) const override;
     Result perform(const std::string &id, const Operation &operation) override;
     void parts_changed() override;
+    void relabeled() override { _options.label = label(); }
     bool part_is_off(int part) const override { return !can(part); }
 
 private:

@@ -408,7 +408,7 @@ void StepSequencer::set_playhead(int step)
 
 void StepSequencer::set_length(int length)
 {
-    length = LV_CLAMP(1, length, _options.steps);
+    length = length > 0 ? LV_MIN(length, _options.steps) : _options.steps;       // 0 is all, as in the options
     if (length != _options.length) {
         _options.length = length;
         invalidate();
@@ -419,7 +419,7 @@ void StepSequencer::set_length(int length)
 bool StepSequencer::put_length(int length)
 {
     const int before = _options.length;
-    set_length(length);
+    set_length(LV_MAX(1, length));
     if (_options.length == before) {
         return false;
     }

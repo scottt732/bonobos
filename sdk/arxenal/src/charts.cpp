@@ -57,9 +57,10 @@ void Chart::show(int point)
 void Chart::place(int point)
 {
     const int last = static_cast<int>(_points.size()) - 1;
-    if (point >= 0 && point <= last && point != _at) {
+    point = point >= 0 && point <= last ? point : last;     // As one that is made so: beyond is the last
+    _moved = point < last;
+    if (point != _at) {
         _at = point;
-        _moved = point < last;
         invalidate();
         changed();
     }

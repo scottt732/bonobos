@@ -564,6 +564,7 @@ void LetterField::replace(std::string text)
 {
     const bool secret = typed_secret(), empty = _text.empty();
     const std::string why = secret ? why_not().id : std::string();
+    answered(text != _text);
     keep(std::move(text));
     invalidate();
     if (!secret || empty != _text.empty() || why != why_not().id) {
@@ -1055,6 +1056,7 @@ void CodeField::hold_value(const std::string &text)
     boxes.resize(static_cast<size_t>(stops()), ' ');
     if (boxes != _boxes) {              // The same again leaves what was said about it
         _boxes = boxes;
+        answered(true);
         _why.clear();
         invalidate();
         changed();
@@ -1085,7 +1087,8 @@ bool CodeField::set_value(const std::string &text)
     if (!code.empty() && why_not(text)) {
         return false;
     }
-    _boxes = code.empty() ? std::string(static_cast<size_t>(stops()), ' ') : code;
+    const std::string before = std::exchange(_boxes, code.empty() ? std::string(static_cast<size_t>(stops()), ' ') : code);
+    answered(_boxes != before);
     _why.clear();
     invalidate();
     changed();
@@ -1101,10 +1104,11 @@ void CodeField::wrong(std::string why)
 bool CodeField::take(const std::string &text)
 {
     const Ref<CodeField> self(this);
+    ask_again();
     if (text.empty() || !take_typed(text)) {
         return false;
     }
-    if (self) {
+    if (self && !has_answered()) {
         ended();
     }
     return true;
@@ -1124,7 +1128,7 @@ bool CodeField::take_typed(const std::string &text)
 
 void CodeField::ended()
 {
-    if (is_full()) {
+    if (is_full() && !has_answered()) {
         call(_options.on_done, std::string(_boxes));
     }
 }
@@ -1136,6 +1140,7 @@ bool CodeField::put(int part, char letter)
         return false;
     }
     box = letter;
+    ask_again();
     _why.clear();
     invalidate();
     changed();
@@ -1168,6 +1173,7 @@ bool CodeField::next_part()
         go_to(now + 1);
         return true;
     }
+    ask_again();                                // Whoever presses on the last one means what is there
     ended();
     return false;
 }

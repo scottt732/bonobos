@@ -263,7 +263,7 @@ Row::Row(lv_obj_t *parent, RowOptions options) : Component(parent, options.id, o
 void Row::set_value(std::string value)
 {
     _options.value = std::move(value);
-    invalidate();
+    resize();
 }
 
 void Row::set_detail(std::string detail)
@@ -306,9 +306,27 @@ Extent Row::measure(int width)
     if (_options.trailing != Trailing::None) {
         room -= (_options.trailing == Trailing::Switch ? switch_size(t).w : t.icon(Size::Small)) + t.words_gap();
     }
-    _lines = _options.detail.empty() || t.metrics.tiny ? std::vector<std::string>{} : wrap_text(t.fonts.small, _options.detail, room, t.text.detail_lines);
-    const int words = t.body().cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
-    return {width, LV_MAX(t.control(Size::Medium) + (t.metrics.tiny ? 0 : t.px(4)), words + 2 * t.px(18))};
+    // The value beside the name, or all of it below that where the two don't fit. So the name gives way, and nothing of a value is lost
+    const int value = _options.value.empty() ? 0 : text_width(t.fonts.small, _options.value) + 1 + t.words_gap();
+    const bool below = value && text_width(t.body(), label()) + value > room;
+    room = LV_MAX(1, room);
+    _value = below ? wrap_text(t.fonts.small, _options.value, room, 20, true) : std::vector<std::string>{};
+    const int beside = below ? room : LV_MAX(1, room - value);
+    _name = wrap_text(t.body(), label(), beside, 2);
+    _lines = _options.detail.empty() || t.metrics.tiny ? std::vector<std::string>{} : wrap_text(t.fonts.small, _options.detail, beside, t.text.detail_lines);
+    return {width, LV_MAX(t.control(Size::Medium) + (t.metrics.tiny ? 0 : t.px(4)), words_height() + 2 * t.px(18))};
+}
+
+static int below_words(const Theme &t) { return t.metrics.tiny ? 3 : t.px(12); }
+
+int Row::words_height() const
+{
+    const Theme &t = theme();
+    int all = _name.size() > 1 ? lines_height(t.body(), _name.size()) : t.body().cap;
+    for (const std::vector<std::string> *lines : {&_value, &_lines}) {
+        all += lines->empty() ? 0 : below_words(t) + lines_height(t.fonts.small, lines->size());
+    }
+    return all;
 }
 
 int Row::stop_radius(int) const
@@ -350,16 +368,21 @@ void Row::paint(Painter &p)
         right -= size + gap / 2;
     }
     const uint32_t ink = danger ? readable(colors.danger.color, under) : colors.background.on;
-    const int words = t.body().cap + (_lines.empty() ? 0 : t.px(12) + lines_height(t.fonts.small, _lines.size()));
-    const int top = (bounds().h - words) / 2;
-    int end = right;
-    if (!_options.value.empty()) {
-        const int wide = LV_MIN(text_width(t.fonts.small, _options.value), (right - left) * 6 / 10);
+    int top = (bounds().h - words_height()) / 2, end = right;
+    if (!_options.value.empty() && _value.empty()) {
+        const int wide = text_width(t.fonts.small, _options.value) + 1;
         p.text(t.fonts.small, _options.value, {right - wide, 0, wide, bounds().h}, Align::Right, readable(colors.muted, under));
         end -= wide + gap;
     }
-    p.text(t.body(), label(), {left, top, end - left, t.body().cap}, Align::Left, ink);
-    p.lines(t.fonts.small, _lines, {left, top + t.body().cap + t.px(12), end - left, bounds().h}, Align::Left, readable(colors.muted, under));
+    p.lines(t.body(), _name, {left, top, end - left, t.body().cap}, Align::Left, ink);
+    top += _name.size() > 1 ? lines_height(t.body(), _name.size()) : t.body().cap;
+    for (const std::vector<std::string> *lines : {&_value, &_lines}) {
+        if (!lines->empty()) {
+            top += below_words(t);
+            p.lines(t.fonts.small, *lines, {left, top, end - left, bounds().h}, Align::Left, readable(colors.muted, under));
+            top += lines_height(t.fonts.small, lines->size());
+        }
+    }
 
     // The line to the row below, unless the focus is there
     const uint32_t at = lv_obj_get_index(obj()) + 1;

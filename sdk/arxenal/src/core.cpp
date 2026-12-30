@@ -214,6 +214,7 @@ void Component::set_label(std::string label)
 {
     if (label != _label) {
         _label = std::move(label);
+        relabeled();
         parts_renamed();
         resize();
         changed();
@@ -605,9 +606,100 @@ void Component::set_touchable(bool touchable)
 void Component::let_through(bool lets)
 {
     _lets_through = lets;
-    if (_obj) {
-        lets ? lv_obj_add_flag(_obj, LV_OBJ_FLAG_ADV_HITTEST) : lv_obj_remove_flag(_obj, LV_OBJ_FLAG_ADV_HITTEST);
+    make_room_for_finger();
+}
+
+// --- What a finger gets -------------------------------------------------------------------------------------------
+
+Box Component::for_finger(Box box) const
+{
+    const Theme &t = theme();
+    if (t.metrics.tiny || t.metrics.input == Input::DialOnly || box.w <= 0 || box.h <= 0) {
+        return box;
     }
+    const int least = t.control(Size::Small), w = LV_MAX(least, box.w), h = LV_MAX(least, box.h);
+    return {box.x - (w - box.w) / 2, box.y - (h - box.h) / 2, w, h};
+}
+
+// From a point to the nearest one in a box, as a square
+static int64_t far_from(const Box &box, int x, int y)
+{
+    const int64_t dx = LV_MAX(0, LV_MAX(box.x - x, x - box.right() + 1)), dy = LV_MAX(0, LV_MAX(box.y - y, y - box.bottom() + 1));
+    return dx * dx + dy * dy;
+}
+
+int Component::finger_stop(int x, int y) const
+{
+    const int count = stops();
+    int best = -1;
+    int64_t far = 0;
+    for (int i = 0; i < count; i++) {
+        const Box box = stop_box(i);
+        if (box.contains(x, y)) {
+            return i;
+        }
+        const int64_t away = for_finger(box).contains(x, y) ? far_from(box, x, y) : -1;
+        if (away >= 0 && (best < 0 || away < far)) {
+            best = i, far = away;
+        }
+    }
+    return best;
+}
+
+// What a finger beside it gets of it, as the square of how far that is. 0: it is in it. -1: nothing
+int64_t Component::finger_far(lv_point_t at) const
+{
+    if (!_obj || !_touchable || !stops() || !offered()) {
+        return -1;
+    }
+    lv_area_t area;
+    lv_obj_get_coords(_obj, &area);
+    const Box own = {area.x1, area.y1, lv_area_get_width(&area), lv_area_get_height(&area)};
+    if (own.contains(at.x, at.y)) {
+        return 0;
+    }
+    if (_lets_through) {
+        return -1;
+    }
+    if (stops() == 1) {
+        return for_finger(own).contains(at.x, at.y) ? far_from(own, at.x, at.y) : -1;
+    }
+    const int on = finger_stop(at.x - own.x, at.y - own.y);
+    return on < 0 ? -1 : LV_MAX(1, far_from(stop_box(on), at.x - own.x, at.y - own.y));
+}
+
+// What is smaller than a finger, such as a switch of a channel, or has parts that are, gets what is beside it as well, but for what is somebody else's
+void Component::make_room_for_finger()
+{
+    if (!_obj) {
+        return;
+    }
+    const Theme &t = theme();
+    const int least = t.metrics.tiny || t.metrics.input == Input::DialOnly || !_touchable || _lets_through ? 0 : t.control(Size::Small);
+    const bool grows = least && (stops() > 1 || (stops() == 1 && LV_MIN(_width, _height) < least));
+    lv_obj_set_ext_click_area(_obj, grows ? least / 2 : 0);
+    lv_obj_set_flag(_obj, LV_OBJ_FLAG_ADV_HITTEST, grows || _lets_through);
+}
+
+bool Component::finger_near(lv_point_t at) const
+{
+    const int64_t far = finger_far(at);
+    bool before = true;                         // Of two that are as near it is for the one that was made first
+    for (const Component *one : far < 0 ? std::vector<Component *>{} : _stage->_all) {
+        if (one == this) {
+            before = false;
+            continue;
+        }
+        bool around = !one->_obj;
+        for (lv_obj_t *obj = lv_obj_get_parent(_obj); obj && !around; obj = lv_obj_get_parent(obj)) {
+            around = obj == one->_obj;
+        }
+        const int64_t away = around ? -1 : one->finger_far(at);         // What this is in is behind it
+        if (away >= 0 && (away < far || (away == far && before))) {
+            return false;
+        }
+    }
+    return far >= 0;
 }
 
 void Component::resize()
@@ -632,6 +724,7 @@ void Component::resize()
         _height = extent.h + below();
     }
     _measuring = false;
+    make_room_for_finger();
     invalidate();
 }
 
@@ -668,7 +761,9 @@ void Component::call_secretly(const std::function<void(const std::string &)> &ca
         const Busy busy(*this);
         const std::function<void(const std::string &)> told = callback;
         std::string copy = secret;
+        _telling++;
         told(copy);
+        _telling--;
         letters::wipe(copy);
     }
 }
@@ -797,10 +892,7 @@ void Component::tapped(int x, int y)
     if (!_enabled) {
         return;
     }
-    int stop = count == 1 ? 0 : -1;
-    for (int i = 0; count > 1 && i < count && stop < 0; i++) {
-        stop = stop_box(i).contains(x, y) ? i : -1;
-    }
+    const int stop = count == 1 ? 0 : finger_stop(x, y);
     if (stop < 0 || !can_use(stop)) {
         return;
     }
@@ -863,10 +955,9 @@ void Component::press_event(lv_event_code_t code)
         _stage->_touched = _pressed ? this : nullptr;
         _dragging = false;
         _pressed_stop = 0, _on_stop = false;
-        for (int i = 0; i < stops() && stops() > 1; i++) {
-            if (stop_box(i).contains(at.x - area.x1, at.y - area.y1)) {
-                _pressed_stop = i, _on_stop = true;
-            }
+        if (stops() > 1) {
+            const int on = finger_stop(at.x - area.x1, at.y - area.y1);
+            _pressed_stop = LV_MAX(0, on), _on_stop = on >= 0;
         }
         if (stops()) {
             invalidate();
@@ -906,8 +997,13 @@ void Component::press_event(lv_event_code_t code)
     }
     case LV_EVENT_CLICKED:
         // Who slides off what they came down on takes that back. LVGL would press it all the same
-        if (!_dragging && !_lost && Box{0, 0, _width, _height}.contains(now.x, now.y) && !(_on_stop && _pressed_stop < stops() && !stop_box(_pressed_stop).contains(now.x, now.y))) {
+        if (!_dragging && !_lost && (Box{0, 0, _width, _height}.contains(now.x, now.y) || (stops() > 1 ? finger_stop(now.x, now.y) >= 0 : for_finger({0, 0, _width, _height}).contains(now.x, now.y))) && !(_on_stop && _pressed_stop < stops() && !for_finger(stop_box(_pressed_stop)).contains(now.x, now.y))) {
             _stage->_by_mouse = false;          // A click chose what the dial is for
+            const int on = stops() > 1 ? finger_stop(now.x, now.y) : 0;
+            const Box box = on < 0 ? Box{} : stops() > 1 ? stop_box(on) : Box{0, 0, _width, _height};
+            if (box.w > 0 && box.h > 0) {       // Beside a part that is smaller than a finger, it is on that
+                now.x = LV_CLAMP(box.x, now.x, box.right() - 1), now.y = LV_CLAMP(box.y, now.y, box.bottom() - 1);
+            }
             tapped(now.x, now.y);
         }
         break;
@@ -947,7 +1043,8 @@ void Component::handle(lv_event_t *e)
             auto *asked = static_cast<lv_hit_test_info_t *>(lv_event_get_param(e));
             lv_area_t area;
             lv_obj_get_coords(_obj, &area);
-            asked->res = asked->res && takes(asked->point->x - area.x1, asked->point->y - area.y1);
+            const int x = asked->point->x - area.x1, y = asked->point->y - area.y1;
+            asked->res = asked->res && (Box{0, 0, lv_area_get_width(&area), lv_area_get_height(&area)}.contains(x, y) ? takes(x, y) : finger_near(*asked->point));
         }
         break;
     case LV_EVENT_REFR_EXT_DRAW_SIZE:
@@ -966,6 +1063,7 @@ void Component::handle(lv_event_t *e)
                 _measuring = false;
             }
             _height = lv_obj_get_height(_obj);
+            make_room_for_finger();
         }
         break;
     case LV_EVENT_DRAW_MAIN:

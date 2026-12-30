@@ -371,7 +371,9 @@ private:
     void end_all();
     Box surface() const;
     std::string name(int pad) const;
+    void offer_mode();
     XyzSurfaceOptions _options;
+    std::vector<SurfaceMode> _modes;            // That the app offers. `_options.modes` has the one that it is in as well
     std::vector<SurfacePad> _pads;
     std::string _endings;
     std::vector<Down> _down;

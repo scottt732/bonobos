@@ -293,13 +293,15 @@ void TimePicker::put(int part, float at)
     }
     const Ref<TimePicker> self(this);
     const Busy busy(*this);
+    const int hours = hour(), minutes = minute(), seconds = _options.second.value_or(-1);     // What an app answers to the first is nothing to tell it in the second
     changed();
     outdated(part);
+    _told = true;
     if (part != Second) {
-        call(_options.on_change, hour(), minute());
+        call(_options.on_change, hours, minutes);
     }
-    if (self && _options.second) {
-        call(_options.on_time, hour(), minute(), *_options.second);
+    if (self && seconds >= 0) {
+        call(_options.on_time, hours, minutes, seconds);
     }
 }
 
@@ -466,10 +468,9 @@ Result TimePicker::perform(const std::string &which, const Operation &operation)
 {
     const int part = which == id() + "-minute" ? Minute : which == id() + "-second" ? Second : Hour;
     if (operation.op == Op::Nudge) {
-        const auto now = [&] { return part == Minute ? _exact : row(part); };
-        const int before = now();
+        _told = false;
         step(part, operation.delta % rows(part));
-        return now() == before ? Result::NoEffect : Result::Done;
+        return _told ? Result::Done : Result::NoEffect;
     }
     if (operation.op != Op::Set) {
         return Result::Unsupported;
@@ -518,6 +519,7 @@ void ColorPicker::put_hsl(float hue, float saturation, float light)
         const float half = light / 100, reach = saturation / 100 * LV_MIN(half, 1 - half), value = half + reach;
         _saturation = value > 0 ? 200 * reach / value : 0;
         _third = 100 * value;
+        _kept = {_saturation, _third, saturation};
     }
 }
 
@@ -631,6 +633,9 @@ int ColorPicker::saturation() const
 {
     if (!is_square()) {
         return to_whole(_saturation);
+    }
+    if (_saturation == _kept.saturation && _third == _kept.third) {
+        return to_whole(_kept.was);         // Black and white are the same with any
     }
     const float value = _third / 100, light = value * (1 - _saturation / 200), room = LV_MIN(light, 1 - light);
     return room > 0 ? to_whole(100 * (value - light) / room) : 0;
@@ -1280,6 +1285,7 @@ Calendar::Calendar(lv_obj_t *parent, CalendarOptions options) : Component(parent
     if (_options.weekdays.size() != 7) {
         _options.weekdays.clear();
     }
+    _options.first_weekday = around(_options.first_weekday, 7);
     _options.date = a_day(_options.date);
     set_touchable(true);
 }
@@ -1480,8 +1486,9 @@ Result Calendar::perform(const std::string &, const Operation &operation)
     for (int day = 1; day <= days_in(date.year, date.month) && !operation.option.empty(); day++) {
         if (date_id({date.year, date.month, day}) == operation.option) {
             const Ref<Calendar> self(this);
-            put({date.year, date.month, day});
-            if (self) {
+            const Date chosen = {date.year, date.month, day};
+            put(chosen);
+            if (self && _options.date == chosen) {            // Else it is what the app answered
                 say_done();
             }
             return Result::Done;

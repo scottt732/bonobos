@@ -194,7 +194,7 @@ private:
         if (!kind || !_stage) {
             return;
         }
-        piece.wire = std::make_shared<Wire>(Wire{_engine, entry.teller});
+        piece.wire = std::make_shared<Wire>(_engine, entry.teller);
         Maker maker(*_stage, in, entry.options, piece.wire, _engine->app());
         for (const auto &[option, key] : entry.points) {
             Component *to = where(key);

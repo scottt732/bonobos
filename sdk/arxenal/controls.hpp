@@ -118,6 +118,7 @@ public:
 protected:
     ~Button() override;
     Extent measure(int width) override;
+    void relabeled() override { _options.label = label(); }
     void paint(Painter &p) override;
     Result perform(const std::string &id, const Operation &operation) override;
 
@@ -152,6 +153,9 @@ struct SegmentedOptions {
 class Segmented final : public Choosing {
 public:
     Segmented(lv_obj_t *parent, SegmentedOptions options);
+    static constexpr int MOST = 7;              // `most` in the catalogue's shown_as.json: on a round screen of 240 pixels each of so many is still as wide as a finger needs
+    // Whether every name is seen whole in one that is so wide, by the skin, the font and the sizes of this theme, which is stage->theme(). It goes by what paint() and measure() go by, and makes nothing. 0: as wide as a column. With false a device shows something else, such as a plain row
+    static bool fits(const SegmentedOptions &options, const Theme &theme, int width = 0);
     Box stop_box(int stop) const override;
 
 protected:
@@ -183,6 +187,9 @@ struct RadioOptions {
 class Radio final : public Choosing {
 public:
     Radio(lv_obj_t *parent, RadioOptions options);
+    static constexpr int MOST = MOST_CHOICES;   // Each has a row of its own, and a page scrolls
+    // As of a segmented control. `height`: what there is of that, for one that has to be seen as a whole. 0: it may be as high as it likes
+    static bool fits(const RadioOptions &options, const Theme &theme, int width = 0, int height = 0);
     Box stop_box(int stop) const override;
 
 protected:

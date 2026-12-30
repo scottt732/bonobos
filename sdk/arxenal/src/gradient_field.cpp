@@ -47,6 +47,7 @@ void GradientField::put(std::vector<gradient::Stop> stops, std::vector<int> name
     replace(std::move(stops), std::move(names));
     if (value() != before) {
         outdated();
+        _told = true;
         call(_options.on_change, value());
     }
 }
@@ -58,11 +59,13 @@ void GradientField::hold_value(const std::string &text)
     if (why_not(text) || !gradient::parse(text, stops) || waits(0, [this, text] { hold_value(text); })) {
         return;                         // Its places are one thing, and a finger may be changing them
     }
-    std::vector<int> names = _names;
+    std::vector<int> names = _names.size() != stops.size() && !_said.names.empty() ? _said.names : _names;     // What a person added or took away isn't so
     names.resize(LV_MIN(names.size(), stops.size()));
     while (names.size() < stops.size()) {
         names.push_back(_next++);
     }
+    _said = {stops, stops == _said.stops ? _said.names : names};
+    names = _said.names;
     replace(std::move(stops), std::move(names));
 }
 
@@ -89,6 +92,9 @@ bool GradientField::take(const std::string &text)
 
 void GradientField::move(int stop, float at)
 {
+    if (stop < 0 || stop >= count()) {
+        return;                         // An app may have said others meanwhile
+    }
     std::vector<gradient::Stop> stops = _stops;
     const auto i = static_cast<size_t>(stop);
     stops[i].at = LV_CLAMP(stop ? stops[i - 1].at : 0.0f, at, i + 1 < stops.size() ? stops[i + 1].at : 1.0f);
@@ -97,6 +103,9 @@ void GradientField::move(int stop, float at)
 
 void GradientField::color(int stop, uint32_t rgba)
 {
+    if (stop < 0 || stop >= count()) {
+        return;
+    }
     std::vector<gradient::Stop> stops = _stops;
     stops[static_cast<size_t>(stop)].rgba = _options.alpha ? rgba : rgba | 255;
     put(std::move(stops), _names);
@@ -118,7 +127,7 @@ bool GradientField::add(const gradient::Stop &stop)
 
 bool GradientField::take_away(int stop)
 {
-    if (stop < 0 || count() <= gradient::LEAST) {
+    if (stop < 0 || stop >= count() || count() <= gradient::LEAST) {
         return false;
     }
     std::vector<gradient::Stop> stops = _stops;
@@ -407,10 +416,11 @@ Result GradientField::perform(const std::string &which, const Operation &operati
                 return take_away(i) ? Result::Done : Result::NoEffect;
             }
         } else if (rest == "-" + name_of(i)) {
-            const float before = _stops[static_cast<size_t>(i)].at;
             if (operation.op == Op::Nudge) {
+                bool told = false;
+                std::swap(_told, told);
                 change(i, operation.delta, -1);
-                return _stops[static_cast<size_t>(i)].at != before ? Result::Done : Result::NoEffect;
+                return std::exchange(_told, told) ? Result::Done : Result::NoEffect;
             }
             if (operation.op != Op::Set) {
                 return Result::Unsupported;

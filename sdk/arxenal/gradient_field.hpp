@@ -74,7 +74,12 @@ private:
     std::string name_of(int stop) const { return "color-" + std::to_string(_names[static_cast<size_t>(stop)]); }
     GradientFieldOptions _options;
     std::vector<gradient::Stop> _stops;
+    struct {
+        std::vector<gradient::Stop> stops{};
+        std::vector<int> names{};
+    } _said;                                    // By the app, last: if it goes back to these they are the same ones again
     std::vector<int> _names;                    // Each keeps its number while others come and go
+    bool _told = false;                         // The app heard of a change. What is there after that may be what was before: it can say no
     int _next = 1, _grip = -1;
     Ref<Sheet> _sheet;
 };

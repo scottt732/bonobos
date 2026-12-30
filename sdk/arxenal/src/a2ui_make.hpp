@@ -15,9 +15,12 @@ namespace arx::a2ui {
 
 // What a component tells goes through this. It stays the same one while the component does, also when the agent said that anew
 struct Wire {
-    std::shared_ptr<Engine> engine;
+    std::shared_ptr<Engine> engine{};
     Teller teller{};
-    void tell(const std::string &call, const JsonValue &args) const
+    Wire() = default;
+    Wire(std::shared_ptr<Engine> to, Teller who) : engine(std::move(to)), teller(std::move(who)) {}
+    virtual ~Wire() = default;
+    virtual void tell(const std::string &call, const JsonValue &args) const         // A test puts an app in its place
     {
         const std::shared_ptr<Engine> there = engine;       // What comes of it may take this away
         there->tell(teller, call, args, true);

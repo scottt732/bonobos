@@ -111,11 +111,12 @@ public:
     void go(Maybe to, uint32_t ms);
     void turn(Maybe to, uint32_t ms);        // The same for degrees: the shorter way around
     bool known() const { return _known; }
-    float now() const { return _at.now(); }
+    float now() const { return _around && _at.now() == _at.target() ? *_around : _at.now(); }
 
 private:
     Tween _at;
     bool _known;
+    Maybe _around{};                        // Where a turn ends, as it was said: 270, and not 90 the other way around
 };
 
 } // namespace arx

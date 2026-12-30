@@ -482,6 +482,7 @@ Waveform::Waveform(lv_obj_t *parent, WaveformOptions options) : Parted(parent, i
         places.push_back({static_cast<int>(parts.size())});
         parts.push_back(std::move(one));
         _marks.push_back(mark);
+        _said.push_back(*value);
     }
     set_parts(std::move(parts), std::move(places));
     set_width(_options.width);
@@ -513,6 +514,18 @@ void Waveform::set_view(float zoom, float view)
     invalidate();
 }
 
+// Each mark where it was said to be, but none before the one that it comes after. So it doesn't matter which was said first
+void Waveform::settle()
+{
+    float before = 0;
+    for (int i = 0; i < count(); i++) {
+        if (!has_finger(i)) {
+            set_part(i, LV_CLAMP(before, _said[static_cast<size_t>(i)], _options.length));
+        }
+        before = piece(i).value;
+    }
+}
+
 bool Waveform::set_mark(const std::string &mark, float value)
 {
     for (int i = 0; i < count(); i++) {
@@ -520,7 +533,8 @@ bool Waveform::set_mark(const std::string &mark, float value)
             if (waits(i, [this, mark, value] { set_mark(mark, value); })) {
                 return true;
             }
-            set_part(i, kept(i, value));
+            _said[static_cast<size_t>(i)] = value;
+            settle();
             return true;
         }
     }
@@ -545,6 +559,8 @@ float Waveform::kept(int index, float value) const
 void Waveform::part_changed(int index)
 {
     const std::string mark = _marks[static_cast<size_t>(index)];
+    _said[static_cast<size_t>(index)] = piece(index).value;
+    settle();
     call(_options.on_change, mark, piece(index).value);
 }
 

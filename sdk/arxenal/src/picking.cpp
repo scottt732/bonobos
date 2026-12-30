@@ -913,7 +913,8 @@ ListItem ComboBox::option(int index) const
 
 void ComboBox::choose(int index)
 {
-    if (index >= -1 && index < count() && index != _options.chosen) {
+    index = index >= 0 && index < count() ? index : -1;
+    if (index != _options.chosen) {
         _options.chosen = index;
         invalidate();
         changed();

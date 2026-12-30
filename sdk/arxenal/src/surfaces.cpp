@@ -1075,9 +1075,8 @@ static const char *const MODES[] = {"pads", "faders", "drums", "free"};
 XyzSurface::XyzSurface(lv_obj_t *parent, XyzSurfaceOptions options) : Component(parent, id_or(options.id, options.label, "surface"), options.label), _options(std::move(options))
 {
     _options.columns = LV_CLAMP(1, _options.columns, 16), _options.rows = LV_CLAMP(1, _options.rows, 16);
-    if (std::find(_options.modes.begin(), _options.modes.end(), _options.mode) == _options.modes.end()) {
-        _options.modes.insert(_options.modes.begin(), _options.mode);
-    }
+    _modes = _options.modes;
+    offer_mode();
     if (_options.faders.empty()) {
         _options.faders.resize(4);
     }
@@ -1307,6 +1306,15 @@ std::function<void()> XyzSurface::owes()
     };
 }
 
+// The one that it is in is there to choose from as well, as long as it is in that
+void XyzSurface::offer_mode()
+{
+    _options.modes = _modes;
+    if (std::find(_modes.begin(), _modes.end(), _options.mode) == _modes.end()) {
+        _options.modes.insert(_options.modes.begin(), _options.mode);
+    }
+}
+
 void XyzSurface::set_mode(SurfaceMode mode)
 {
     if (mode == _options.mode) {
@@ -1324,9 +1332,7 @@ void XyzSurface::set_mode(SurfaceMode mode)
         }
     }
     _options.mode = mode;
-    if (std::find(_options.modes.begin(), _options.modes.end(), mode) == _options.modes.end()) {
-        _options.modes.push_back(mode);
-    }
+    offer_mode();
     fill_in();
     invalidate();
     changed();

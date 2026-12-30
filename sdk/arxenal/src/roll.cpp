@@ -30,9 +30,11 @@ PianoRoll::PianoRoll(lv_obj_t *parent, PianoRollOptions options) : Component(par
     _options.from = LV_CLAMP(0, _options.from, musical::NOTES - 1);
     _options.to = LV_CLAMP(_options.from, _options.to, musical::NOTES - 1);
     _options.snap = _options.snap > 0 && std::isfinite(_options.snap) ? _options.snap : 0.25f;
-    _options.length = LV_MAX(_options.snap, std::isfinite(_options.length) ? _options.length : 0);
+    _length = std::isfinite(_options.length) ? _options.length : 0;
+    _options.length = LV_MAX(_options.snap, _length);
     _options.bar = LV_MAX(1, _options.bar);
     _low = _options.view_notes;
+    _selected = _options.selected;
     fit_view();
     put_notes(std::vector<RollNote>(_options.notes));
     set_width(_options.width);
@@ -133,7 +135,7 @@ void PianoRoll::put_notes(std::vector<RollNote> notes)
     _options.notes = std::move(notes);
     name_them();
     in_order(_options.notes);
-    _options.selected.erase(std::remove_if(_options.selected.begin(), _options.selected.end(), [&](const std::string &id) { return find(id) < 0; }), _options.selected.end());
+    _options.selected = there(_selected);
     if (made) {
         const int add = static_cast<int>(before.size());
         stage()->rearranged(*this, [&](int stop) { return stop >= add ? count() + stop - add : stop >= 0 ? find(before[static_cast<size_t>(stop)].id) : -1; });
@@ -177,23 +179,34 @@ void PianoRoll::set_loop(Maybe from, Maybe to)
 
 void PianoRoll::set_snap(float snap)
 {
-    if (snap > 0 && std::isfinite(snap) && snap <= _options.length) {
+    snap = snap > 0 && std::isfinite(snap) ? snap : 0.25f;
+    if (snap != _options.snap) {
         _options.snap = snap;                           // Notes that are there stay where they are
+        _options.length = LV_MAX(snap, _length);
+        fit_view();
         invalidate();
         changed();
     }
 }
 
-void PianoRoll::select(std::vector<std::string> ids)
+// Those of them that there are, each once
+std::vector<std::string> PianoRoll::there(const std::vector<std::string> &ids) const
 {
-    std::vector<std::string> there;
-    for (std::string &id : ids) {
-        if (find(id) >= 0 && std::find(there.begin(), there.end(), id) == there.end()) {
-            there.push_back(std::move(id));
+    std::vector<std::string> all;
+    for (const std::string &id : ids) {
+        if (find(id) >= 0 && std::find(all.begin(), all.end(), id) == all.end()) {
+            all.push_back(id);
         }
     }
-    if (there != _options.selected) {
-        _options.selected = std::move(there);
+    return all;
+}
+
+void PianoRoll::select(std::vector<std::string> ids)
+{
+    std::vector<std::string> now = there(ids);
+    _selected = std::move(ids);
+    if (now != _options.selected) {
+        _options.selected = std::move(now);
         invalidate();
         changed();
     }

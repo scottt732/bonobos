@@ -51,16 +51,29 @@ Tabs::Tabs(lv_obj_t *parent, TabsOptions options)
     set_width(options.width);
 }
 
+static int tab_width(const Theme &t, const Choice &choice)
+{
+    const int words = choice.label.empty() ? 0 : text_width(t.body(), choice.label);
+    return words + (choice.icon ? t.icon(Size::Small) + (words ? t.words_gap() / 2 : 0) : 0) + 2 * (t.metrics.tiny ? 3 : t.px(16));
+}
+
+bool Tabs::fits(const TabsOptions &options, const Theme &theme, int width)
+{
+    int all = 0;
+    for (const Choice &one : options.choices) {
+        all += tab_width(theme, one);
+    }
+    return all <= (width > 0 ? width : theme.metrics.column());
+}
+
 Extent Tabs::measure(int width)
 {
     const Theme &t = theme();
-    const int pad = t.metrics.tiny ? 3 : t.px(16), high = t.control(Size::Medium);
+    const int high = t.control(Size::Medium);
     _whole = 0;
     _parts.clear();
     for (const Choice &choice : choices()) {
-        const int words = choice.label.empty() ? 0 : text_width(t.body(), choice.label);
-        const int icon = choice.icon ? t.icon(Size::Small) + (words ? t.words_gap() / 2 : 0) : 0;
-        _parts.push_back({_whole, 0, words + icon + 2 * pad, high});
+        _parts.push_back({_whole, 0, tab_width(t, choice), high});
         _whole += _parts.back().w;
     }
     const int have = width == NATURAL ? LV_MIN(_whole, t.metrics.column()) : width;
@@ -72,7 +85,7 @@ Extent Tabs::measure(int width)
         }
         _whole = have;
     }
-    const float most = static_cast<float>(_whole - have);
+    const float most = static_cast<float>(LV_MAX(0, _whole - have));      // Without any tabs they take less than there is
     if (_scroll.now() > most) {
         _scroll.jump(most);
     }
@@ -266,8 +279,10 @@ lv_obj_t *Carousel::add_page(std::string label)
     _labels.push_back(std::move(label));
     give_ids(_ids, _labels);
     resize();
-    if (_options.chosen > 0 && _options.chosen == static_cast<int>(_labels.size()) - 1) {
-        _now = std::exchange(_options.chosen, 0);           // Without moving there, and only this once
+    const int last = static_cast<int>(_labels.size()) - 1;
+    if (_options.chosen >= last && last > 0 && _now == last - 1) {      // On its way there, page by page: beyond the last one it is that
+        _now = last;                        // Without moving there, and only this once
+        _options.chosen = last == _options.chosen ? 0 : _options.chosen;
         lv_obj_update_layout(obj());
         lv_obj_scroll_to_x(obj(), _now * bounds().w, LV_ANIM_OFF);
     }
@@ -292,6 +307,7 @@ Extent Carousel::measure(int width)
 
 void Carousel::show(int page)
 {
+    _options.chosen = 0;
     page = LV_CLAMP(0, page, static_cast<int>(_labels.size()) - 1);
     if (page == _now || page < 0) {
         return;
@@ -524,7 +540,7 @@ void List::paint(Painter &p)
     const Metrics &m = t.metrics;
     const Colors &colors = t.colors();
     const int each = pitch(), middle = m.height / 2, column = m.column() + (m.tiny ? 6 : t.px(16));
-    const float at = _at.now();
+    const float at = count() > 0 ? _at.now() : 0;       // One without items may wait for the one that it is to be on
     const uint32_t under = behind();
 
     // The window. What is in it is what a press picks.
@@ -806,8 +822,9 @@ void Wheel::choose(int index)
     if (waits(0, [this, index] { choose(index); })) {
         return;
     }
-    _waits = -1;
-    if (index >= 0 && index < _options.count && index != _chosen) {
+    _waits = _options.count > 0 ? -1 : index;
+    index = LV_CLAMP(0, index, LV_MAX(0, _options.count - 1));
+    if (index != _chosen) {
         _chosen = index;
         arrived();
         _at.go(static_cast<float>(index), theme().normal());
@@ -834,6 +851,17 @@ void Wheel::turned(int steps)
         const float to = roundf(_at.target()) + static_cast<float>(steps);
         put(_options.loops ? to : LV_CLAMP(0.0f, to, static_cast<float>(_options.count - 1)));
     }
+}
+
+bool Wheel::fits(const WheelOptions &options, const Theme &theme, int width)
+{
+    const int count = options.item ? options.count : static_cast<int>(options.items.size());
+    for (int i = 0; i < LV_MIN(count, 200); i++) {
+        if (text_width(theme.fonts.title, options.item ? options.item(i) : options.items[static_cast<size_t>(i)]) > (width > 0 ? width : theme.metrics.column())) {
+            return false;
+        }
+    }
+    return true;
 }
 
 Extent Wheel::measure(int width)
@@ -1090,9 +1118,10 @@ ListItem Select::option(int index) const
 
 void Select::choose(int index)
 {
-    _waits = -1;
-    if (index >= -1 && index < count() && index != _options.chosen) {
-        _options.chosen = index;
+    const int to = index >= 0 && index < count() ? index : -1;
+    _waits = count() ? -1 : index;
+    if (to != _options.chosen) {
+        _options.chosen = to;
         invalidate();
         changed();
     }
@@ -1169,8 +1198,13 @@ Menu::Menu(lv_obj_t *parent, MenuOptions options)
 {
     give_ids(_options.items);
     _radial = _options.radial;
+}
+
+void Menu::relabeled()
+{
+    _options.label = label();
     if (_options.label.empty()) {
-        _options.shows_label = false;
+        name(word("more"));             // As one that is made without
     }
 }
 

@@ -131,7 +131,9 @@ private:
     int x_of(float value) const;
     int nearest(int x) const;
     WaveformOptions _options;
+    void settle();
     std::vector<std::string> _marks;            // Which each part is
+    std::vector<float> _said;                   // Where the app, or a person, put each
     int _grabbed = -1;
 };
 Ref<Waveform> waveform(lv_obj_t *parent, WaveformOptions options);

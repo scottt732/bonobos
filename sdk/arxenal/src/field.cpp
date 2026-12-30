@@ -640,10 +640,11 @@ void Field::describe(std::vector<Affordance> &to) const
 Result Field::take_whole_text(const std::string &text)
 {
     const Ref<Field> self(this);
+    ask_again();
     if (!take(text)) {
         return Result::BadArguments;
     }
-    if (self) {
+    if (self && !has_answered()) {           // Else what is in it is the app's, and it knows that
         say_done();
     }
     return Result::Done;

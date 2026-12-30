@@ -12,8 +12,10 @@ inline int text_width(const Face &face, const std::string &text) { return text_w
 
 // The text, or as much of it as fits
 std::string fit_text(const Face &face, const std::string &text, int width, TextRules::Cut cut = TextRules::Cut::Dots);
+int texts_cut();                                        // How many were cut so far, for a test that looks for what nobody can read
 // Broken at spaces, and inside words that are too long. The last line is cut if there would be more.
-std::vector<std::string> wrap_text(const Face &face, const std::string &text, int width, int max_lines);
+// `of_value`: an address has no spaces, so it is broken after one of its signs, as : and . are, and not in the middle of a number
+std::vector<std::string> wrap_text(const Face &face, const std::string &text, int width, int max_lines, bool of_value = false);
 
 // ASCII only; other letters stay as they are
 std::string capitals(const std::string &text);

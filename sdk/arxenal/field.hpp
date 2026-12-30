@@ -69,6 +69,10 @@ protected:
     virtual std::string in_it() const { return {}; }
     virtual void tell_done() {}
     virtual void say_done();
+    // Whether the app has put something else into it since then, while it was being told: that is its own, and nobody is done with it
+    void ask_again() { _answered = false; }
+    bool has_answered() const { return _answered; }
+    void answered(bool other) { _answered = _answered || (other && telling()); }
     // While this is there what changes is changed by a person here, or by somebody else in their place, and not by the app
     class ByHand {
     public:
@@ -116,7 +120,9 @@ protected:
     {
         Component::changed();
         forgive();
-        _begun.is(in_it(), _by_hand > 0);
+        const std::string now = in_it();
+        answered(now != _begun.now());
+        _begun.is(now, _by_hand > 0 && !telling());
     }
     void go_to(int part);                                           // Holds another one
     static Typed typed_number(const std::string &run, int most, int &to);       // Full once no digit fits after it
@@ -165,6 +171,7 @@ private:
     Reason _refused{};
     bool _cleared = false;              // There is nothing in this part to take away any more
     Begun _begun;
+    bool _answered = false;             // The app put something else into it while it was told
     int _by_hand = 0;
 };
 

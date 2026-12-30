@@ -244,7 +244,8 @@ bool change_component(const Kind &kind, Maker &m, Component &one, const std::str
     if (m.changed({"changed"})) {
         one.set_changed(m.of("changed", false));
     }
-    if (m.changed({"now"})) {
+    const Property *now = option_of(kind, "now");
+    if (now && now->type == Type::String && m.changed({"now"})) {       // Of dots and of steps it is a number, and which one they are at
         one.set_now(m.of<std::string>("now", {}));
     }
     return m.changes.empty() && one.alive();

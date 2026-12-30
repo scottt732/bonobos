@@ -164,6 +164,9 @@ struct BottomBarOptions {
 class BottomBar final : public Choosing {
 public:
     BottomBar(lv_obj_t *parent, BottomBarOptions options);
+    static constexpr int MOST = 7;              // `most` in the catalogue's shown_as.json, as of a segmented control
+    // As of a segmented control. On a tiny screen one with an icon has no words there, and fits
+    static bool fits(const BottomBarOptions &options, const Theme &theme, int width = 0);
     Box stop_box(int stop) const override;
 
 protected:

@@ -129,9 +129,10 @@ void Choosing::set_choices(std::vector<Choice> choices)
 
 void Choosing::choose(int index)
 {
-    _waits = -1;
-    if (index >= -1 && index < static_cast<int>(_choices.size()) && index != _chosen) {
-        _chosen = index;
+    const int count = static_cast<int>(_choices.size()), to = index >= 0 && index < count ? index : -1;
+    _waits = count ? -1 : index;
+    if (to != _chosen) {
+        _chosen = to;
         moved();
         changed();
     }
@@ -379,12 +380,36 @@ Extent Segmented::measure(int width)
     return {width, height};
 }
 
-Box Segmented::stop_box(int stop) const
+static Box segment_box(const Theme &theme, Box all, int count, int stop)
 {
-    const Box in = bounds().inset(segment_pad(theme()));
-    const int count = LV_MAX(1, static_cast<int>(choices().size()));
+    const Box in = all.inset(segment_pad(theme));
+    count = LV_MAX(1, count);
     const int left = in.w * stop / count, right = in.w * (stop + 1) / count;
     return {in.x + left, in.y, right - left, in.h};
+}
+
+// What the words of one have, in a part that is so wide
+static int segment_room(const Theme &theme, int wide, const Choice &choice)
+{
+    return wide - (theme.metrics.tiny ? 2 : theme.px(12)) - (choice.icon ? theme.icon(Size::Small) + (choice.label.empty() ? 0 : icon_gap(theme)) : 0);
+}
+
+bool Segmented::fits(const SegmentedOptions &options, const Theme &theme, int width)
+{
+    const Box all = {0, 0, width > 0 ? width : theme.metrics.column(), theme.control(options.size)};
+    const int count = static_cast<int>(options.choices.size());
+    for (int i = 0; i < count; i++) {
+        const Choice &one = options.choices[static_cast<size_t>(i)];
+        if (text_width(theme.fonts.small, one.label) > LV_MAX(0, segment_room(theme, segment_box(theme, all, count, i).w, one))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Box Segmented::stop_box(int stop) const
+{
+    return segment_box(theme(), bounds(), static_cast<int>(choices().size()), stop);
 }
 
 int Segmented::stop_radius(int) const
@@ -430,7 +455,7 @@ void Segmented::paint(Painter &p)
         const uint32_t behind_it = skin.surface == Surface::Hairline || skin.one_bit() ? behind() : colors.raised.color;
         const uint32_t color = near < 0.5f ? colors.primary.on : readable(pressed_stop() == i && (state() & PRESSED) ? colors.raised.on : colors.muted, behind_it);
         const int size = theme().icon(Size::Small);
-        const int words = LV_MIN(text_width(theme().fonts.small, choice.label), box.w - (theme().metrics.tiny ? 2 : theme().px(12)) - (choice.icon ? size : 0));
+        const int words = LV_MIN(text_width(theme().fonts.small, choice.label), segment_room(theme(), box.w, choice));
         const int icon = choice.icon ? size + (words > 0 ? icon_gap(theme()) : 0) : 0;
         const int left = box.x + (box.w - LV_MAX(0, words) - icon) / 2;
         if (choice.icon) {
@@ -457,6 +482,20 @@ Radio::Radio(lv_obj_t *parent, RadioOptions options)
 static int mark_size(const Theme &theme)
 {
     return sizes::MARK.of(theme);
+}
+
+static int radio_pad(const Theme &theme) { return theme.metrics.tiny ? 2 : theme.px(14); }
+static int radio_words(const Theme &theme) { return radio_pad(theme) + mark_size(theme) + theme.words_gap(); }       // Where they begin
+
+bool Radio::fits(const RadioOptions &options, const Theme &theme, int width, int height)
+{
+    width = width > 0 ? width : theme.metrics.column();
+    for (const Choice &one : options.choices) {
+        if (text_width(theme.fonts.text, one.label) > LV_MAX(0, width - radio_words(theme) - radio_pad(theme))) {
+            return false;
+        }
+    }
+    return height <= 0 || theme.control(Size::Medium) * static_cast<int>(options.choices.size()) <= height;
 }
 
 Extent Radio::measure(int width)
@@ -486,7 +525,7 @@ void Radio::paint(Painter &p)
 {
     const Colors &colors = theme().colors();
     const int size = mark_size(theme()), stroke = theme().metrics.tiny ? 1 : LV_MAX(2, theme().stroke());
-    const int pad = theme().metrics.tiny ? 2 : theme().px(14);
+    const int pad = radio_pad(theme());
     const uint32_t under = behind();
     for (int i = 0; i < stops(); i++) {
         const Box box = stop_box(i);
@@ -500,7 +539,7 @@ void Radio::paint(Painter &p)
         if (on) {
             p.disc(cx, cy, LV_MAX(2, size / 4), line);
         }
-        const int left = pad + size + theme().words_gap();
+        const int left = radio_words(theme());
         p.text(theme().fonts.text, choices()[static_cast<size_t>(i)].label, {left, box.y, box.w - left - pad, box.h}, Align::Left, colors.background.on);
     }
 }

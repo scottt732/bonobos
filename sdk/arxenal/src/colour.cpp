@@ -942,10 +942,11 @@ Result ColorWell::perform(const std::string &, const Operation &operation)
             return Result::BadArguments;
         }
         const Ref<ColorWell> self(this);
+        const uint32_t said = _rgba;
         if (_rgba != before) {
             call(_options.on_change, value(), _rgba);
         }
-        if (self) {
+        if (self && _rgba == said) {            // Else it is what the app answered
             _begun.at(value());
             call(_options.on_done, value(), _rgba);
         }
