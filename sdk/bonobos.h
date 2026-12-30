@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 15                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 16                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -433,6 +433,10 @@ typedef struct {
 } bos_xlinx_ahead_t;
 void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead);
 
+/* Where a finger has put the `range` of a panel's entry, until the engine has heard of that. range: its `affordance`. False: nowhere, so
+ * its `value` counts. For the entry that the dial changes it is in bos_xlinx_ahead_t already. */
+bool bos_xlinx_ahead_of(const char *range, double *value);
+
 /* What this app can draw of xlinx beyond what the board's xlinx.json says, for as long as the app is in memory: a JSON object with
  * `components` and `surfaces`, in each of them what to add, by the ids of xlinx.json, such as
  * {"surfaces": {"screen": {"arxenal": 12, "components": {"fader": {}}}}}. The engine then sends it. Say it in `start`. NULL: nothing
@@ -440,7 +444,7 @@ void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead);
 bool bos_xlinx_draws(bos_self_t *self, const char *json);
 
 /* A finger puts a range that the app draws somewhere. range: the `affordance` of a "value" scene, which shows it at once as the value of
- * bos_xlinx_ahead(), or of the `range` of a panel's entry. share: a share of its
+ * bos_xlinx_ahead(), or of the `range` of a panel's entry, which shows it as bos_xlinx_ahead_of(). share: a share of its
  * way, from 0 to 1. view: the `view` of the state that was drawn when the finger went down, whatever has come since. Say it with each
  * move. It needs the gesture "drag": "adjust" on the touch screen: bos_xlinx_draws(). */
 void bos_xlinx_drag(const char *range, double share, const char *view);

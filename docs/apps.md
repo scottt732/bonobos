@@ -48,8 +48,9 @@ Since API 14 it can use Arxenal without bringing functions of its own for it, su
 C library's mathematics, and ask how much memory there is and how much of LVGL's stack was never used (`bos_memory`).
 Since API 15 it can read all that xlinx sent, as JSON (`bos_xlinx_state`, `bos_xlinx_ahead`), say what else of xlinx it can draw
 (`bos_xlinx_draws`), and say where a finger puts a value (`bos_xlinx_drag`). The firmware has cJSON for it.
+Since API 16 it can show where a finger has put a value in a row of xlinx (`bos_xlinx_ahead_of`).
 
-An app says in `app.json` which API it needs, and one built for 15 runs on no firmware before it. So install the firmware first.
+An app says in `app.json` which API it needs, and one built for 16 runs on no firmware before it. So install the firmware first.
 
 ## Folders
 

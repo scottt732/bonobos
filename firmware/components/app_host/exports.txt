@@ -125,6 +125,7 @@ bos_xlinx_value_assumed
 bos_xlinx_value_more
 bos_xlinx_waiting
 bos_xlinx_ahead
+bos_xlinx_ahead_of
 bos_xlinx_drag
 bos_xlinx_draws
 bos_xlinx_state

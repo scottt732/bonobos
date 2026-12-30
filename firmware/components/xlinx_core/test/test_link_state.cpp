@@ -657,6 +657,46 @@ static void a_finger_puts_a_value_where_it_is()
     CHECK(!link.tick(9500).empty());                    // But it is sent: a place needs no way to begin from
 }
 
+// The same for a value in a row, such as a part of an envelope
+static void a_finger_puts_a_value_in_a_row()
+{
+    const auto volume = [](LinkState &link, uint32_t now_ms) { return link.view(now_ms).state.panel->entries[1].range->shown(); };
+    LinkState link = with_rows();
+    CHECK(volume(link, 0) == 35 && !link.view(0).state.panel->entries[1].range->ahead);
+    link.drag("volume", 0.7, "v-1", 10);
+    CHECK(volume(link, 10) == 70 && link.view(10).state.panel->entries[1].range->value == 35);     // What the app says is still that
+    CHECK(link.tick(60).size() == 1);
+    send(link, entries(0, 0, false, 41));               // Somebody else moved it, and the engine hasn't heard of the finger
+    CHECK(volume(link, 70) == 70);
+    send(link, entries(0, 1, false, 70));
+    CHECK(volume(link, 80) == 70 && !link.view(80).state.panel->entries[1].range->ahead);
+    send(link, entries(0, 1, false, 12));
+    CHECK(volume(link, 90) == 12);
+    link.drag("volume", 0.5, "v-1", 100);               // The engine may never say anything of it
+    link.tick(150);
+    CHECK(volume(link, 200) == 50 && volume(link, 4000) == 12);
+    // A dial goes on from there, and what it did before the finger counts no more
+    link.gesture("tap", "volume", 5000);                // 3
+    link.turn(3, 5010);
+    CHECK(link.view(5010).value == 27);
+    link.drag("volume", 0.6, "v-1", 5020);              // 4 is the turn, 5 the finger
+    CHECK(link.view(5020).value == 60);
+    link.turn(1, 5030);                                 // 6
+    CHECK(link.view(5030).value == 65);
+    CHECK(link.tick(5100).size() == 4);
+    send(link, entries(1, 5, true, 60));
+    CHECK(link.view(5110).value == 65);
+    link.drag("volume", 0.2, "v-1", 5200);
+    link.turn(1, 5210);
+    link.gesture("tap", "volume", 5220);                // It stays where both have left it
+    CHECK(!link.view(5230).state.panel->editing && volume(link, 5230) == 25);
+    // Another page has none of it
+    link.drag("volume", 0.9, "v-1", 5300);
+    send(link, R"({"scene_stack_depth":1,"scene_id":"g","scene":null})");
+    send(link, entries(0, 0));
+    CHECK(volume(link, 5310) == 35);
+}
+
 static void a_wide_range_goes_faster_when_turned_fast()
 {
     const std::string head = R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T",)"
@@ -854,6 +894,7 @@ int main()
     a_push_that_nobody_answers_is_taken_back();
     only_what_can_be_changed_is();
     a_finger_puts_a_value_where_it_is();
+    a_finger_puts_a_value_in_a_row();
     a_wide_range_goes_faster_when_turned_fast();
     a_turn_of_what_nobody_knows_is_sent_and_not_shown();
     the_devices_menu();

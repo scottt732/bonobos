@@ -55,6 +55,10 @@ struct Range {
     std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
+    // Where a finger has put it, until the engine has heard of that: LinkState::view() says so. `value` and `says` are still the app's
+    std::optional<double> ahead = {};
+
+    double shown() const { return ahead.value_or(value); }
 };
 
 // Something that can be done here: a line of a panel, or beside another scene

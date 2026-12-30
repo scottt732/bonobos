@@ -676,6 +676,21 @@ void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead)
     *ahead = {v.shown, v.value, v.state.panel && v.state.panel->editing};
 }
 
+bool bos_xlinx_ahead_of(const char *range, double *value)
+{
+    const auto &panel = xlinx_view().state.panel;
+    if (!panel || !range) {
+        return false;
+    }
+    for (const xlinx::PanelEntry &entry : panel->entries) {
+        if (entry.range && entry.range->ahead && entry.range->affordance == range) {
+            *value = *entry.range->ahead;
+            return true;
+        }
+    }
+    return false;
+}
+
 bool bos_xlinx_draws(bos_self_t *self, const char *json)
 {
     static const bos_self_t *s_by = nullptr;    // The one whose words count: the last that said any

@@ -291,6 +291,7 @@ void LinkState::on_disconnected()
     _dials.forget_turns();
     _merger = StepMerger();
     _drags.clear();
+    _places.clear();
     _selection.forget_turns();
     if (_ahead) {
         take_back();
@@ -316,6 +317,19 @@ static std::string about(const DeviceState &s)
         return s.of + ":edit:" + range->affordance + ":" + range->subject;
     }
     return s.of + ":" + s.scene_type + ":" + (s.gallery ? s.gallery->affordance : s.rows ? s.rows->affordance : s.value ? s.value->affordance + ":" + s.value->subject : "");
+}
+
+// The range in a row of its panel, or null
+static const Range *row_of(const DeviceState &s, const std::string &affordance, const std::optional<std::string> &subject = {})
+{
+    if (s.panel) {
+        for (const PanelEntry &entry : s.panel->entries) {
+            if (entry.range && entry.range->affordance == affordance && (!subject || entry.range->subject == *subject)) {
+                return &*entry.range;
+            }
+        }
+    }
+    return nullptr;
 }
 
 static std::optional<Mark> ack_of(const DeviceState &s)
@@ -430,6 +444,9 @@ void LinkState::on_state(const char *data, size_t len)
         _stops.forget();
         _selection.forget_places();
     }
+    _places.erase(std::remove_if(_places.begin(), _places.end(), [this](const Place &p) {
+        return (p.n != Selection::UNSENT && p.n <= _acknowledged) || !row_of(_state, p.range, p.subject);
+    }), _places.end());
     if (another && !_ahead && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
         _selection.clear();
         _merger = StepMerger();
@@ -458,17 +475,17 @@ void LinkState::turn(int steps, uint32_t now_ms)
     if (steps == 0 || !_connected || holds_back(DIAL)) {
         return;
     }
-    const auto along = [&](const auto &v) {
-        const double value = _selection.moved(v.value, v.step, v.min, v.max, now_ms);
+    const auto along = [&](const auto &v, double begin) {
+        const double value = _selection.moved(begin, v.step, v.min, v.max, now_ms);
         const int paced = _pace.steps(steps, v.fast_step / v.step, now_ms);
         return _stops.turn({v.affordance, v.subject, value, v.min, v.max, v.step, v.marks}, paced);
     };
     // From where nobody knows, no turn leads anywhere. It is sent as it was made: a person may ask why nothing came of it
     const bool nowhere = _state.value && _state.value->unknown;
     if (const auto &v = _state.value) {
-        steps = nowhere ? steps : along(*v);
+        steps = nowhere ? steps : along(*v, v->value);
     } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
-        steps = along(*range);
+        steps = along(*range, from(*range));
     }
     if (steps == 0) {
         return;
@@ -569,7 +586,35 @@ void LinkState::drag(const std::string &range, double share, const std::string &
     if (const auto &v = _state.value; v && v->affordance == range && !v->unknown && v->step > 0) {
         _selection.placed(v->min + std::round(share * (v->max - v->min) / v->step) * v->step, now_ms);
         changed();
+    } else if (const Range *row = row_of(_state, range); row && row->step > 0) {
+        if (row == _state.panel->edited()) {
+            _selection.forget_turns();      // They lead there, too
+        }
+        place(*row, row->min + std::round(share * (row->max - row->min) / row->step) * row->step, now_ms);
+        changed();
     }
+}
+
+const LinkState::Place *LinkState::place_of(const Range &range) const
+{
+    const auto at = std::find_if(_places.begin(), _places.end(), [&](const Place &p) { return p.range == range.affordance && p.subject == range.subject; });
+    return at == _places.end() ? nullptr : &*at;
+}
+
+void LinkState::place(const Range &range, double to, uint32_t now_ms)
+{
+    const Place now{range.affordance, range.subject, std::clamp(to, range.min, std::max(range.min, range.max)), Selection::UNSENT, now_ms};
+    if (const Place *was = place_of(range)) {
+        _places[static_cast<size_t>(was - _places.data())] = now;
+    } else {
+        _places.push_back(now);
+    }
+}
+
+double LinkState::from(const Range &range) const
+{
+    const Place *place = place_of(range);
+    return place ? place->to : range.value;
 }
 
 void LinkState::put_drags(std::optional<uint32_t> now_ms, std::vector<Outgoing> &out)
@@ -578,6 +623,9 @@ void LinkState::put_drags(std::optional<uint32_t> now_ms, std::vector<Outgoing> 
         const uint32_t n = _counter.next();
         if (_state.value && _state.value->affordance == d.range) {
             _selection.renumber(n);
+        }
+        for (Place &place : _places) {
+            place.n = place.range == d.range && place.n == Selection::UNSENT ? n : place.n;
         }
         out.push_back({_topics.input(), drag_payload(TOUCH, d.range, d.share, {_counter.boot(), n}, d.view), false, 0});
     }
@@ -620,7 +668,11 @@ void LinkState::go_ahead(int index, uint32_t n, uint32_t now_ms)
     }
     const Panel said = _ahead ? _ahead->said : panel;
     if (panel.editing) {
-        panel.entries[static_cast<size_t>(panel.selected_index)].range->value = value(now_ms);
+        Range &range = *panel.entries[static_cast<size_t>(panel.selected_index)].range;
+        range.value = value(now_ms);
+        if (const Place *place = place_of(range)) {     // What was turned after a finger went on from there
+            _places[static_cast<size_t>(place - _places.data())].to = range.value;
+        }
     }
     _ahead = Ahead{n, now_ms, entry.id, begins, said};
     panel.selected_index = index;
@@ -739,18 +791,23 @@ int LinkState::shown(uint32_t now_ms)
 
 double LinkState::value(uint32_t now_ms)
 {
-    const auto moved = [&](const auto &v) { return _selection.moved(v.value, v.step, v.min, v.max, now_ms); };
+    const auto moved = [&](const auto &v, double begin) { return _selection.moved(begin, v.step, v.min, v.max, now_ms); };
     if (_state.value) {
-        return moved(*_state.value);
+        return moved(*_state.value, _state.value->value);
     }
     const Range *range = _state.panel ? _state.panel->edited() : nullptr;
-    return range ? moved(*range) : 0;
+    return range ? moved(*range, from(*range)) : 0;
 }
 
 uint32_t LinkState::version(uint32_t now_ms)
 {
     if (_ahead && now_ms - _ahead->at_ms >= Selection::DISCARD_MS) {
         take_back();                        // The engine never said so
+        changed();
+    }
+    const size_t places = _places.size();
+    _places.erase(std::remove_if(_places.begin(), _places.end(), [&](const Place &p) { return now_ms - p.at_ms >= Selection::DISCARD_MS; }), _places.end());
+    if (_places.size() != places) {
         changed();
     }
     const int index = shown(now_ms);
@@ -823,6 +880,13 @@ LinkState::View LinkState::view(uint32_t now_ms)
     v.faders = _dials.faders();
     v.buttons = _buttons;
     v.state = _state;
+    if (v.state.panel && !_places.empty()) {
+        for (PanelEntry &entry : v.state.panel->entries) {
+            if (const Place *place = entry.range ? place_of(*entry.range) : nullptr) {
+                entry.range->ahead = place->to;
+            }
+        }
+    }
     v.said = _said;
     // One that was never heard of may only be out of reach for this login, so nothing is concluded from that
     const auto is = [this](bool there) {

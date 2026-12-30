@@ -171,6 +171,7 @@ private:
     Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
+    double from(const Range &range) const;  // Where the turns begin that the engine hasn't heard of
     void go_ahead(int index, uint32_t n, uint32_t now_ms);
     void end_change(uint32_t n, uint32_t now_ms);
     void stay_ahead();
@@ -183,6 +184,15 @@ private:
     InputCounter _counter;
     StepMerger _merger;
     Drags _drags;
+    // Where a finger has put ranges in the rows of a panel. Selection::placed is the same for a value scene
+    struct Place {
+        std::string range, subject;
+        double to;
+        uint32_t n, at_ms;                  // UNSENT: it hasn't gone out
+    };
+    std::vector<Place> _places;
+    const Place *place_of(const Range &range) const;
+    void place(const Range &range, double to, uint32_t now_ms);
     std::map<std::string, StepMerger> _beside;  // Of the turned controls beside the main dial
     Dials _dials;                               // Of those with the hint `adjust`
     std::map<std::string, NamedButton> _buttons;    // Those with a name on them that have something to do
