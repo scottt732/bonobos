@@ -21,7 +21,7 @@ using namespace esp_brookesia::apps;
 namespace control_panel {
 
 static constexpr int SCREEN = round_ui::SCREEN;
-static constexpr int EDGE_WIDTH = 260;
+static constexpr int EDGE_WIDTH = 280;
 static constexpr int CLOSE_AT = 60;                         // Pushed up this far, it closes
 static constexpr int DRAG = 12;                             // Less is a tap
 static constexpr int FLICK = 5;                             // Pixels since the last reading
@@ -251,7 +251,7 @@ static void edge_cb(lv_event_t *e)
         break;
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
-        if (s_pull.release(finger_y(), finger_speed())) {
+        if (s_pull.release()) {
             open();
         } else if (!s_open && !lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN)) {
             close();

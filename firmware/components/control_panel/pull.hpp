@@ -6,16 +6,16 @@
 // computer.
 class Pull {
 public:
-    static constexpr int EDGE = 36;         // It begins above this. A finger that comes from outside does.
+    static constexpr int EDGE = 46;         // It begins above this, where a page has nothing to press yet. A finger that comes from outside does.
     static constexpr int DRAG = 20;         // Less is no movement yet
-    static constexpr int OPEN = 130;        // Pulled this far, the panel opens when let go
-    static constexpr int FLICK = 60;        // Or this far, if still moving down quickly
-    static constexpr int QUICK = 5;         // Pixels since the last reading
+    static constexpr int OPEN = 50;         // Pulled this far, the panel opens when let go. As far as the swipe up from the bottom
+    static constexpr int QUICK = 5;         // Or any pull, if it was still moving down this quickly: pixels between two readings
 
     void press(int x, int y, bool allowed)
     {
         _x = x;
-        _y = y;
+        _y = _last = y;
+        _speed = 0;
         _state = allowed ? State::Maybe : State::No;
     }
 
@@ -23,18 +23,22 @@ public:
     bool move(int x, int y)
     {
         const int across = std::abs(x - _x), down = y - _y;
+        _speed = y - _last;
+        _last = y;
         if (_state == State::Maybe && (across > DRAG || down > DRAG)) {
-            _state = down > DRAG && down >= 2 * across ? State::Yes : State::No;
+            _state = down > DRAG && down > across ? State::Yes : State::No;
         }
         return _state == State::Yes;
     }
 
-    // True if the panel should open
-    bool release(int y, int speed)
+    // True if the panel should open. It goes by where the finger was seen last and how it moved then: once this is a pull,
+    // the panel takes a picture of the screen, and a quick finger is gone before the next reading. One that is on its way back
+    // up has changed its mind.
+    bool release()
     {
         const bool pulled = _state == State::Yes;
         _state = State::No;
-        return pulled && (y - _y > OPEN || (y - _y > FLICK && speed > QUICK));
+        return pulled && (_speed > QUICK || (_last - _y > OPEN && _speed >= -QUICK));
     }
 
     void cancel() { _state = State::No; }
@@ -42,5 +46,5 @@ public:
 private:
     enum class State { No, Maybe, Yes };
     State _state = State::No;
-    int _x = 0, _y = 0;
+    int _x = 0, _y = 0, _last = 0, _speed = 0;
 };
