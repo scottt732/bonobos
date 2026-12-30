@@ -8,6 +8,7 @@
 #include "esp_app_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_rom_sys.h"
 #include "esp_system.h"
 
 namespace updater {
@@ -110,6 +111,8 @@ void confirm_running(bool connected)
         // Says why, also when it was other firmware that crashed and this one took its place
         const esp_reset_reason_t reason = esp_reset_reason();
         if (reason != ESP_RST_SW && reason != ESP_RST_POWERON) {
+            ESP_LOGW(TAG, "Not a planned restart. The chip's reasons for its cores: %d and %d", static_cast<int>(esp_rom_get_reset_reason(0)),
+                     static_cast<int>(esp_rom_get_reset_reason(1)));
             ESP_LOGW(TAG, "Not a planned restart: %s (%d)", reason == ESP_RST_PANIC ? "crash" :
                      reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT || reason == ESP_RST_WDT ? "hung" :
                      reason == ESP_RST_BROWNOUT ? "too little power" : "other", reason);

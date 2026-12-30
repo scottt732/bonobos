@@ -1,10 +1,12 @@
 #include "log_keeper.hpp"
+#include "last_words.hpp"
 
 #include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
 
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -19,6 +21,14 @@ static uint32_t s_end;                  // Characters written since the start
 static SemaphoreHandle_t s_lock;
 static vprintf_like_t s_serial;
 static std::atomic<bool> s_serial_on = true;
+RTC_NOINIT_ATTR static LastWords s_last_words;
+
+static void keep(const std::string &text)
+{
+    for (const char c : text) {
+        s_ring[s_end++ % SIZE] = c;
+    }
+}
 
 static int write(const char *format, va_list arguments)
 {
@@ -31,7 +41,9 @@ static int write(const char *format, va_list arguments)
         const int size = std::clamp(wanted, 0, static_cast<int>(sizeof(line)) - 1);
         for (int i = 0; i < size; i++) {
             const char c = i == size - 1 && wanted > size ? '\n' : line[i];
-            s_ring[s_end++ % SIZE] = (c >= ' ' && c < 0x7f) || c == '\n' ? c : ' ';
+            const char kept = (c >= ' ' && c < 0x7f) || c == '\n' ? c : ' ';
+            s_ring[s_end++ % SIZE] = kept;
+            s_last_words.add(kept);
         }
         xSemaphoreGive(s_lock);
     }
@@ -43,6 +55,11 @@ void start()
     s_ring = static_cast<char *>(heap_caps_malloc(SIZE, MALLOC_CAP_SPIRAM));
     s_lock = xSemaphoreCreateMutex();
     if (s_ring && s_lock) {
+        const std::string before = s_last_words.read();
+        s_last_words.clear();
+        if (!before.empty()) {
+            keep("----- Before this start -----\n" + before + "\n----- This start -----\n");
+        }
         s_serial = esp_log_set_vprintf(write);
     }
 }

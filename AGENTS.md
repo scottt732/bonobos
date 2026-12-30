@@ -155,6 +155,13 @@ restarts. With it, none of 10 after an update. So test the start after an update
 
 ## Finding a crash
 
+The log begins with the end of what was logged before the last restart ("Before this start"), 8 KB of it, also after a hang
+(`host_link/last_words.hpp`). It lies in the chip's low-power memory, which loses it only without power. So read
+`tools/bonobos.py log` first. It holds one start: read it before the next restart.
+
+"Not a planned restart: hung (7)" is the hardware's watchdog: the cores couldn't even answer its first warning, so there is no
+"Guru Meditation". The ROM then prints where each core stood ("Saved PC"), but only over the cable, at once after the restart.
+
 1. Save the log from "Guru Meditation" on, and the `.elf` of exactly that build.
 2. Run `riscv32-esp-elf-addr2line -pfiaCe build/bonobos.elf <addresses>` on `MEPC`, `RA` and the
    `0x48…` and `0x4ff…` values in the stack dump.

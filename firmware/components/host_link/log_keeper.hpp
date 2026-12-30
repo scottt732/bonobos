@@ -3,7 +3,10 @@
 #include <cstdint>
 #include <string>
 
-/** Keeps the last part of the log, so that a computer can read it without the cable */
+/**
+ * Keeps the last part of the log, so that a computer can read it without the cable. It begins with the end of what was
+ * logged before the last restart, also if the device hung: see last_words.hpp
+ */
 namespace log_keeper {
 
 void start();
