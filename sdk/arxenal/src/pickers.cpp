@@ -206,14 +206,26 @@ Ref<Keypad> keypad(lv_obj_t *parent, KeypadOptions options)
 // --- TimePicker ---------------------------------------------------------------------------------------------------
 
 TimePicker::TimePicker(lv_obj_t *parent, TimeOptions options)
-    : Component(parent, id_or(options.id, options.label, "time"), options.label), _options(std::move(options)), _hour(around(_options.hour, 24)), _minute(0), _hours_at(*this, 0), _minutes_at(*this, 0)
+    : Component(parent, id_or(options.id, options.label, "time"), options.label), _options(std::move(options)), _hour(around(_options.hour, 24)), _minute(0), _hours_at(*this, 0), _minutes_at(*this, 0), _seconds_at(*this, 0)
 {
     _options.step = LV_CLAMP(1, _options.step, 30);
     _exact = around(_options.minute, 60);
     _minute = _exact / _options.step;
-    _hours_at.jump(static_cast<float>(_hour));
-    _minutes_at.jump(static_cast<float>(_minute));
+    _options.second = _options.second ? std::optional<int>(around(*_options.second, 60)) : std::nullopt;
+    for (const int part : {Hour, Minute, Second}) {
+        at(part).jump(static_cast<float>(row(part)));
+    }
     set_touchable(true);
+}
+
+const char *TimePicker::name_of(int part) { return part == Hour ? "hour" : part == Minute ? "minute" : "second"; }
+
+int TimePicker::first_from(int part) const
+{
+    while (part < parts() && !can(part)) {
+        part++;
+    }
+    return part;
 }
 
 int TimePicker::hour() const
@@ -229,11 +241,11 @@ int TimePicker::minute() const
 void TimePicker::set(int hour, int minute)
 {
     // A wheel under a finger stays there
-    if (!waits(0, [this, hour] { set(hour, _exact); })) {
+    if (!waits(Hour, [this, hour] { set(hour, _exact); })) {
         _hour = around(hour, 24);
         _hours_at.jump(static_cast<float>(_hour));
     }
-    if (!waits(1, [this, minute] { set(_hour, minute); })) {
+    if (!waits(Minute, [this, minute] { set(_hour, minute); })) {
         _exact = around(minute, 60);
         _minute = _exact / _options.step;
         _minutes_at.jump(static_cast<float>(_minute));
@@ -241,70 +253,124 @@ void TimePicker::set(int hour, int minute)
     changed();
 }
 
+void TimePicker::set_second(std::optional<int> second)
+{
+    const bool there = _options.second.has_value();
+    if (there && second && waits(Second, [this, second] { set_second(second); })) {
+        return;
+    }
+    _options.second = second ? std::optional<int>(around(*second, 60)) : std::nullopt;
+    _seconds_at.jump(static_cast<float>(row(Second)));
+    if (there != second.has_value()) {
+        parts_changed();                        // One that is held may be gone
+        resize();
+    }
+    changed();
+}
+
 void TimePicker::parts_changed()
 {
-    if (held() && !can(_minutes)) {
-        stage()->let_go();
+    if (_part >= parts() || !can(_part)) {
+        if (held()) {
+            stage()->let_go();
+        }
+        _part = LV_MIN(_part, parts() - 1);
     }
 }
 
-void TimePicker::put(bool minutes, float at)
+void TimePicker::put(int part, float at)
 {
-    (minutes ? _minutes_at : _hours_at).go(at, theme().normal());
-    const int value = around(to_whole(at), minutes ? 60 / _options.step : 24);
-    int &mine = minutes ? _minute : _hour;
-    const int exact = minutes ? value * _options.step : _exact;
-    if (value != mine || exact != _exact) {
-        mine = value;
+    this->at(part).go(at, theme().normal());
+    const int value = around(to_whole(at), rows(part)), exact = part == Minute ? value * _options.step : _exact;
+    if (value == row(part) && exact == _exact) {
+        return;
+    }
+    if (part == Second) {
+        _options.second = value;
+    } else {
+        (part == Minute ? _minute : _hour) = value;
         _exact = exact;
-        changed();
-        outdated(minutes);
+    }
+    const Ref<TimePicker> self(this);
+    const Busy busy(*this);
+    changed();
+    outdated(part);
+    if (part != Second) {
         call(_options.on_change, hour(), minute());
+    }
+    if (self && _options.second) {
+        call(_options.on_time, hour(), minute(), *_options.second);
     }
 }
 
 // From 57 with steps of 5, the first step down is 55 and the first one up is 0
-void TimePicker::step(bool minutes, int steps)
+void TimePicker::step(int part, int steps)
 {
-    const bool between = minutes && steps < 0 && _exact != _minute * _options.step;
-    put(minutes, roundf((minutes ? _minutes_at : _hours_at).target()) + static_cast<float>(steps + (between ? 1 : 0)));
+    const bool between = part == Minute && steps < 0 && _exact != _minute * _options.step;
+    put(part, roundf(at(part).target()) + static_cast<float>(steps + (between ? 1 : 0)));
 }
 
 void TimePicker::turned(int steps)
 {
-    step(_minutes, steps);
+    step(_part, steps);
 }
 
 bool TimePicker::next_part()
 {
-    if (!_minutes && can(true)) {
-        _minutes = true;
+    if (const int next = first_from(_part + 1); next < parts()) {
+        _part = next;
         return true;
     }
     return false;
 }
 
+static int time_gap(const Theme &theme, int parts) { return theme.metrics.tiny ? (parts > 2 ? 4 : 6) : theme.px(18); }
+
+// Beside the last wheel, for AM and PM
+static int half_room(const Theme &theme) { return LV_MAX(text_width(theme.fonts.small, word("am")), text_width(theme.fonts.small, word("pm"))) + (theme.metrics.tiny ? 4 : theme.px(28)); }
+
+// Three have less beside their digits where the screen is too narrow for them
+int TimePicker::each() const
+{
+    const Theme &t = theme();
+    const int digits = text_width(t.fonts.title, "00"), wide = digits + (t.metrics.tiny ? 8 : t.px(52));
+    if (parts() < 3) {
+        return wide;
+    }
+    const int room = t.metrics.column() - 2 * time_gap(t, 3) - (_options.twelve ? half_room(t) : 0);
+    return LV_CLAMP(digits, room / 3, wide);
+}
+
 Extent TimePicker::measure(int)
 {
     const Theme &t = theme();
-    const int each = text_width(t.fonts.title, "00") + (t.metrics.tiny ? 8 : t.px(52));
-    return {2 * each + (t.metrics.tiny ? 6 : t.px(18)) + (_options.twelve ? LV_MAX(text_width(t.fonts.small, word("am")), text_width(t.fonts.small, word("pm"))) + (t.metrics.tiny ? 4 : t.px(28)) : 0), 3 * wheel_pitch(t)};
+    return {parts() * each() + (parts() - 1) * time_gap(t, parts()) + (_options.twelve ? half_room(t) : 0), 3 * wheel_pitch(t)};
 }
 
-Box TimePicker::column(bool minutes) const
+Box TimePicker::column(int part) const
 {
-    const int each = text_width(theme().fonts.title, "00") + (theme().metrics.tiny ? 8 : theme().px(52)), gap = theme().metrics.tiny ? 6 : theme().px(18);
-    return {minutes ? each + gap : 0, 0, each, bounds().h};
+    return {part * (each() + time_gap(theme(), parts())), 0, each(), bounds().h};
+}
+
+int TimePicker::part_at(int x) const
+{
+    int part = Hour;
+    while (part + 1 < parts() && x >= column(part + 1).x - theme().px(9)) {
+        part++;
+    }
+    return part;
 }
 
 std::optional<Component::PartMark> TimePicker::part_mark(const std::string &part) const
 {
-    if (part != "hour" && part != "minute") {
-        return {};
+    for (int i = 0; i < parts(); i++) {
+        if (part == name_of(i)) {
+            const int high = wheel_pitch(theme());
+            const Box box = column(i);
+            return PartMark{{box.x, bounds().cy() - high / 2, box.w, high}, LV_MIN(theme().control_radius(high), theme().px(24))};
+        }
     }
-    const int high = wheel_pitch(theme());
-    const Box box = column(part == "minute");
-    return PartMark{{box.x, bounds().cy() - high / 2, box.w, high}, LV_MIN(theme().control_radius(high), theme().px(24))};
+    return {};
 }
 
 void TimePicker::paint(Painter &p)
@@ -312,23 +378,26 @@ void TimePicker::paint(Painter &p)
     const Theme &t = theme();
     const int high = wheel_pitch(t), middle = bounds().cy();
     const auto two = [](int value) { return (value < 10 ? "0" : "") + std::to_string(value); };
-    for (const bool minutes : {false, true}) {
-        const Box box = column(minutes), window = {box.x, middle - high / 2, box.w, high};
-        paint_part(p, can(minutes), box, [&] {
-        paint_window(p, window, behind());
-        if (held() && minutes == _minutes) {
-            p.frame(window, LV_MIN(t.control_radius(high), t.px(24)), t.colors().focus, t.metrics.tiny ? 1 : t.px(3));
-        }
-        const auto item = [&](int i) { return minutes ? two(i * _options.step) : _options.twelve ? std::to_string(around(i + 11, 12) + 1) : two(i); };
-        paint_wheel(p, box, (minutes ? _minutes_at : _hours_at).now(), minutes ? 60 / _options.step : 24, true, item, Align::Center, behind());
+    for (int part = 0; part < parts(); part++) {
+        const Box box = column(part), window = {box.x, middle - high / 2, box.w, high};
+        paint_part(p, can(part), box, [&] {
+            paint_window(p, window, behind());
+            if (held() && part == _part) {
+                p.frame(window, LV_MIN(t.control_radius(high), t.px(24)), t.colors().focus, t.metrics.tiny ? 1 : t.px(3));
+            }
+            const auto item = [&](int i) { return part == Minute ? two(i * _options.step) : part == Hour && _options.twelve ? std::to_string(around(i + 11, 12) + 1) : two(i); };
+            paint_wheel(p, box, at(part).now(), rows(part), true, item, Align::Center, behind());
         });
     }
-    const int dot = t.metrics.tiny ? 1 : t.px(4), x = (column(false).right() + column(true).x) / 2;
-    for (const int off : {-1, 1}) {
-        p.disc(x, middle + off * t.fonts.title.cap / 3, dot, t.colors().background.on);
+    const int dot = t.metrics.tiny ? 1 : t.px(4);
+    for (int part = 0; part + 1 < parts(); part++) {
+        const int x = (column(part).right() + column(part + 1).x) / 2;
+        for (const int off : {-1, 1}) {
+            p.disc(x, middle + off * t.fonts.title.cap / 3, dot, t.colors().background.on);
+        }
     }
     if (_options.twelve) {
-        const int left = column(true).right();
+        const int left = column(parts() - 1).right();
         p.text(t.fonts.small, word(_hour < 12 ? "am" : "pm"), {left, 0, bounds().w - left, bounds().h}, Align::Right, readable(t.colors().muted, behind()));
     }
 }
@@ -336,26 +405,25 @@ void TimePicker::paint(Painter &p)
 bool TimePicker::touch(const Touch &touch)
 {
     if (touch.phase == Touch::Down) {
-        const bool minutes = touch.x >= column(true).x - theme().px(9);
-        _drag.down((minutes ? _minutes_at : _hours_at).now());
+        _drag.down(at(part_at(touch.x)).now());
     } else if (touch.phase == Touch::Drag && (taken_before() || LV_ABS(touch.dy) >= LV_ABS(touch.dx))) {
-        const bool minutes = touch.x - touch.dx >= column(true).x - theme().px(9);
-        if (!can(minutes)) {
+        const int part = part_at(touch.x - touch.dx);
+        if (!can(part)) {
             return false;
         }
         if (!take_dial(0, true)) {
             return true;
         }
-        _minutes = minutes;
-        finger_has(minutes);
-        const int count = minutes ? 60 / _options.step : 24;
-        (minutes ? _minutes_at : _hours_at).jump(_drag.to(touch.dy, wheel_pitch(theme()), count, true));
+        _part = part;
+        finger_has(part);
+        at(part).jump(_drag.to(touch.dy, wheel_pitch(theme()), rows(part), true));
         return true;
-    } else if (touch.phase == Touch::Up && has_finger(_minutes)) {
-        put(_minutes, nearest_row((_minutes ? _minutes_at : _hours_at).now(), 0, true));
+    } else if (touch.phase == Touch::Up && has_finger(_part)) {
+        put(_part, nearest_row(at(_part).now(), 0, true));
     } else if (touch.phase == Touch::Cancel) {          // Something came between: it is what it was
-        _hours_at.go(nearest_turn(_hours_at.now(), _hour, 24), theme().normal());
-        _minutes_at.go(nearest_turn(_minutes_at.now(), _minute, 60 / _options.step), theme().normal());
+        for (int part = 0; part < parts(); part++) {
+            at(part).go(nearest_turn(at(part).now(), row(part), rows(part)), theme().normal());
+        }
     }
     return false;
 }
@@ -366,11 +434,11 @@ void TimePicker::tapped(int x, int y)
     if (!has_dial()) {
         return;
     }
-    const bool minutes = x >= column(true).x - theme().px(9);
-    if (!can(minutes)) {
+    const int part = part_at(x);
+    if (!can(part)) {
         return;
     }
-    _minutes = minutes;
+    _part = part;
     invalidate();
     const int rows = to_whole(static_cast<float>(y - bounds().cy()) / static_cast<float>(wheel_pitch(theme())));
     if (rows) {
@@ -380,33 +448,36 @@ void TimePicker::tapped(int x, int y)
 
 void TimePicker::describe(std::vector<Affordance> &to) const
 {
-    for (const bool minutes : {false, true}) {
+    static const char *const alone[] = {"hours", "minutes", "seconds"}, *const beside[] = {"part_hours", "part_minutes", "part_seconds"};
+    for (int part = 0; part < parts(); part++) {
         Affordance one = about(Kind::Range);
-        one.id += minutes ? "-minute" : "-hour";
-        one.label = one.label.empty() ? word(minutes ? "minutes" : "hours") : word("label_and_part", {{"label", one.label}, {"part", word(minutes ? "part_minutes" : "part_hours")}});
-        one.value = static_cast<float>(minutes ? minute() : hour());
-        one.max = static_cast<float>(minutes ? LV_MAX(60 / _options.step * _options.step - _options.step, _exact) : 23);
-        one.step = static_cast<float>(minutes ? _options.step : 1);
-        say_off(one, minutes ? "minute" : "hour");
+        const std::string name = name_of(part);
+        one.id += "-" + name;
+        one.label = one.label.empty() ? heard_name(name, word(alone[part])) : word("label_and_part", {{"label", one.label}, {"part", heard_name(name, word(beside[part]))}});
+        one.value = static_cast<float>(part == Hour ? hour() : part == Minute ? minute() : row(Second));
+        one.max = static_cast<float>(part == Hour ? 23 : part == Minute ? LV_MAX(60 / _options.step * _options.step - _options.step, _exact) : 59);
+        one.step = static_cast<float>(part == Minute ? _options.step : 1);
+        say_off(one, name);
         to.push_back(std::move(one));
     }
 }
 
 Result TimePicker::perform(const std::string &which, const Operation &operation)
 {
-    const bool minutes = which == id() + "-minute";
+    const int part = which == id() + "-minute" ? Minute : which == id() + "-second" ? Second : Hour;
     if (operation.op == Op::Nudge) {
-        const int before = minutes ? _exact : _hour;
-        step(minutes, operation.delta % (minutes ? 60 / _options.step : 24));
-        return (minutes ? _exact : _hour) == before ? Result::NoEffect : Result::Done;
+        const auto now = [&] { return part == Minute ? _exact : row(part); };
+        const int before = now();
+        step(part, operation.delta % rows(part));
+        return now() == before ? Result::NoEffect : Result::Done;
     }
     if (operation.op != Op::Set) {
         return Result::Unsupported;
     }
-    if (!operation.option.empty() || !(operation.value >= 0 && operation.value < (minutes ? 60 : 24))) {
+    if (!operation.option.empty() || !(operation.value >= 0 && operation.value < (part == Hour ? 24 : 60))) {
         return Result::BadArguments;
     }
-    put(minutes, floorf(operation.value / static_cast<float>(minutes ? _options.step : 1)));
+    put(part, floorf(operation.value / static_cast<float>(part == Minute ? _options.step : 1)));
     return Result::Done;
 }
 
@@ -877,14 +948,14 @@ void ColorPicker::paint_words(Painter &p, Box box)
     const uint32_t ink = bit ? 0xFFFFFF : colour::ink_on(colour::over(rgba(), 0xCCCCCC));
     const What what = part_at(_part);
     const std::string number = std::to_string(value_of(what)) + (what == What::Hue ? "\xC2\xB0" : "%");
-    const std::string first = held() ? word(word_of(what)) : label(), second = held() ? number : bit ? color_words(rgba()) : "";
+    const std::string first = held() ? written_of(what) : label(), second = held() ? number : bit ? color_words(rgba()) : "";
     if (second.empty()) {
         write_whole(p, first, box, ink);
         return;
     }
     // The number goes before the name of what it is of
     const Face &face = held() && text_width(t.fonts.text, second) <= box.w ? t.fonts.text : t.fonts.small;
-    const bool both = text_width(t.fonts.small, first) <= box.w && text_width(face, second) <= box.w;
+    const bool both = !(held() && first.empty()) && text_width(t.fonts.small, first) <= box.w && text_width(face, second) <= box.w;
     if (both) {
         p.text(t.fonts.small, first, {box.x, box.y, box.w, box.h / 2}, Align::Center, ink);
     }
@@ -983,7 +1054,8 @@ void ColorPicker::paint_areas(Painter &p)
             paint_part(p, can(what), {box.right(), top, all.right() - box.right(), row}, [&] { p.text(t.fonts.small, std::to_string(value_of(what)), {box.right(), all.y, bounds().w - box.right() - (tiny ? 1 : t.px(12)), all.h}, Align::Right, ink); });
         }
     }
-    const std::string number = holds && is_square() ? (tiny ? letter_of(held_part) : word(word_of(held_part))) + " " + std::to_string(value_of(held_part)) + unit(held_part) : color_words(rgba());
+    const std::string called = tiny ? letter_of(held_part) : written_of(held_part);
+    const std::string number = holds && is_square() ? called + (called.empty() ? "" : " ") + std::to_string(value_of(held_part)) + unit(held_part) : color_words(rgba());
     if (is_square()) {
         const Box square = area(What::Third);
         if (tiny) {
@@ -1126,7 +1198,7 @@ void ColorPicker::describe(std::vector<Affordance> &to) const
         const std::string name = word_of(what);
         one.id += "-" + name_of(what);
         say_off(one, name_of(what));
-        one.label = one.label.empty() ? word(name) : word("label_and_part", {{"label", one.label}, {"part", word("part_" + name)}});
+        one.label = one.label.empty() ? heard_name(name_of(what), word(name)) : word("label_and_part", {{"label", one.label}, {"part", heard_name(name_of(what), word("part_" + name))}});
         one.value = static_cast<float>(value_of(what));
         one.max = what == What::Hue ? 359 : 100;
         one.unit = what == What::Hue ? "\xC2\xB0" : "%";
@@ -1236,8 +1308,24 @@ void Calendar::set(const Date &date)
 void Calendar::put(const Date &date)
 {
     if (!(date == _options.date)) {
+        _by_hand = true;
         set(date);
+        _by_hand = false;
         call(_options.on_change, date);
+    }
+}
+
+void Calendar::say_done()
+{
+    const Busy busy(*this);
+    _begun.at(dates::text(_options.date));
+    call(_options.on_done, _options.date);
+}
+
+void Calendar::gone_from()
+{
+    if (can_be_used() && _begun.other()) {
+        say_done();
     }
 }
 
@@ -1391,7 +1479,11 @@ Result Calendar::perform(const std::string &, const Operation &operation)
     }
     for (int day = 1; day <= days_in(date.year, date.month) && !operation.option.empty(); day++) {
         if (date_id({date.year, date.month, day}) == operation.option) {
+            const Ref<Calendar> self(this);
             put({date.year, date.month, day});
+            if (self) {
+                say_done();
+            }
             return Result::Done;
         }
     }

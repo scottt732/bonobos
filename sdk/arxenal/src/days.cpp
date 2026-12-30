@@ -186,7 +186,7 @@ void Weekdays::paint(Painter &p)
         look.deep = false;
         paint_part(p, can_use(i), stop_box(i), [&] {
             const Box box = p.box(stop_box(i), stop_radius(0), look);
-            p.text(face, word(std::string(DAYS[day]) + "_letter"), box, Align::Center, look.ink);
+            p.text(face, letter_for(DAYS[day], word(std::string(DAYS[day]) + "_letter")), box, Align::Center, look.ink);
         });
     }
 }
@@ -198,7 +198,7 @@ void Weekdays::describe(std::vector<Affordance> &to) const
         const int day = day_at(i);
         Affordance one = about(Kind::Toggle);
         one.id += std::string("-") + DAYS[day];
-        one.label = label().empty() ? word(DAYS[day]) : word("label_and_part", {{"label", label()}, {"part", word(DAYS[day])}});
+        one.label = label().empty() ? heard_name(DAYS[day], word(DAYS[day])) : word("label_and_part", {{"label", label()}, {"part", heard_name(DAYS[day], word(DAYS[day]))}});
         one.on = _on[static_cast<size_t>(day)];
         say_off(one, DAYS[day]);
         to.push_back(std::move(one));
@@ -266,11 +266,26 @@ bool DatePicker::set_value(const std::string &text)
     return true;
 }
 
+std::string DatePicker::label_of(char part) const
+{
+    const std::string what = word(part == 'd' ? "part_day" : part == 'm' ? "part_month" : "part_year");
+    return label().empty() ? sentence(what) : word("label_and_part", {{"label", label()}, {"part", what}});
+}
+
+void DatePicker::parts_renamed()
+{
+    for (size_t i = 0; i < 3; i++) {
+        if (_wheels[i]) {
+            _wheels[i]->set_label(label_of(dates::parts_of(_options.order)[i]));
+        }
+    }
+}
+
 Ref<Wheel> DatePicker::wheel_for(char part)
 {
-    const char *name = part == 'd' ? "-day" : part == 'm' ? "-month" : "-year", *what = part == 'd' ? "part_day" : part == 'm' ? "part_month" : "part_year";
+    const char *name = part == 'd' ? "-day" : part == 'm' ? "-month" : "-year";
     WheelOptions options;
-    options.label = label().empty() ? sentence(word(what)) : word("label_and_part", {{"label", label()}, {"part", word(what)}});
+    options.label = label_of(part);
     options.id = id() + name;
     options.count = part == 'd' ? days_in(_date.is.year, _date.is.month) : part == 'm' ? 12 : _last.year - _first.year + 1;
     options.item = [this, part](int i) { return part == 'm' && _names ? word(MONTHS[i]) : std::to_string(least(part) + i); };
@@ -319,9 +334,20 @@ void DatePicker::turned_to(char part, int value)
         _date.set(_date.is < _first ? _first : _last);
         _date.wanted = part == 'd' ? _date.wanted : wanted;
     }
+    _by_hand = true;
     show();
+    _by_hand = false;
     if (_date.is != before) {
         call(_options.on_change, this->value());
+    }
+}
+
+void DatePicker::gone_from()
+{
+    if (can_be_used() && _begun.other()) {
+        const Busy busy(*this);
+        _begun.at(value());
+        call(_options.on_done, value());
     }
 }
 
@@ -398,8 +424,13 @@ Result DatePicker::perform(const std::string &, const Operation &operation)
     if (!set_value(operation.option)) {
         return Result::BadArguments;
     }
+    const Ref<DatePicker> self(this);
     if (value() != before) {
         call(_options.on_change, value());
+    }
+    if (self) {
+        _begun.at(value());
+        call(_options.on_done, value());
     }
     return Result::Done;
 }

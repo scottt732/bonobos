@@ -17,6 +17,7 @@ struct ColorFieldOptions {
     bool alpha = false;                         // Eight digits instead of six, and a swatch that shows what is behind
     int width = FILL;
     std::function<void(const std::string &text, uint32_t rgba)> on_change{};
+    std::function<void(const std::string &text, uint32_t rgba)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -40,6 +41,9 @@ public:
     int stops() const override { return _options.alpha ? 8 : 6; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value(), _rgba); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -157,6 +161,7 @@ struct ChannelsOptions {
     std::vector<DisabledPart> disabled_parts{};         // "red", "green", "blue", or "hue", "saturation", "light", "value", and "alpha"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -276,6 +281,7 @@ struct ColorWellOptions {
     ColorLayout layout = ColorLayout::Square;   // Of the picker
     int width = FILL;
     std::function<void(const std::string &text, uint32_t rgba)> on_change{};
+    std::function<void(const std::string &text, uint32_t rgba)> on_done{};              // Its picker was closed with another colour in it, or somebody gave one as text
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -304,6 +310,10 @@ protected:
 
 private:
     void picked(uint32_t rgba);
+    void closed();                              // Its picker is
+    void changed() override { Component::changed(); _begun.is(value(), _by_hand); }
+    Begun _begun;
+    bool _by_hand = false;
     ColorWellOptions _options;
     uint32_t _rgba = 0x000000FF;
     Ref<ColorPicker> _picker;

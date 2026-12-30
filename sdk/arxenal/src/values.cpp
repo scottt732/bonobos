@@ -878,7 +878,8 @@ void RangeSlider::describe(std::vector<Affordance> &to) const
     for (const bool second : {false, true}) {
         Affordance one = about(Kind::Range);
         one.id += second ? "-high" : "-low";
-        one.label = word(second ? "to" : "from", {{"label", one.label.empty() ? word("value") : one.label}});
+        const std::string own = heard_name(second ? "high" : "low", {}), all = one.label.empty() ? word("value") : one.label;
+        one.label = own.empty() ? word(second ? "to" : "from", {{"label", all}}) : word("label_and_part", {{"label", all}, {"part", own}});
         one.value = second ? _options.high : _options.low;
         one.min = second ? _options.low : _options.min;
         one.max = second ? _options.max : _options.high;
@@ -1037,11 +1038,12 @@ float Dial::at(int x, int y) const
     return LV_CLAMP(0.0f, angle / ARC_SWEEP, 1.0f);
 }
 
-// Its ring, all the way around: the gap below belongs to it, as a finger that goes along it does. An endless one is a knob, and so all of its circle
+// Its ring to its edge, all the way around: the gap below belongs to it, as a finger that goes along it does. An endless one is a knob, and so all of its circle.
+// at() goes a little further, for a finger that misses the ring where nothing else could be meant. Here something else is
 bool Dial::is_drawn(int x, int y) const
 {
     const float middle = static_cast<float>(bounds().w) / 2, dx = static_cast<float>(x) - middle, dy = static_cast<float>(y) - middle;
-    return _options.endless ? dx * dx + dy * dy <= middle * middle : !std::isnan(at(x, y));
+    return dx * dx + dy * dy <= middle * middle && (_options.endless || !std::isnan(at(x, y)));
 }
 
 // Half of how wide the knob in the ring is. The marks and their words are around it

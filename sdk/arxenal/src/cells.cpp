@@ -205,13 +205,14 @@ void Celled::describe_one(std::vector<Affordance> &to, int index, const std::str
     const State &is = _cells[static_cast<size_t>(index)];
     Affordance one = about(Kind::Toggle);
     one.id = id;
-    one.label = label;
+    const std::string own = heard_name("on", {});           // The kit has no word for it: it is what the whole is called
+    one.label = own.empty() ? label : word("label_and_part", {{"label", label}, {"part", own}});
     one.on = is.on;
     one.held = is_held(index);
     to.push_back(std::move(one));
     one = about(Kind::Range);
     one.id = amount_id;
-    one.label = word("label_and_part", {{"label", label}, {"part", word("part_amount")}});
+    one.label = word("label_and_part", {{"label", label}, {"part", heard_name("amount", word("part_amount"))}});
     one.value = is.amount;
     one.min = _way.min(), one.max = 1, one.step = _amounts.step, one.marks = _way.marks();
     if (_amounts.reset_to) {
@@ -472,13 +473,16 @@ std::vector<GridCell> CellGrid::cells() const
     return all;
 }
 
+// One that is named twice is what is said of it first, as everywhere: what a person changes in it is kept there, too
 void CellGrid::set_cells(const std::vector<GridCell> &cells)
 {
     const int down = held_by_hand();
     const float amount = down >= 0 ? _cells[static_cast<size_t>(down)].amount : 0;
     std::fill(_cells.begin(), _cells.end(), State());
+    std::vector<bool> said(_cells.size());
     for (const GridCell &one : cells) {
-        if (const int at = find(one.row, one.column); at >= 0) {
+        if (const int at = find(one.row, one.column); at >= 0 && !said[static_cast<size_t>(at)]) {
+            said[static_cast<size_t>(at)] = true;
             _cells[static_cast<size_t>(at)] = {one.on, fit(one.amount), one.held, one.color};
         }
     }

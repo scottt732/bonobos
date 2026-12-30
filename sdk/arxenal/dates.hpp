@@ -71,6 +71,7 @@ Parts split(int seconds, bool days);
 int together(const Parts &parts);
 std::string text(int seconds, bool days, bool with_seconds);        // 1:30:00, or 2:01:30:00 with days, or 1:30 without seconds
 bool parse(const std::string &text, bool days, bool with_seconds, int &to);
+bool of_value(const std::string &text, int &to);                    // 1:30:00 with as many hours as it takes, up to 2399: how one goes from a program to another. text(seconds, false, true) writes it
 // What a clock shows: 3:20, 1:03:20, and with tenths 3:20.5. Rounded up it is over only when it is over
 std::string shown(int64_t ms, bool tenths, bool up);
 

@@ -471,7 +471,7 @@ void Channels::put(int track, int value)
 
 std::string Channels::letter_of(int track) const
 {
-    return word(std::string(word_of(track)) + "_letter");
+    return letter_for(part_name(track), word(std::string(word_of(track)) + "_letter"));
 }
 
 // The id of its word
@@ -520,7 +520,7 @@ void Channels::describe(std::vector<Affordance> &to) const
         const std::string name = word_of(i);
         one.id += "-" + part_name(i);
         say_off(one, part_name(i));
-        one.label = word("label_and_part", {{"label", one.label.empty() ? word("color") : one.label}, {"part", word("part_" + name)}});
+        one.label = word("label_and_part", {{"label", one.label.empty() ? word("color") : one.label}, {"part", heard_name(part_name(i), word("part_" + name))}});
         one.value = static_cast<float>(value_of(i));
         one.max = static_cast<float>(most_of(i));
         one.unit = i == 3 || (i && _options.space != ColorSpace::Rgb) ? "%" : circles(i) ? "\xC2\xB0" : "";
@@ -837,8 +837,20 @@ void ColorWell::picked(uint32_t rgba)
     if (rgba != _rgba) {
         _rgba = rgba;
         invalidate();
+        _by_hand = true;
         changed();
+        _by_hand = false;
         call(_options.on_change, value(), _rgba);
+    }
+}
+
+// Whoever closed it: what a person set there is what they want by then
+void ColorWell::closed()
+{
+    if (can_be_used() && _begun.other()) {
+        const Busy busy(*this);
+        _begun.at(value());
+        call(_options.on_done, value(), _rgba);
     }
 }
 
@@ -855,6 +867,12 @@ void ColorWell::open()
     if (!over || !obj()) {
         return;                     // What it covers has let go, and that took all of this away
     }
+    _begun.at(value());
+    over->on_closed([self] {
+        if (self) {
+            self->closed();
+        }
+    });
     ColorOptions options;
     options.label = _options.layout == ColorLayout::Sliders ? label() : "";
     options.id = id() + "-picker";
@@ -923,8 +941,13 @@ Result ColorWell::perform(const std::string &, const Operation &operation)
         if (!set_value(operation.option)) {
             return Result::BadArguments;
         }
+        const Ref<ColorWell> self(this);
         if (_rgba != before) {
             call(_options.on_change, value(), _rgba);
+        }
+        if (self) {
+            _begun.at(value());
+            call(_options.on_done, value(), _rgba);
         }
         return Result::Done;
     }

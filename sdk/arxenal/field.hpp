@@ -25,6 +25,8 @@ public:
     // Taken whole or not at all, without the spaces around it. If it isn't a value nothing changes and nothing is called back, and refused()
     // says why, across from the label too, until something else happens here: a letter, a turn, another value, or the focus goes elsewhere
     virtual void paste(const std::string &text);
+    // Enter on that keyboard: a person is done with it. Told if what is in it will do, whether or not it is another, and what is held lets go. For those with an `on_done`. For the others, and while nothing is held, Enter is a press: Stage::enter()
+    bool enter_key() override;
     Reason refused() const override { return _refused; }
     std::string aside_words() const;                                // Across from its label: what is wrong, what it is elsewhere, or what follows from it
     // What a form knows about it, besides what it knows about everything with a value. Doesn't call back
@@ -38,6 +40,8 @@ public:
     bool lets_go_by_itself() const override { return false; }       // Someone may be reading it off a box
     void taken() override;
     void left() override { forgive(); }
+    void come_to() override { _begun.at(in_it()); }
+    void gone_from() override;                                      // Done with, if a person changed it and it will do
     void stop_reached(int) override { typed_anew(); forgive(); }
     bool marks_focus() const override { return true; }
     bool typed_into() const override { return true; }
@@ -60,6 +64,27 @@ protected:
     virtual void change(int part, int steps, int place) = 0;        // From a person. `place`: a digit of it, or -1 for all
     virtual bool take(const std::string &text) = 0;                 // From a person, all at once. False, and nothing changed, if invalid
     virtual std::string said() const { return {}; }                 // For others
+    // For one that says when somebody is done with it: what is in it, as text, and that it calls back with that. Without these two nobody is told
+    virtual bool ends() const { return false; }
+    virtual std::string in_it() const { return {}; }
+    virtual void tell_done() {}
+    virtual void say_done();
+    // While this is there what changes is changed by a person here, or by somebody else in their place, and not by the app
+    class ByHand {
+    public:
+        explicit ByHand(Field &field) : _field(&field) { field._by_hand++; }
+        ~ByHand()
+        {
+            if (_field) {
+                _field->_by_hand--;
+            }
+        }
+        ByHand(const ByHand &) = delete;
+        ByHand &operator=(const ByHand &) = delete;
+
+    private:
+        Ref<Field> _field;
+    };
     virtual std::string note() const { return {}; }                 // Across from the label
     virtual bool has_note() const { return false; }                 // There may be one, so it gets its room
     virtual bool breaks() const { return false; }                   // Into more than one row
@@ -87,7 +112,12 @@ protected:
     static std::string without_spaces(const std::string &text);     // Those around it
     void refuse(Reason why);                                        // What was pasted
     void forgive();
-    void changed() override { Component::changed(); forgive(); }
+    void changed() override
+    {
+        Component::changed();
+        forgive();
+        _begun.is(in_it(), _by_hand > 0);
+    }
     void go_to(int part);                                           // Holds another one
     static Typed typed_number(const std::string &run, int most, int &to);       // Full once no digit fits after it
     static Typed typed_hex(const std::string &run, int digits, int &to);
@@ -99,6 +129,7 @@ protected:
     int dialed() const;                                             // The part that the dial is on
     void say(Affordance &one) const;                                // What a form knows about it
     void describe_number(std::vector<Affordance> &to, int value, int min, int max, const std::string &now) const;
+    Result take_whole_text(const std::string &text);
     Result perform_number(const Operation &operation, int value, int min, int max);
 
     Extent measure(int width) override;
@@ -133,6 +164,8 @@ private:
     std::string _run, _typed;           // Into this part, and all of it whatever became of it
     Reason _refused{};
     bool _cleared = false;              // There is nothing in this part to take away any more
+    Begun _begun;
+    int _by_hand = 0;
 };
 
 template <class T, class Options> Ref<T> make_field(lv_obj_t *parent, Options options)

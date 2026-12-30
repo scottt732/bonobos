@@ -80,6 +80,7 @@ struct Node {
     Set set{};
     std::vector<Node> of{};
     int least = 0, most = 0;
+    int parts = 1;                          // Of a letter or a class, as many as are written: what looking at it counts
 };
 
 // Reads it into a tree. Once something is wrong nothing goes on
@@ -182,10 +183,11 @@ private:
         }
         return all;
     }
-    static void letter(Node &to, Set set)
+    static void letter(Node &to, Set set, int parts = 1)
     {
         to.is = Node::Letter;
         to.set = std::move(set);
+        to.parts = parts;
     }
     void single(Node &to, bool ahead, int depth)
     {
@@ -203,7 +205,12 @@ private:
         case '.': letter(to, all_but(LINE_ENDS)); break;
         case '^': to.is = Node::Start; break;
         case '$': to.is = Node::End; break;
-        case '[': letter(to, set()); break;
+        case '[': {
+            int parts = 0;
+            Set all = set(parts);
+            letter(to, std::move(all), parts);
+            break;
+        }
         case '\\':
             if (take("b")) {
                 to.is = Node::Edge;
@@ -287,7 +294,7 @@ private:
         }
         return all;
     }
-    Set set()
+    Set set(int &parts)
     {
         const bool none = take("^");
         Set all;
@@ -301,6 +308,7 @@ private:
         while (!_bad && !take("]")) {
             Code from, to;
             const Set first = one(from);
+            parts++;                                    // A letter, a range or one such as \d, whatever lies in another
             if (now() == '-' && now(1) != ']') {
                 next();
                 one(to);
@@ -330,11 +338,12 @@ struct Step {
     Node::Is place = Node::Start;
     uint16_t to = 0, other = 0;             // `other`: of Both the second way, of Ahead the one that it is
     const Set *set = nullptr;
+    int parts = 0;
 };
 
 // The steps through a text. `back`: from its end to its beginning, which is how what looks ahead is found
 struct Steps {
-    std::vector<Step> all{{}};              // The first is the end of it
+    std::vector<Step> all{Step()};              // The first is the end of it
     int start = 0;
     bool back = false;
     std::vector<Steps> ahead{};
@@ -350,7 +359,7 @@ public:
             return to;
         }
         switch (node.is) {
-        case Node::Letter: return add(in, {Step::Letter, {}, static_cast<uint16_t>(to), 0, &node.set});
+        case Node::Letter: return add(in, {Step::Letter, {}, static_cast<uint16_t>(to), 0, &node.set, node.parts});
         case Node::All:
             for (size_t i = 0; i < node.of.size() && to >= 0; i++) {
                 to = lay(in, in.back ? node.of[i] : node.of[node.of.size() - 1 - i], to);
@@ -360,7 +369,7 @@ public:
             int all = -1;
             for (const Node &one : node.of) {
                 const int first = lay(in, one, to);
-                all = first < 0 ? -1 : all < 0 ? first : add(in, {Step::Both, {}, static_cast<uint16_t>(all), static_cast<uint16_t>(first), nullptr});
+                all = first < 0 ? -1 : all < 0 ? first : add(in, {Step::Both, {}, static_cast<uint16_t>(all), static_cast<uint16_t>(first)});
                 if (all < 0) {
                     return -1;
                 }
@@ -371,7 +380,7 @@ public:
             const Node &one = node.of[0];
             const int end = to;
             if (node.most == EVER) {
-                const int around = add(in, {Step::Both, {}, 0, static_cast<uint16_t>(to), nullptr});
+                const int around = add(in, {Step::Both, {}, 0, static_cast<uint16_t>(to)});
                 const int first = around < 0 ? -1 : lay(in, one, around);
                 if (first < 0) {
                     return -1;
@@ -381,7 +390,7 @@ public:
             }
             for (int i = node.least; i < node.most && to >= 0; i++) {
                 const int first = lay(in, one, to);
-                to = first < 0 ? -1 : add(in, {Step::Both, {}, static_cast<uint16_t>(first), static_cast<uint16_t>(end), nullptr});
+                to = first < 0 ? -1 : add(in, {Step::Both, {}, static_cast<uint16_t>(first), static_cast<uint16_t>(end)});
             }
             for (int i = 0; i < node.least && to >= 0; i++) {
                 to = lay(in, one, to);
@@ -401,9 +410,9 @@ public:
                 in.ahead.push_back(std::move(inside));
                 one = _ahead.emplace(&node, static_cast<uint16_t>(in.ahead.size() - 1)).first;
             }
-            return add(in, {node.is == Node::Ahead ? Step::Ahead : Step::NotAhead, {}, static_cast<uint16_t>(to), one->second, nullptr});
+            return add(in, {node.is == Node::Ahead ? Step::Ahead : Step::NotAhead, {}, static_cast<uint16_t>(to), one->second, nullptr, 0});
         }
-        default: return add(in, {Step::Place, node.is, static_cast<uint16_t>(to), 0, nullptr});
+        default: return add(in, {Step::Place, node.is, static_cast<uint16_t>(to)});
         }
     }
 
@@ -436,7 +445,7 @@ public:
         std::vector<uint16_t> now, next;
         std::vector<uint32_t> seen(steps.all.size(), 0);
         bool any = false;
-        for (size_t n = 0; n <= last && _work > 0; n++) {
+        for (size_t n = 0; n <= last && _work >= 0; n++) {
             const size_t place = steps.back ? last - n : n;
             const uint32_t round = static_cast<uint32_t>(n) + 1;
             std::vector<uint16_t> open = std::move(next);
@@ -479,7 +488,7 @@ public:
             if (n < last) {
                 const Code letter = _text[steps.back ? place - 1 : place];
                 for (const uint16_t at : now) {
-                    _work -= static_cast<int64_t>(steps.all[at].set->size());           // All that it has, whether the letter is among the first or not
+                    _work -= steps.all[at].parts;           // All that it has, whether the letter is among the first or not, and also if the same class was asked about this letter before
                     if (has(*steps.all[at].set, letter)) {
                         next.push_back(steps.all[at].to);
                     }
@@ -518,10 +527,11 @@ Match look_for(const std::string &pattern, const std::string &text, int64_t &wor
         return Match::BadPattern;
     }
     const std::vector<Code> letters = codes_of(text);
-    const int64_t before = left -= count;
+    const int64_t there = left;
+    left -= count;
     const bool found = Run(letters, left).found(steps, nullptr);
-    work -= before - left + count;
-    return left <= 0 ? Match::TooMuch : found ? Match::Found : Match::Not;
+    work -= there - std::max<int64_t>(left, 0);         // One that goes beyond takes all that there was for it, and no more
+    return left < 0 ? Match::TooMuch : found ? Match::Found : Match::Not;
 }
 
 } // namespace arx::a2ui

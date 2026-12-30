@@ -32,6 +32,7 @@ struct TransportOptions {
     std::vector<DisabledPart> disabled_parts{};     // "previous", "play", "next", "stop", "record", "loop", "metronome", "tempo", "loop-from", "loop-to"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
 };
@@ -69,6 +70,8 @@ protected:
 private:
     enum Role : uint8_t { Previous, Play, Next, Stop, Record, Loop, Metronome, Tempo, Tap, LoopFrom, LoopTo };
     int part_for(Role role) const;                  // -1 if it isn't there
+    std::string label_of(Role role) const;          // What others call it
+    void parts_renamed() override;
     void say(Role role, bool &is, bool on);
     musical::Signature signature() const { return {_options.beats, _options.beat_unit}; }
     std::string place_text(int ticks, bool all) const;      // "3.2.120"

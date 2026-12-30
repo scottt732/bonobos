@@ -49,6 +49,7 @@ struct WeekdaysOptions {
     std::vector<DisabledPart> disabled_parts{};         // "monday" to "sunday"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -93,6 +94,7 @@ struct DatePickerOptions {
     int rows = 3;                           // In view
     int width = FILL;
     std::function<void(const std::string &date)> on_change{};
+    std::function<void(const std::string &date)> on_done{};     // A person changed it and went elsewhere, or somebody gave a whole date
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -116,10 +118,15 @@ protected:
     void paint(Painter &p) override;
     void restyled() override;
     void enabled_changed() override;
+    void parts_renamed() override;
     int reach() const override { return 0; }
+    void changed() override { Component::changed(); _begun.is(value(), _by_hand); }
+    void come_to() override { _begun.at(value()); }
+    void gone_from() override;
 
 private:
     Ref<Wheel> wheel_for(char part);
+    std::string label_of(char part) const;  // Of its wheel
     int least(char part) const { return part == 'y' ? _first.year : 1; }
     void turned_to(char part, int value);   // By a person
     void show();
@@ -128,7 +135,8 @@ private:
     dates::Setting _date;
     Date _first, _last;
     std::array<Ref<Wheel>, 3> _wheels;      // In their order here
-    bool _showing = false, _names = true;
+    bool _showing = false, _names = true, _by_hand = false;
+    Begun _begun;
 };
 Ref<DatePicker> date_picker(lv_obj_t *parent, DatePickerOptions options);
 

@@ -670,7 +670,7 @@ void XyField::build()
         XyTarget &is = target ? *target : none;
         ControlPart one;
         one.ending = second ? "-y" : "-x";
-        one.label = word("label_and_part", {{"label", name_or(label(), "xy_field")}, {"part", target ? is.label.empty() ? is.id : is.label : word(second ? "part_y" : "part_x")}});
+        one.label = word("label_and_part", {{"label", name_or(label(), "xy_field")}, {"part", target ? name_of_target(is) : word(second ? "part_y" : "part_x")}});
         one.enabled = target;
         one.way = Travel(is.min, is.max, is.step, is.scale, is.steps, is.marks);
         is.value = within(one.way.min(), is.value, one.way.max(), one.way.min());
@@ -695,9 +695,7 @@ void XyField::restyled()
         SelectOptions one;
         one.id = id() + (second ? "-y-target" : "-x-target");
         one.label = word(second ? "part_y" : "part_x");
-        for (const XyTarget &target : _options.targets) {
-            one.choices.push_back({target.id, target.label.empty() ? target.id : target.label});
-        }
+        one.choices = choices();
         one.width = 1;                                  // measure() says it
         one.on_change = [this, second](int index) { picked(second, index); };
         _choosers[second] = select(obj(), std::move(one));
@@ -801,12 +799,13 @@ Maybe XyField::value(const std::string &target) const
     return one ? Maybe(one->value) : Maybe();
 }
 
-void XyField::set_targets(std::vector<XyTarget> targets)
+void XyField::set_targets(std::vector<XyTarget> targets, const std::string &x, const std::string &y)
 {
     give_ids(targets);
     const Maybe had[] = {has_finger(0) ? Maybe(piece(0).value) : Maybe(), has_finger(1) ? Maybe(piece(1).value) : Maybe()};
     const std::string were[] = {axis(false), axis(true)};
     _options.targets = std::move(targets);
+    _options.x = x, _options.y = y;
     settle_axes();
     build();
     for (const bool second : {false, true}) {           // What a finger has stays where that is, and what these say of it waits
@@ -816,18 +815,36 @@ void XyField::set_targets(std::vector<XyTarget> targets)
             one->value = piece(second).value;
         }
     }
-    std::vector<Choice> choices;
-    for (const XyTarget &one : _options.targets) {
-        choices.push_back({one.id, one.label.empty() ? one.id : one.label});
-    }
     for (const Ref<Select> &one : _choosers) {
         if (one) {
-            one->set_choices(choices);
+            one->set_choices(choices());
         }
     }
     show_choosers();
     invalidate();
     changed();
+}
+
+std::vector<Choice> XyField::choices() const
+{
+    std::vector<Choice> all;
+    for (const XyTarget &one : _options.targets) {
+        all.push_back({one.id, name_of_target(one)});
+    }
+    return all;
+}
+
+void XyField::parts_renamed()
+{
+    for (const bool second : {false, true}) {
+        if (const XyTarget *one = find_target(axis(second))) {
+            piece(second).label = word("label_and_part", {{"label", name_or(label(), "xy_field")}, {"part", name_of_target(*one)}});
+        }
+        if (_choosers[second]) {
+            _choosers[second]->set_choices(choices());
+        }
+    }
+    show_choosers();
 }
 
 void XyField::part_changed(int part)
@@ -976,7 +993,8 @@ std::string XyField::aside() const
         return joined({x, y});
     }
     const XyTarget *one = find_target(axis(x.empty()));
-    return !one ? x + y : word("name_and_value", {{"name", one->label.empty() ? one->id : one->label}, {"value", x + y}});
+    const std::string called = one ? written_name(one->id, name_of_target(*one)) : std::string();
+    return called.empty() ? x + y : word("name_and_value", {{"name", called}, {"value", x + y}});
 }
 
 void XyField::go_to(int x, int y)
@@ -1030,7 +1048,7 @@ std::string XyField::reads() const
     std::vector<std::string> all;
     for (const bool second : {false, true}) {
         const XyTarget *one = find_target(axis(second));
-        all.push_back(word("name_and_value", {{"name", one ? one->label.empty() ? one->id : one->label : word(second ? "part_y" : "part_x")}, {"value", one ? heard(second) : word("not_set")}}));
+        all.push_back(word("name_and_value", {{"name", one ? name_of_target(*one) : word(second ? "part_y" : "part_x")}, {"value", one ? heard(second) : word("not_set")}}));
     }
     return word("label_and_value", {{"label", name_or(label(), "xy_field")}, {"value", joined(all)}});
 }
@@ -1091,6 +1109,7 @@ void XyzSurface::fill_in()
                 if (said.id == one.id) {
                     pad = said;
                     pad.note = said.note < 0 ? one.note : said.note;
+                    break;                              // Of two of the same the first counts
                 }
             }
             pad.label = pad.label.empty() ? word("drum_" + std::string(one.id)) : pad.label;

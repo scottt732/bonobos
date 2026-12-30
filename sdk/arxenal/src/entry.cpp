@@ -609,11 +609,28 @@ void LetterField::enter(const std::string &letter)
     forgive();
     const Ref<LetterField> self(this);
     const Busy busy(*this);
+    const ByHand hand(*this);
     int caret = stage()->focused() == this ? stage()->focused_stop() : letters::count(_text);
     take_key(letter, caret);
     if (self) {
         take_dial(LV_CLAMP(0, caret, letter_places() - 1));
     }
+}
+
+bool LetterField::enter_key()
+{
+    if (!can_type() || letter_on() < 0) {
+        return false;
+    }
+    const Ref<LetterField> self(this);
+    const Busy busy(*this);
+    if (is_valid()) {
+        say_done();
+        if (self && held()) {
+            stage()->let_go();
+        }
+    }
+    return true;
 }
 
 void LetterField::paste(const std::string &text)
@@ -642,6 +659,7 @@ void LetterField::paste(const std::string &text)
         refuse(why);
         return;
     }
+    const ByHand hand(*this);
     replace(std::move(to));
     edited();
     if (self) {
@@ -652,18 +670,12 @@ void LetterField::paste(const std::string &text)
 
 bool LetterField::take(const std::string &text)
 {
-    const Ref<LetterField> self(this);
-    if (!take_typed(text)) {
-        return false;
-    }
-    if (self) {
-        finished();             // Somebody gave all of it
-    }
-    return true;
+    return take_typed(text);
 }
 
 bool LetterField::take_typed(const std::string &text)
 {
+    const ByHand hand(*this);
     std::string before = _text;
     const bool fine = set_text(text), other = _text != before;
     if (typed_secret()) {
@@ -677,6 +689,7 @@ bool LetterField::take_typed(const std::string &text)
 
 void LetterField::take_key(const std::string &key, int &caret)
 {
+    const ByHand hand(*this);
     const int count = letters::count(_text);
     caret = LV_CLAMP(0, caret, count);
     if (key == "delete") {

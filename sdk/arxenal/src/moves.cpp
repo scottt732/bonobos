@@ -201,7 +201,7 @@ void Pad::describe(std::vector<Affordance> &to) const
 {
     for (const bool second : {false, true}) {
         Affordance one = about(Kind::Range);
-        const std::string part = word(second ? "part_y" : "part_x");
+        const std::string part = heard_name(second ? "y" : "x", word(second ? "part_y" : "part_x"));
         one.id += second ? "-y" : "-x";
         one.label = one.label.empty() ? part : word("label_and_part", {{"label", one.label}, {"part", part}});
         one.value = second ? _options.y : _options.x;

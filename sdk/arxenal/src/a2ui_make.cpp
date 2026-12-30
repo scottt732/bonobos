@@ -108,6 +108,7 @@ void Maker::get(const JsonValue &value, ValueScale &to)
 
 void fill(Maker &m, ListItem &o);
 void fill(Maker &m, DisabledPart &o);
+void fill(Maker &m, PartName &o);
 void Maker::item(ListOptions &o)
 {
     auto items = std::make_shared<std::vector<ListItem>>();
@@ -230,6 +231,9 @@ bool change_component(const Kind &kind, Maker &m, Component &one, const std::str
     }
     if (m.changed({"disabled_parts"})) {
         one.set_disabled_parts(m.of<std::vector<DisabledPart>>("disabled_parts", {}));
+    }
+    if (m.changed({"part_names"})) {
+        one.set_part_names(m.of<std::vector<PartName>>("part_names", {}));
     }
     if (m.changed({"hidden"})) {
         one.set_hidden(m.of("hidden", false));

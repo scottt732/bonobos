@@ -80,6 +80,13 @@ public:
             changes.emplace_back("value");
         }
     }
+    // A number that won't do there: one that is made with it shows it, or begins as it does without
+    template <class T> void hold(T &field, int value)
+    {
+        if (!field.set_value(value)) {
+            changes.emplace_back("value");
+        }
+    }
     void lines(LogView &log, const std::vector<std::string> &now);
 
     // What isn't an option of its struct

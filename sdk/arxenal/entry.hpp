@@ -98,6 +98,7 @@ public:
     // From a keyboard that is really there. The letter that the dial is on is where the caret is, and the end if it isn't here
     void enter(const std::string &letter) override;
     void erase() override { enter("delete"); }
+    bool enter_key() override;                              // Wherever the caret is, held or not
     void paste(const std::string &text) override;           // Goes in where the caret is. All of what that makes has to be a value
     void type(int caret = -1);                  // Opens the keyboard. -1: at the end
     bool typing() const { return static_cast<bool>(_sheet); }
@@ -142,6 +143,7 @@ protected:
     void take_key(const std::string &key, int &caret) override;
     bool take_typed(const std::string &text) override;
     void take_done() override { finished(); }
+    void say_done() override { finished(); }
 
     std::string _text;
     KeyLayout _layout;

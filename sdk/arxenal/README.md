@@ -93,6 +93,7 @@ amp->set_marked_part("sustain", true);                  // The dial of the scene
 
 - `lets_through`, of a dial, a radial menu and a hand of cards: a finger that comes down where nothing of it is goes to what LVGL finds behind it.
 - `set_marked_part()`, or the options `marked_part` and `marked_part_held`, for all that have `disabled_parts`, and by the same names. The mark is only drawn, on any stage: the focus stays, nothing is held, and nobody is told. `""` takes it away.
+- `set_part_names()`, or the option `part_names`, for the same: what the app calls the parts, `{{"sustain", "Halten"}}`. With an empty name nothing is written, for who writes it beside the component, and others hear the kit's word. The third is the letter where only that has room, as on the switches of a strip: `{"mute", "Stumm", "M"}`.
 - `.empty_middle = true` of a colour picker writes nothing in its ring. Without it a name is there as a whole or not at all, as a small ring has room for a few letters.
 - `.tempo_unit = "BPM"` of a transport and `.level_unit = "dBFS"` of a mixer strip are written as they are given, in place of bpm and dB.
 - `CATALOGUE_VERSION` is the round of the catalogue that this kit is of, and `CardHand::MOST` how many items a hand is made for. `List`, `Radial`, `Breadcrumb`, `Swatches` and `LogView` have one, too. Tell others these, and don't copy them.
@@ -277,6 +278,8 @@ to do:
 | `holds()`, `turned()`, `next_part()` | Only if a press keeps the dial on it. `lets_go_by_itself()` should be false: new things don't go by time |
 | `can_use()`, `off()`, `parts_changed()`, `paint_part()` | Only if it has parts that can be disabled one by one: `disabled_parts` in its options is taken care of. Whether anything at a stop can be changed, and how one that can't is drawn |
 | `part_is_off()`, `part_mark()` | The same: whether a part that a finger has can't be changed any more, by its number for `finger_has()`, and where the mark of a part lies, for `marked_part` |
+| `heard_name()`, `written_name()`, `letter_for()`, `parts_renamed()` | Only if its parts have names, with `part_names` in its options: what others hear for one, what is written, and the letter that stands for it. The last is called when these, or its label, are others |
+| `come_to()`, `gone_from()`, `enter_key()` | Only if it says when a person is done with it. `Begun` remembers what was there when they came |
 | `is_drawn()` | Only if there is room in it that isn't its own: with `let_through(true)` a finger there is for what is behind |
 | `finger_has()`, `waits()`, `outdated()` | Only if a finger drags a value: say that it has a part before each value that it sets, ask whether what the app says of it has to wait, and say `outdated()` before the app is told |
 | `held_down()`, `pushed()`, `turns_while_down()` | Only if it matters that the dial is down |
@@ -422,7 +425,7 @@ All [examples](test/specimens.hpp) are whole on a round screen of 466 pixels, an
 `test/fuzz.cpp` is all examples with callbacks that do what an app may do at any moment, by a seed: open a dialog, close what is open, clear or delete the screen, put another callback in their own place, disable, hide or remove what calls them. Hands turn, press, tap, drag and type meanwhile, and others send nonsense. The tests have a few thousand
 steps of that under the sanitizers, and `./test/run.sh fuzz 1000` as many as you like. `test/test_secrets.cpp` looks through every piece of memory that is given back for a password that is still in it.
 
-`test/test_a2ui.cpp` holds [an agent's surfaces](#an-agents-surfaces) to all of `../catalogue/a2ui/cases`, says every page of the catalogue as an agent would, and sends messages that nobody would write. After each of them a view that followed all along has to offer the same as a new one. `ARXENAL_A2UI_SEEDS=5000` sends more, and `ARXENAL_A2UI_CASES` names another file of cases. `test_a2ui <font> --record <file>` writes what comes of the steps in a file, for a person to read before it is a case.
+`test/test_a2ui.cpp` holds [an agent's surfaces](#an-agents-surfaces) to all of `../catalogue/a2ui/cases`, says every page of the catalogue as an agent would, and sends messages that nobody would write. After each of them a view that followed all along has to offer the same as a new one. So does each component after every option of it was taken away and put back, each list emptied, and everything done that others can do. `ARXENAL_A2UI_SEEDS=5000` sends more, and `ARXENAL_A2UI_CASES` names another file of cases. `test_a2ui <font> --record <file>` writes what comes of the steps in a file, for a person to read before it is a case.
 
 Everything is built twice, with `-ffp-contract=on` and `off`: whether a compiler joins a multiplication and an addition mustn't change what the kit says.
 
@@ -1165,13 +1168,16 @@ keypad(in, {.label = "Enter the code", .on_done = [](const std::string &code) { 
 
 #### Time picker
 
-8.2 KB. A press sets the hours, the next one the minutes.
+8.2 KB. A press sets the hours, the next one the minutes, and one more the seconds if there are some.
 
 ```cpp
 time_picker(in, {.label = "Wake up", .hour = 6, .minute = 45, .step = 5});
+time_picker(in, {.label = "Start", .hour = 6, .minute = 45, .second = 30, .on_time = [](int hour, int minute, int second) { start(hour, minute, second); }});       // With a third wheel
 ```
 
 A minute that is no step, such as 57, stays and is told as you gave it until a person sets another one.
+
+With `second` there is a third wheel, and `on_time` is told all three. Without it the time has no seconds, and nobody is told of any: `on_change` has the hours and the minutes.
 
 #### Colour picker
 
@@ -1480,7 +1486,8 @@ up and down turns it. A host opens the keyboard instead.
   did.
 - **`hold_value()` is for an app that keeps the value**: what it says is in the field, also if that isn't valid, and then the field says why. Only what its parts can't show is left out, such as
   half an address.
-- **A keyboard that is really there** goes to `enter()`, letter by letter, `erase()` for Backspace and `paste()`. What is pasted is taken whole or not at all, and `refused()` says why it wasn't. Typing goes from part to part when one is full, or by its dot, colon or slash. This is for all fields.
+- **A keyboard that is really there** goes to `enter()`, letter by letter, `erase()` for Backspace and `paste()`. What is pasted is taken whole or not at all, and `refused()` says why it wasn't. Typing goes from part to part when one is full, or by its dot, colon or slash. This is for all fields. For Enter ask `stage->enter()` first: in a field with `on_done` it says that a person is done. If it says no, Enter is a press.
+- **`on_done`** of the fields for an address, a port, a host, a colour, a date and a length of time is told when a person is done: with Enter, or when the focus goes elsewhere and the value is another than when it came. Only with a value that will do, and never by time. `on_change` is told each step as before. A device that sends an address somewhere waits for `on_done`, as each digit on the way makes another one.
 - **A held part is filled and has a thick mark**, one with the focus only the mark. What isn't valid has a thick border, a
   warning sign and the reason. None of it needs colour.
 - **The arithmetic needs no LVGL**: `net::parse_v6()`, `net::mask_of()`, `net::last_host_text()` and the others are plain

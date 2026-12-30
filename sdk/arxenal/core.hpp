@@ -160,6 +160,30 @@ struct DisabledPart {
     std::string why{};          // For a person: others get it, and it isn't drawn
 };
 
+// What an app calls one part of a component, in place of the kit's own word for it
+struct PartName {
+    std::string part{};         // Which, by the same words as for DisabledPart
+    std::string name{};         // Empty: it isn't written, as somebody else writes it. Others hear the kit's word then, as something has to be there
+    std::string letter{};       // Where only a letter is written, such as on the switches of a strip. Left out: the first one of the name, and the kit's own if that is empty
+};
+
+// What was there when a person came to something, so that it knows when they leave whether anything is another. What the app says in between is where they begin from, but for what it was told by them
+class Begun {
+public:
+    void at(std::string now) { _from = now, _is = std::move(now); }
+    void is(const std::string &now, bool by_person)
+    {
+        if (now != _is) {
+            _is = now;
+            _from = by_person ? _from : now;
+        }
+    }
+    bool other() const { return _is != _from; }
+
+private:
+    std::string _from, _is;
+};
+
 class Component : public Alive, public Source {
 public:
     lv_obj_t *obj() const { return _obj; }      // For LVGL's layouts. nullptr once it is gone
@@ -180,6 +204,9 @@ public:
     // Who has the dial itself, and a scene of its own, says here which part it is on, by the same words. That part has the mark, a stronger one while it is held, on any stage. It is only drawn: the focus of the stage is where it was, nothing is held, no
     // value changes and nobody hears of it. The mark goes by the part and not by the places of the dial, as one place can be for two parts. Empty, or a part that isn't there: no mark
     void set_marked_part(std::string part, bool held = false);
+    // What the app calls its parts. All of them anew: a part that isn't in it has the kit's word. Ids don't go by it
+    void set_part_names(std::vector<PartName> names);
+    const std::vector<PartName> &part_names() const { return _part_names; }
     const std::string &marked_part() const { return _marked; }
     bool marks_held() const { return _marked_held; }
     struct PartMark {
@@ -220,6 +247,9 @@ public:
     virtual bool marks_focus() const { return false; }  // It draws its own mark
     virtual void stop_reached(int) {}                   // The focus came to one of its stops
     virtual void left() {}                              // The focus went to another component
+    virtual void come_to() {}                           // The focus came to it, or to one of those in it, from somewhere else
+    virtual void gone_from() {}                         // And it is neither on it nor on one of those in it any more. After left()
+    virtual bool enter_key() { return false; }          // Enter on a keyboard that is really there. True if that is something else here than a press: Stage::enter()
     virtual void let_go() {}                            // It isn't held any more
     virtual bool held_down() const { return false; }    // It goes by how long the dial, or a key, is down: pushed()
     virtual void pushed(bool) {}
@@ -261,6 +291,7 @@ protected:
     virtual void animated(const Tween &) { invalidate(); }
     virtual void enabled_changed() {}
     virtual void parts_changed() {}                     // Others of its parts are disabled now
+    virtual void parts_renamed() {}                     // For one that keeps what its parts are called: they, or all of it, have another name now
     virtual bool part_is_off(int) const { return false; }       // Whether one that a hand has, by its number for finger_has(), can't be changed any more
     virtual bool is_drawn(int, int) const { return true; }      // Whether something of it is there, for who says lets_through
     virtual bool says_now() const { return false; }     // It has room of its own for what it is elsewhere, and for its dot
@@ -302,6 +333,9 @@ protected:
     void hand_gone(int part);
     const DisabledPart *off(const std::string &part) const;     // Why this part of it can't be changed, or nullptr if it can
     void say_off(Affordance &one, const std::string &part) const;       // That what others see of it can't be changed, if so
+    std::string heard_name(const std::string &part, const std::string &otherwise) const;          // What others hear for it: never nothing. The second is the kit's word, here and below
+    std::string written_name(const std::string &part, const std::string &otherwise) const;      // What is written for it: nothing, if the app says so
+    std::string letter_for(const std::string &part, const std::string &otherwise) const;        // Where a letter stands for it
     // Draws a part, dim if that can't be changed: as strong as the skin draws what is disabled, or with its veil over `box`. Not twice where all of it is disabled
     void paint_part(Painter &p, bool can, Box box, const std::function<void()> &how) const;
     // The same for what is made of many shapes over each other, such as a band of colours: seen through, their seams would show. So it is drawn whole, and what is behind it over that. Nothing else may be in `box`
@@ -349,6 +383,7 @@ private:
     std::optional<Busy> _stage_there;   // It stays in memory as long as this
     std::string _id, _label, _why_disabled, _now, _assigned;
     std::vector<DisabledPart> _parts_off;
+    std::vector<PartName> _part_names;
     std::string _marked;                // Of its parts, by who has the dial
     bool _marked_held = false;
     std::vector<int> _in_finger;        // The parts that a finger has
@@ -381,6 +416,9 @@ template <class Options> struct HasLearning<Options, std::void_t<decltype(Option
 template <class Options, class = void> struct HasParts : std::false_type {};
 template <class Options> struct HasParts<Options, std::void_t<decltype(Options::disabled_parts)>> : std::true_type {};
 
+template <class Options, class = void> struct HasPartNames : std::false_type {};
+template <class Options> struct HasPartNames<Options, std::void_t<decltype(Options::part_names)>> : std::true_type {};
+
 // The same, for options that say how it starts. All controls have these, and those with a value also what a form knows
 template <class T, class Options> Ref<T> make_with(lv_obj_t *parent, Options options)
 {
@@ -395,11 +433,15 @@ template <class T, class Options> Ref<T> make_with(lv_obj_t *parent, Options opt
         learning = options.learning;
     }
     std::vector<DisabledPart> parts;
+    std::vector<PartName> names;
     std::string marked;
     bool marked_held = false;
     if constexpr (HasParts<Options>::value) {
         parts = std::move(options.disabled_parts);
         marked = std::move(options.marked_part), marked_held = options.marked_part_held;
+    }
+    if constexpr (HasPartNames<Options>::value) {
+        names = std::move(options.part_names);
     }
     const bool disabled = options.disabled, hidden = options.hidden;
     std::string why = std::move(options.why_disabled);
@@ -407,6 +449,7 @@ template <class T, class Options> Ref<T> make_with(lv_obj_t *parent, Options opt
     one->set_changed(changed);
     one->set_now(std::move(now));
     one->set_learning(learning);
+    one->set_part_names(std::move(names));
     one->set_disabled_parts(std::move(parts));
     one->set_marked_part(std::move(marked), marked_held);
     if (disabled) {
@@ -448,6 +491,8 @@ public:
     // held is held in between: a press() alone, or a turn before it comes up, isn't enough
     void press_down();
     void press_up();
+    // Enter on a keyboard that is really there, for what is typed into: a person is done with it. False if it is for nothing like that, and then it is a press as that of a dial
+    bool enter();
     // With when it was, by LVGL's clock. Say it if you know: a loop that was busy comes round late, and how long something was held is what lies between the two
     void press_down(uint32_t at);
     void press_up(uint32_t at);

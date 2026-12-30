@@ -87,6 +87,7 @@ struct MixerStripOptions {
     std::vector<DisabledPart> disabled_parts{};         // "level", "pan", "mute", "solo", "arm"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
 };
@@ -126,10 +127,12 @@ protected:
     void restyled() override;
     void enabled_changed() override;
     void parts_changed() override { enabled_changed(); }
+    void parts_renamed() override;
     int reach() const override { return marked_part().empty() ? 0 : Component::reach(); }        // Its parts draw their own marks, but not the one that somebody else gives
 
 private:
     std::string pan_text(float value) const;
+    std::string label_of(const char *part) const;       // What others call it: "pan"
     std::string level_unit() const { return _options.level_unit.value_or("dB"); }
     Says own_or_kits(const Says &own, bool pan) const;
     MixerStripOptions _options;

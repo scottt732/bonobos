@@ -69,6 +69,22 @@ std::string Envelope::name(size_t stage) const
     return known.empty() ? one.id : known;
 }
 
+std::string Envelope::label_of(int part) const
+{
+    const Meant &is = _meant[static_cast<size_t>(part)];
+    const EnvelopeStage &one = _options.stages[is.stage];
+    const std::string all = word("label_and_part", {{"label", name_or(label(), "envelope")}, {"part", heard_of(is.stage)}});
+    const char *more = is.what == 'c' ? "curve" : is.what == 'l' && !one.lasts() ? "level" : nullptr;
+    return more ? word("label_and_part", {{"label", all}, {"part", heard_name(one.id + "-" + more, word(std::string("part_") + more))}}) : all;
+}
+
+void Envelope::parts_renamed()
+{
+    for (int i = 0; i < count(); i++) {
+        piece(i).label = label_of(i);
+    }
+}
+
 void Envelope::build()
 {
     std::vector<std::string> ids, names;
@@ -79,37 +95,35 @@ void Envelope::build()
     std::vector<ControlPart> parts;
     std::vector<std::vector<int>> places;
     _meant.clear();
-    const std::string all = name_or(label(), "envelope");
     for (size_t i = 0; i < _options.stages.size(); i++) {
         EnvelopeStage &one = _options.stages[i];
         one.id = ids[i];
         std::vector<int> place;
-        const auto add = [&](char what, const std::string &ending, const char *more, Travel way, float value, const std::optional<float> &standard, const Says &says) {
+        const auto add = [&](char what, const std::string &ending, Travel way, float value, const std::optional<float> &standard, const Says &says) {
             ControlPart part;
             part.ending = "-" + one.id + ending;
-            part.label = word("label_and_part", {{"label", all}, {"part", name(i)}});
-            part.label = more ? word("label_and_part", {{"label", part.label}, {"part", word(more)}}) : part.label;
             part.way = std::move(way);
             part.value = within(part.way.min(), value, part.way.max(), part.way.min());
             part.unit = what == 't' ? "ms" : "";
             part.standard = standard;
             part.says = says;
             place.push_back(static_cast<int>(parts.size()));
-            parts.push_back(std::move(part));
             _meant.push_back({i, what});
+            part.label = label_of(static_cast<int>(parts.size()));
+            parts.push_back(std::move(part));
             return parts.back().value;
         };
         if (one.place) {
             one.time.reset();                           // With both the place counts
-            one.place = add('p', "", nullptr, envelopes::way_of(one, times()), *one.place, one.default_place, one.time_says);
+            one.place = add('p', "", envelopes::way_of(one, times()), *one.place, one.default_place, one.time_says);
         } else if (one.time) {
-            one.time = add('t', "", nullptr, times(), *one.time, one.default_time, one.time_says);
+            one.time = add('t', "", times(), *one.time, one.default_time, one.time_says);
         }
         if (one.level && !one.fixed) {
-            one.level = add('l', one.lasts() ? "" : "-level", one.lasts() ? nullptr : "part_level", envelopes::level_way(one), *one.level, one.default_level, one.level_says);
+            one.level = add('l', one.lasts() ? "" : "-level", envelopes::level_way(one), *one.level, one.default_level, one.level_says);
         }
         if (!one.lasts() && _options.curves) {
-            one.curve = add('c', "-curve", "part_curve", Travel(-1, 1, 0.05f, {}, 0, {{0}}), one.curve, 0, {});
+            one.curve = add('c', "-curve", Travel(-1, 1, 0.05f, {}, 0, {{0}}), one.curve, 0, {});
         }
         if (!place.empty()) {
             places.push_back(std::move(place));
@@ -125,6 +139,7 @@ std::optional<float> &Envelope::value_of(EnvelopeStage &stage, char what)
 
 void Envelope::set_stages(std::vector<EnvelopeStage> stages)
 {
+    stages = stages.empty() ? envelopes::adsr() : std::move(stages);        // As it is made without any
     const std::vector<EnvelopeStage> before = std::exchange(_options.stages, std::move(stages));
     const std::vector<Meant> meant = _meant;
     std::vector<bool> had;
@@ -250,7 +265,7 @@ std::string Envelope::reads() const
         const EnvelopeStage &one = _options.stages[i];
         const int length = part_of(i, one.place ? 'p' : 't'), level = part_of(i, 'l');
         const std::string says = joined({length >= 0 ? heard(length) : std::string(), level >= 0 ? heard(level) : one.lasts() ? number_text(envelopes::level_of(_options.stages, i) * 100, 1, "%") : std::string()});
-        all.push_back(word("name_and_value", {{"name", name(i)}, {"value", says}}));
+        all.push_back(word("name_and_value", {{"name", heard_of(i)}, {"value", says}}));
     }
     return word("label_and_value", {{"label", name_or(label(), "envelope")}, {"value", joined(all)}});
 }
@@ -296,8 +311,9 @@ void Envelope::paint(Painter &p)
     std::string says;
     if (shown >= 0) {
         const Meant &is = _meant[static_cast<size_t>(shown)];
-        const std::string called = is.what == 'c' ? word("part_curve") : name(is.stage), value = written(shown);
-        says = value.empty() ? called : word("name_and_value", {{"name", called}, {"value", value}});
+        const std::string &id = _options.stages[is.stage].id;
+        const std::string called = is.what == 'c' ? written_name(id + "-curve", word("part_curve")) : written_name(id, name(is.stage)), value = written(shown);
+        says = value.empty() || called.empty() ? called + value : word("name_and_value", {{"name", called}, {"value", value}});
     }
     paint_title(p, label(), says, bounds().w, behind(), in_hand >= 0);
     p.rect({box.x, box.bottom(), box.w, tiny ? 1 : t.stroke()}, 0, faint(t, behind()));
@@ -348,18 +364,19 @@ void Envelope::paint(Painter &p)
             }
         });
     }
+    const auto name_of = [&](size_t i) { return written_name(_options.stages[i].id, name(i)); };
     bool whole = true;                                  // One name that has no room, and all are letters: A D S R
     for (size_t i = 0; i < spans.size(); i++) {
-        whole = whole && text_width(t.fonts.small, name(i)) + t.px(8) <= x_of(spans[i].to_x) - x_of(spans[i].from_x);
+        whole = whole && text_width(t.fonts.small, name_of(i)) + t.px(8) <= x_of(spans[i].to_x) - x_of(spans[i].from_x);
     }
     const auto called = [&](size_t i) {
-        std::string is = name(i);
+        const std::string is = whole ? name_of(i) : name(i);
         size_t first = 0;
-        if (!whole && !is.empty()) {
-            next_letter(is.data(), is.size(), first);
-            is.resize(first);
+        if (whole || is.empty()) {
+            return is;
         }
-        return is;
+        next_letter(is.data(), is.size(), first);
+        return letter_for(_options.stages[i].id, is.substr(0, first));
     };
     for (size_t i = 0; !tiny && i < spans.size(); i++) {
         const int from = x_of(spans[i].from_x), to = x_of(spans[i].to_x);

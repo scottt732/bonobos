@@ -240,6 +240,7 @@ struct RangeSliderOptions {
     std::vector<DisabledPart> disabled_parts{};     // "low", "high"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;

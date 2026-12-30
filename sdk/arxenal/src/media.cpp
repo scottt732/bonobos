@@ -39,7 +39,7 @@ Transport::Transport(lv_obj_t *parent, TransportOptions options) : Parted(parent
         const Role role = static_cast<Role>(i);
         ControlPart one;
         one.ending = ROLES[i].ending;
-        one.label = word(ROLES[i].word);
+        one.label = label_of(role);
         one.kind = ROLES[i].kind;
         one.on = role == Play ? _options.playing : role == Record ? _options.record : role == Loop ? _options.loop : role == Metronome && _options.metronome;
         one.primary = role == Play;
@@ -60,6 +60,15 @@ Transport::Transport(lv_obj_t *parent, TransportOptions options) : Parted(parent
     }
     set_parts(std::move(parts), std::move(places));
     set_touchable(true);
+}
+
+std::string Transport::label_of(Role role) const { return heard_name(ROLES[role].ending + 1, word(ROLES[role].word)); }
+
+void Transport::parts_renamed()
+{
+    for (int i = 0; i < count(); i++) {
+        piece(i).label = label_of(_roles[static_cast<size_t>(i)]);
+    }
 }
 
 int Transport::part_for(Role role) const
@@ -249,7 +258,7 @@ std::string Transport::reads() const
         all.push_back(tempo_text().empty() ? word("not_known") : tempo_text());
     }
     if (_options.loop_from && _options.loop_to) {
-        all.push_back(word("name_and_value", {{"name", word("loop")}, {"value", word("low_to_high", {{"low", place_text(*_options.loop_from, false)}, {"high", place_text(*_options.loop_to, false)}})}}));
+        all.push_back(word("name_and_value", {{"name", label_of(Loop)}, {"value", word("low_to_high", {{"low", place_text(*_options.loop_from, false)}, {"high", place_text(*_options.loop_to, false)}})}}));
     }
     return joined(all);
 }

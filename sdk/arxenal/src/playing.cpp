@@ -382,9 +382,11 @@ void StepSequencer::set_on(const std::vector<SequencerStep> &steps)
     const int down = held_by_hand();
     const float amount = down >= 0 ? _cells[static_cast<size_t>(down)].amount : 0;
     std::fill(_cells.begin(), _cells.end(), State());
+    std::vector<bool> said(_cells.size());              // Of one that is named twice the first counts
     for (const SequencerStep &one : steps) {
         for (int i = 0; i < cells(); i++) {
-            if (i % _options.steps + 1 == one.step && (row(i).id == one.row || (one.row.empty() && _options.rows.size() == 1))) {
+            if (!said[static_cast<size_t>(i)] && i % _options.steps + 1 == one.step && (row(i).id == one.row || (one.row.empty() && _options.rows.size() == 1))) {
+                said[static_cast<size_t>(i)] = true;
                 _cells[static_cast<size_t>(i)] = {one.on, _options.amounts ? fit(one.amount) : 0.0f};
             }
         }

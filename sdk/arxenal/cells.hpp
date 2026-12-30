@@ -101,6 +101,7 @@ struct CellOptions {
     std::vector<DisabledPart> disabled_parts{};         // "on", "amount"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;

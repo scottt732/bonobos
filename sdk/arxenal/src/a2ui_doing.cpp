@@ -249,18 +249,44 @@ void Engine::write(const Doing &doing, const Write &write, const Arguments &told
             changes.emplace_back(one->first, told_as(told, one->second));
         }
         const JsonValue *bound = raw.find(camel(write.into)), *path = binding(bound);
-        _shows.options.emplace_back(write.into, std::nullopt);
-        if (at < now.size() && at >= places.size() && !path) {      // One that a person added. It is kept with those, and goes to none of the agent's places
+        // The component shows this change and no other: what else goes by the same place, such as a name with the value in it, it still has to be told
+        const auto shows = [&](std::vector<JsonValue> records) {
+            JsonValue all = JsonValue::list();
+            all.items = std::move(records);
+            _shows.options.emplace_back(write.into, std::move(all));
+        };
+        const JsonValue *whole = path ? nullptr : own_of(doing.surface, doing.one.key, write.into);
+        if (whole || (write.without && now.empty())) {          // The component has some that nobody named. All of them are kept with the change, as with that one alone the others would be gone
+            JsonValue all = whole ? *whole : read_json(write.without).value;
+            const JsonValue id = told_as(told, write.where->second);
+            for (JsonValue &one : all.items) {
+                for (auto &[field, value] : changes) {
+                    if (same(*one.find(write.where->first), id)) {
+                        one.at(field) = value;
+                    }
+                }
+            }
+            shows(all.items);
+            keep(doing, write.into, bound, std::move(all));
+        } else if (at < now.size() && at >= places.size() && !path) {      // One that a person added. It is kept with those, and goes to none of the agent's places
             const std::string option = std::string(write.into) + "/+";
             const JsonValue *before = own_of(doing.surface, doing.one.key, option);
             if (JsonValue all = before ? *before : JsonValue::list(); at - places.size() < all.items.size()) {
+                std::vector<JsonValue> then = now;
                 for (auto &[field, value] : changes) {
+                    then[at].at(field) = value;
                     all.items[at - places.size()].at(field) = std::move(value);
                 }
+                shows(std::move(then));
                 keep(doing, option, nullptr, std::move(all));
             }
         } else if (at < now.size()) {
             const int place = place_of(places, at);
+            std::vector<JsonValue> then = now;
+            for (const auto &[field, value] : changes) {
+                then[at].at(field) = value;
+            }
+            shows(std::move(then));
             for (auto &[field, value] : changes) {
                 if (path) {
                     JsonValue to = JsonValue::object();
@@ -282,6 +308,9 @@ void Engine::write(const Doing &doing, const Write &write, const Arguments &told
             for (auto &[field, value] : changes) {
                 more.add(field, std::move(value));
             }
+            std::vector<JsonValue> then = now;
+            then.push_back(more);
+            shows(std::move(then));
             Way way;
             if (path && way_to(path->text, doing.one.scope, way)) {
                 const JsonValue *all = look_up(doing.surface.data, way);

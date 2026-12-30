@@ -276,6 +276,17 @@ bool parse(const std::string &text, bool days, bool with_seconds, int &to)
     return true;
 }
 
+bool of_value(const std::string &text, int &to)
+{
+    const size_t end = text.find(':');
+    const int hours = end == std::string::npos ? -1 : dates::number(text.substr(0, end), 4);
+    if (hours < 0 || hours > MOST_DAYS * 24 + 23 || (text[0] == '0' && end > 1) || !parse("0" + text.substr(end), false, true, to)) {
+        return false;
+    }
+    to += hours * 3600;
+    return true;
+}
+
 std::string shown(int64_t ms, bool tenths, bool up)
 {
     const int64_t each = tenths ? 100 : 1000, all = (std::max<int64_t>(0, ms) + (up ? each - 1 : 0)) / each;

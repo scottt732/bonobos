@@ -48,6 +48,7 @@ struct Write {                                  // What a callback changes: `wri
     const char *toggles = nullptr, *toggles_id = nullptr, *toggles_in = nullptr;        // in_or_out
     const char *orders = nullptr, *orders_ids = nullptr;
     bool only_if_said = false;
+    const char *without = nullptr;              // As JSON: the records that the component has where the list has none
 };
 
 enum : uint8_t { HAS_ID = 1, OVER = 2, FILLS = 4 };

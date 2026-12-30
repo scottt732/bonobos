@@ -31,6 +31,7 @@ struct Ipv4Options {
     int prefix = -1;                            // For Host: of the network that it is in
     int width = FILL;
     std::function<void(const std::string &text, bool valid)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -50,6 +51,9 @@ public:
     int stops() const override { return 4; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -77,6 +81,7 @@ struct Ipv6Options {
                                                 // Without it turning goes through all 65536 values
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -95,6 +100,9 @@ public:
     int stops() const override { return 8; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -204,6 +212,7 @@ struct CidrOptions {
     bool by_digit = true;                       // As for ipv6_field
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -228,6 +237,9 @@ public:
     int stops() const override { return addresses() + 1; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -259,6 +271,7 @@ struct PortOptions {
     bool names = false;                         // Says which service a well-known one is for
     int width = FILL;
     std::function<void(int port)> on_change{};
+    std::function<void(int port)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -279,6 +292,9 @@ public:
     void describe(std::vector<Affordance> &to) const override { describe_number(to, _port, lowest(), 65535, {}); }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return std::to_string(_port); }
+    void tell_done() override { call(_options.on_done, _port); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     // A number is typed from its first digit on, wherever the dial is, and gets longer from there
@@ -304,6 +320,7 @@ struct MacOptions {
     char separator = ':';                       // ':', '-', or 0 for none
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -323,6 +340,9 @@ public:
     int stops() const override { return 6; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -347,6 +367,7 @@ struct HostOptions {
     bool allow_empty = false;
     int width = FILL;
     std::function<void(const std::string &text, bool valid)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -364,8 +385,12 @@ public:
     Reason why_not(const std::string &text) const override;
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return _text; }
+    void tell_done() override { call(_options.on_done, _text); }
     void edited() override { call(_options.on_change, _text, is_valid()); }
-    bool finishes() const override { return false; }
+    void finished() override { say_done(); }
+    void say_done() override { Field::say_done(); }
     std::string wheel() const override { return "abcdefghijklmnopqrstuvwxyz0123456789-.:"; }
     std::string normal(const std::string &text) const override;         // Names and addresses mean the same in capitals
     KeyPage first_page() const override;        // Numbers for an IPv4 address

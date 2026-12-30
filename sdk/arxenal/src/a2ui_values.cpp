@@ -477,8 +477,8 @@ void put(JsonValue &data, const Way &way, JsonValue value)
             *to = at >= 0 ? JsonValue::list() : JsonValue::object();
         }
         if (to->is(Kind::List)) {
-            if (at >= static_cast<int>(to->items.size())) {
-                if (away) {
+            if (at < 0 || at >= static_cast<int>(to->items.size())) {
+                if (away || at < 0) {           // No place in a list has a name. What was an object when a secret was bound to it can be a list by now
                     return;
                 }
                 to->items.resize(static_cast<size_t>(at) + 1);

@@ -214,6 +214,7 @@ void Component::set_label(std::string label)
 {
     if (label != _label) {
         _label = std::move(label);
+        parts_renamed();
         resize();
         changed();
     }
@@ -309,6 +310,51 @@ void Component::set_disabled_parts(std::vector<DisabledPart> parts)
     if (_made) {
         _stage->changed();              // Which lets go of what is held there
     }
+}
+
+void Component::set_part_names(std::vector<PartName> names)
+{
+    const auto same = [](const PartName &a, const PartName &b) { return a.part == b.part && a.name == b.name && a.letter == b.letter; };
+    if (std::equal(names.begin(), names.end(), _part_names.begin(), _part_names.end(), same)) {
+        return;
+    }
+    const Busy busy(*this);
+    _part_names = std::move(names);
+    parts_renamed();
+    invalidate();
+    changed();
+}
+
+static const PartName *named_in(const std::vector<PartName> &names, const std::string &part)
+{
+    const auto found = std::find_if(names.begin(), names.end(), [&](const PartName &one) { return one.part == part; });
+    return found == names.end() ? nullptr : &*found;
+}
+
+std::string Component::heard_name(const std::string &part, const std::string &otherwise) const
+{
+    const PartName *own = named_in(_part_names, part);
+    return own && !own->name.empty() ? own->name : otherwise;
+}
+
+std::string Component::written_name(const std::string &part, const std::string &otherwise) const
+{
+    const PartName *own = named_in(_part_names, part);
+    return own ? own->name : otherwise;
+}
+
+std::string Component::letter_for(const std::string &part, const std::string &otherwise) const
+{
+    const PartName *own = named_in(_part_names, part);
+    if (!own || (own->letter.empty() && own->name.empty())) {
+        return otherwise;
+    }
+    if (!own->letter.empty()) {
+        return own->letter;
+    }
+    size_t first = 0;
+    next_letter(own->name.data(), own->name.size(), first);
+    return own->name.substr(0, first);
 }
 
 void Component::set_marked_part(std::string part, bool held)
@@ -1532,6 +1578,18 @@ void Stage::wait()
     lv_timer_resume(_let_go);
 }
 
+// It, and each that it is in
+static std::vector<Component *> with_around(Component *one)
+{
+    std::vector<Component *> all;
+    for (lv_obj_t *obj = one ? one->obj() : nullptr; obj; obj = lv_obj_get_parent(obj)) {
+        if (Component *here = Component::of(obj)) {
+            all.push_back(here);
+        }
+    }
+    return all;
+}
+
 bool Stage::focus(Component *on, int stop, bool held)
 {
     if (!on || !on->_obj || !_root || !on_top(*on)) {
@@ -1542,6 +1600,13 @@ bool Stage::focus(Component *on, int stop, bool held)
     Component *const was = focused();
     const int was_at = focused_stop();
     const Ref<Component> before(was != on ? was : nullptr);
+    const std::vector<Component *> had = with_around(was), has = with_around(on);
+    std::vector<Ref<Component>> away;                   // It goes from these, and from what is around them
+    for (Component *one : had) {
+        if (std::find(has.begin(), has.end(), one) == has.end()) {
+            away.push_back(one);
+        }
+    }
     const bool moved = was != on || was_at != stop;
     if (this->held() && moved && was) {
         _scopes.back().held = false;
@@ -1555,6 +1620,11 @@ bool Stage::focus(Component *on, int stop, bool held)
     scope.focus = on;
     scope.stop = stop;
     const bool anew = moved || !scope.held;     // The last that is known of it: what follows may call back
+    for (Component *one : has) {
+        if (std::find(had.begin(), had.end(), one) == had.end()) {
+            one->come_to();
+        }
+    }
     hold(held && on->can_be_used() && on->holds(), anew);
     if (!_root) {
         return false;
@@ -1566,6 +1636,11 @@ bool Stage::focus(Component *on, int stop, bool held)
     }
     if (before) {
         before->left();
+    }
+    for (const Ref<Component> &one : away) {
+        if (one) {
+            one->gone_from();
+        }
     }
     return focused() == on && usable(*on);
 }
@@ -1720,6 +1795,19 @@ bool Stage::keep_down(Component &one, bool down)
     }
     _down = &one;
     return true;
+}
+
+bool Stage::enter()
+{
+    const Busy busy(*this);
+    settle();
+    Component *one = _root ? focused() : nullptr;
+    if (!one || !usable(*one) || _scopes.back().unasked) {
+        return false;
+    }
+    by_keys();
+    const Busy using_it(*one);
+    return one->enter_key();
 }
 
 void Stage::press()

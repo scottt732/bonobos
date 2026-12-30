@@ -84,6 +84,39 @@ void Field::forgive()
     }
 }
 
+void Field::say_done()
+{
+    if (!ends()) {
+        return;
+    }
+    const Busy busy(*this);
+    _begun.at(in_it());
+    tell_done();                    // Last, as it may delete anything
+}
+
+void Field::gone_from()
+{
+    if (can_be_used() && _begun.other() && is_valid()) {
+        say_done();
+    }
+}
+
+bool Field::enter_key()
+{
+    if (!ends() || !can_type() || !held()) {
+        return false;
+    }
+    const Ref<Field> self(this);
+    const Busy busy(*this);
+    if (is_valid()) {               // Or it says why not, and somebody goes on with it
+        say_done();
+        if (self && held()) {
+            stage()->let_go();
+        }
+    }
+    return true;
+}
+
 void Field::typed_anew()
 {
     _run.clear();
@@ -96,6 +129,7 @@ void Field::turned(int steps)
     _run.clear();
     _typed.clear();
     forgive();
+    const ByHand hand(*this);
     change(dialed(), steps, places(dialed()) ? _place : -1);
 }
 
@@ -137,6 +171,7 @@ void Field::enter(const std::string &letter)
     forgive();
     const Ref<Field> self(this);
     const Busy busy(*this);
+    const ByHand hand(*this);
     if (!held() && !take_dial(dialed(), true)) {
         return;
     }
@@ -194,6 +229,7 @@ void Field::erase()
     forgive();
     const Ref<Field> self(this);
     const Busy busy(*this);
+    const ByHand hand(*this);
     if (!held() && !take_dial(dialed(), true)) {
         return;
     }
@@ -233,6 +269,7 @@ void Field::paste(const std::string &text)
     }
     const Ref<Field> self(this);
     const Busy busy(*this);
+    const ByHand hand(*this);
     if (!take(all)) {
         const Reason why = why_not(all);
         refuse(why ? why : because("not_valid"));
@@ -599,11 +636,25 @@ void Field::describe(std::vector<Affordance> &to) const
     }
 }
 
+// Somebody gave all of it at once
+Result Field::take_whole_text(const std::string &text)
+{
+    const Ref<Field> self(this);
+    if (!take(text)) {
+        return Result::BadArguments;
+    }
+    if (self) {
+        say_done();
+    }
+    return Result::Done;
+}
+
 Result Field::perform(const std::string &which, const Operation &operation)
 {
+    const ByHand hand(*this);
     if (which == id()) {
         if (operation.op == Op::Set || (operation.op == Op::Invoke && !operation.option.empty())) {
-            return take(operation.option) ? Result::Done : Result::BadArguments;
+            return take_whole_text(operation.option);
         }
         if (operation.op == Op::Invoke) {
             stage()->turn_to(this, dialed());
@@ -650,6 +701,7 @@ void Field::describe_number(std::vector<Affordance> &to, int value, int min, int
 
 Result Field::perform_number(const Operation &operation, int value, int min, int max)
 {
+    const ByHand hand(*this);
     if (operation.op == Op::Nudge) {        // To its end and no further, as others see a number and not a wheel
         const int to = static_cast<int>(LV_CLAMP(static_cast<int64_t>(min), static_cast<int64_t>(value) + operation.delta, static_cast<int64_t>(max)));
         return to != value && take(std::to_string(to)) ? Result::Done : Result::NoEffect;
@@ -658,9 +710,9 @@ Result Field::perform_number(const Operation &operation, int value, int min, int
         return Result::Unsupported;
     }
     if (!operation.option.empty()) {
-        return take(operation.option) ? Result::Done : Result::BadArguments;
+        return take_whole_text(operation.option);
     }
-    return operation.value >= static_cast<float>(min) && operation.value <= static_cast<float>(max) && take(std::to_string(lroundf(operation.value))) ? Result::Done : Result::BadArguments;
+    return operation.value >= static_cast<float>(min) && operation.value <= static_cast<float>(max) ? take_whole_text(std::to_string(lroundf(operation.value))) : Result::BadArguments;
 }
 
 int turned_by(int value, int steps, int count)

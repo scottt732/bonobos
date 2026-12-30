@@ -166,7 +166,7 @@ void Choosing::describe(std::vector<Affordance> &to) const
 {
     Affordance one = about(Kind::List);
     for (size_t i = 0; i < _choices.size(); i++) {
-        one.items.push_back({_choices[i].id, _choices[i].label, static_cast<int>(i) == _chosen});
+        one.items.push_back({_choices[i].id, _choices[i].label, sets_one() && static_cast<int>(i) == _chosen});         // In one that only leads somewhere nothing is chosen, whoever went there
     }
     one.total = static_cast<int>(_choices.size());
     one.focused = now();

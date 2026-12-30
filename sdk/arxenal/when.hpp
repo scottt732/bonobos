@@ -67,6 +67,7 @@ struct DateFieldOptions {
     int first_weekday = 1;                      // For that number. 0 is Sunday, 1 Monday
     int width = FILL;
     std::function<void(const std::string &text, bool valid)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -81,6 +82,9 @@ public:
     const char *id_endings() const override { return "-day -month -year"; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
     void tell() override { call(_options.on_change, value(), is_valid()); }
     std::string note() const override;          // Which day of the week it is
 
@@ -134,6 +138,7 @@ struct DurationFieldOptions {
     int min = 0, max = 0;                       // Seconds that will do. 0 for `max`: no limit
     int width = FILL;
     std::function<void(int seconds, bool valid)> on_change{};
+    std::function<void(int seconds)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -154,6 +159,9 @@ public:
     const char *id_endings() const override { return "-days -hours -minutes -seconds"; }
 
 protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return std::to_string(_seconds); }
+    void tell_done() override { call(_options.on_done, _seconds); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;

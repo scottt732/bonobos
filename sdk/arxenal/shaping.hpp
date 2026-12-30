@@ -21,6 +21,7 @@ struct EnvelopeOptions {
     std::vector<DisabledPart> disabled_parts{};         // "attack", "attack-level", "attack-curve"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -57,7 +58,10 @@ private:
     };
     void build();
     Travel times() const { return Travel(_options.shortest, _options.longest, 0.1f, ScaleKind::Log, _options.steps, _options.marks); }
-    std::string name(size_t stage) const;
+    std::string name(size_t stage) const;       // The kit's word, or what its `label` says
+    std::string heard_of(size_t stage) const { return heard_name(_options.stages[stage].id, name(stage)); }
+    std::string label_of(int part) const;       // What others call it
+    void parts_renamed() override;
     int part_of(size_t stage, char what) const; // -1 if that can't be set
     static std::optional<float> &value_of(EnvelopeStage &stage, char what);
     void set_words(const std::string &stage, bool time, Says says);

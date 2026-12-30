@@ -808,12 +808,12 @@ void Engine::fill_room() { _room = _typed_room = {_app.limits.pattern, _app.limi
 void Engine::make(Surface &surface)
 {
     _verdicts.clear();
-    fill_room();
     Making making{surface};
     Entries all;
     // A place that becomes a secret only now may have been shown by what comes before that field. Then all of it is made once more: at most twice, as the same fields have the same places
     for (std::set<std::string> secrets = {"none"}; secrets != surface.secrets;) {
         secrets = surface.secrets;
+        fill_room();                            // What was made before that doesn't count
         making.shown.clear(), making.lists.clear(), making.over.clear(), making.told.clear(), making.typed.clear(), all.clear();
         _hushed = false;
         build("root", {}, 1, making, all);

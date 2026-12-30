@@ -54,32 +54,37 @@ struct TimeOptions {
     int hour = 0, minute = 0;
     int step = 1;                               // Minutes
     bool twelve = false;                        // 1 to 12, with AM and PM
-    std::function<void(int hour, int minute)> on_change{};
-    std::vector<DisabledPart> disabled_parts{};     // "hour", "minute"
+    std::optional<int> second{};                // With this there is a third wheel, for the seconds. Left out: the time has none, and nobody is asked for them. So a time that has some is never shown without
+    std::function<void(int hour, int minute)> on_change{};              // One of these two is another
+    std::function<void(int hour, int minute, int second)> on_time{};    // One of these three is, after on_change: the time as a whole. Only where there are seconds
+    std::vector<DisabledPart> disabled_parts{};     // "hour", "minute", "second"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
 };
 
-// Two wheels. Press to set the hours, once more for the minutes.
+// Two wheels, or three with the seconds. Press to set the hours, and once more for each of the others
 class TimePicker final : public Component {
 public:
     TimePicker(lv_obj_t *parent, TimeOptions options);
     int hour() const;
     int minute() const;
-    void set(int hour, int minute);             // Doesn't call back
+    std::optional<int> second() const { return _options.second; }
+    void set(int hour, int minute);             // Doesn't call back, nor does the next
+    void set_second(std::optional<int> second); // Nothing takes the wheel away
     int stops() const override { return 1; }
     bool holds() const override { return can_use(0); }
     std::optional<PartMark> part_mark(const std::string &part) const override;
-    bool can_use(int) const override { return can(false) || can(true); }
+    bool can_use(int) const override { return first_from(0) < parts(); }
     void turned(int steps) override;
     bool next_part() override;
-    void taken() override { _minutes = !can(false); }
+    void taken() override { _part = LV_MIN(first_from(0), parts() - 1); }
     void describe(std::vector<Affordance> &to) const override;
-    const char *id_endings() const override { return "-hour -minute"; }
+    const char *id_endings() const override { return "-hour -minute -second"; }
 
 protected:
     Extent measure(int width) override;
@@ -92,15 +97,24 @@ protected:
     bool part_is_off(int part) const override { return !can(part); }
 
 private:
-    bool can(bool minutes) const { return !off(minutes ? "minute" : "hour"); }
-    Box column(bool minutes) const;
-    void put(bool minutes, float at);
-    void step(bool minutes, int steps);
+    enum : int { Hour, Minute, Second };        // Its parts, by their place
+    static const char *name_of(int part);       // What others and an app call it
+    int parts() const { return _options.second ? 3 : 2; }
+    int rows(int part) const { return part == Hour ? 24 : part == Minute ? 60 / _options.step : 60; }
+    bool can(int part) const { return !off(name_of(part)); }
+    int first_from(int part) const;             // The first that can be changed, from this one on. As many as there are if none can
+    int part_at(int x) const;
+    int each() const;                           // How wide a wheel is
+    Box column(int part) const;
+    Tween &at(int part) { return part == Hour ? _hours_at : part == Minute ? _minutes_at : _seconds_at; }
+    int row(int part) const { return part == Hour ? _hour : part == Minute ? _minute : _options.second.value_or(0); }
+    void put(int part, float at);
+    void step(int part, int steps);
     TimeOptions _options;
-    bool _minutes = false;                      // Which one the dial sets
+    int _part = Hour;                           // Which one the dial sets
     int _hour, _minute;                         // Where the wheels are
     int _exact = 0;                             // The minute that it is. A person can only set steps, the app any
-    Tween _hours_at, _minutes_at;
+    Tween _hours_at, _minutes_at, _seconds_at;
     Dragged _drag;
 };
 Ref<TimePicker> time_picker(lv_obj_t *parent, TimeOptions options);
@@ -134,6 +148,7 @@ struct ColorOptions {
     std::vector<DisabledPart> disabled_parts{};         // "hue", "saturation", "light" (or "value" in a square), "alpha"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -196,7 +211,8 @@ private:
     bool says_nothing_of_others(uint32_t rgba, const Fine &read) const;
     int value_of(What what) const;
     const char *word_of(What what) const;       // Its id
-    std::string letter_of(What what) const { return word(std::string(word_of(what)) + "_letter"); }
+    std::string letter_of(What what) const { return letter_for(name_of(what), word(std::string(word_of(what)) + "_letter")); }
+    std::string written_of(What what) const { return written_name(name_of(what), word(word_of(what))); }
     uint32_t color_with(What what, float value) const;
     void put_hsl(float hue, float saturation, float light);
     void tell();                                // Calls back
@@ -231,6 +247,7 @@ struct CalendarOptions {
     std::vector<std::string> weekdays{};        // Seven short names, from Sunday
     std::function<bool(const Date &)> marked{}; // A dot under days with something on them
     std::function<void(const Date &)> on_change{};
+    std::function<void(const Date &)> on_done{};    // A person changed it and went elsewhere, or somebody chose a day by its id
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -255,6 +272,9 @@ protected:
     void tapped(int x, int y) override;
     int stop_radius(int) const override { return theme().card_radius(); }
     Result perform(const std::string &id, const Operation &operation) override;
+    void changed() override { Component::changed(); _begun.is(dates::text(_options.date), _by_hand); }
+    void come_to() override { _begun.at(dates::text(_options.date)); }
+    void gone_from() override;
 
 private:
     int column() const { return bounds().w / 7; }
@@ -262,7 +282,10 @@ private:
     std::string month_name(int month) const;    // From 1
     std::string weekday_name(int day) const;    // From 0, Sunday
     void put(const Date &date);
+    void say_done();
     CalendarOptions _options;
+    Begun _begun;
+    bool _by_hand = false;
 };
 Ref<Calendar> calendar(lv_obj_t *parent, CalendarOptions options);
 

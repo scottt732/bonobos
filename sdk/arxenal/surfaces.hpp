@@ -197,6 +197,7 @@ struct XyFieldOptions {
     std::vector<DisabledPart> disabled_parts{};     // By the ids of targets: "cutoff"
     std::string marked_part{};      // The same words: Component::set_marked_part()
     bool marked_part_held = false;
+    std::vector<PartName> part_names{};         // What the app calls them: Component::set_part_names()
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -215,7 +216,8 @@ public:
     bool set(const std::string &target, float value);           // Whether an axis is for it or not. False if there is none. Doesn't call back
     Maybe value(const std::string &target) const;
     bool set_says(const std::string &target, Says says);        // Other words for it. False if there is none
-    void set_targets(std::vector<XyTarget> targets);            // An axis whose thing is gone is for the first one that is free
+    void set_targets(std::vector<XyTarget> targets) { set_targets(std::move(targets), std::string(_options.x), std::string(_options.y)); }        // An axis whose thing is gone is for the first one that is free
+    void set_targets(std::vector<XyTarget> targets, const std::string &x, const std::string &y);        // With what each axis is for, as it is made: empty is the first that is free
     void nudge(int x, int y);                   // By a person at two dials. The focus stays where it is
     void let_go() override;
     Box stop_box(int stop) const override;
@@ -235,6 +237,9 @@ protected:
 
 private:
     XyTarget *find_target(const std::string &id);
+    std::string name_of_target(const XyTarget &one) const { return heard_name(one.id, one.label.empty() ? one.id : one.label); }
+    std::vector<Choice> choices() const;
+    void parts_renamed() override;
     const XyTarget *find_target(const std::string &id) const;
     std::string &axis(bool second) { return second ? _options.y : _options.x; }
     const std::string &axis(bool second) const { return second ? _options.y : _options.x; }

@@ -271,6 +271,13 @@ protected:
     }
     int stop_radius(int) const override { return theme().metrics.tiny ? 1 : LV_MIN(theme().control_radius(bounds().h), theme().px(8)); }
 
+public:
+    void set_letter(std::string letter)
+    {
+        _letter = std::move(letter);
+        invalidate();
+    }
+
 private:
     std::string _letter;
     Tone _tone;
@@ -305,11 +312,9 @@ void MixerStrip::restyled()
         return;
     }
     show_overflow(obj());
-    const std::string name = label().empty() ? word("strip") : label();
-    const auto part = [&](const char *what) { return word("label_and_part", {{"label", name}, {"part", word(what)}}); };
     if (_options.on_pan) {
         DialOptions pan;
-        pan.label = part("part_pan"), pan.id = id() + "-pan";
+        pan.label = label_of("pan"), pan.id = id() + "-pan";
         const Travel way(_options.pan_min, _options.pan_max, _options.pan_step);
         _options.pan_step = way.step(), _options.pan_middle = within(way.min(), _options.pan_middle, way.max(), way.min());
         pan.value = std::isfinite(_options.pan) ? _options.pan : _options.pan_middle, pan.min = way.min(), pan.max = way.max(), pan.step = way.step();
@@ -323,15 +328,15 @@ void MixerStrip::restyled()
         _pan->without_time();
         _options.pan = _pan->value();
     }
-    const auto add = [&](const char *what, const char *ending, const char *letter, Tone tone, bool &on, const std::function<void(bool)> &told) {
-        return !told ? Ref<Toggling>() : Ref<Toggling>(make<LetterSwitch>(obj(), id() + ending, part(what), word(letter), tone, on, [this, &on, &told](bool now) { on = now, call(told, now); }));
+    const auto add = [&](const char *part, const char *letter, Tone tone, bool &on, const std::function<void(bool)> &told) {
+        return !told ? Ref<Toggling>() : Ref<Toggling>(make<LetterSwitch>(obj(), id() + "-" + part, label_of(part), letter_for(part, word(letter)), tone, on, [this, &on, &told](bool now) { on = now, call(told, now); }));
     };
-    _mute = add("part_mute", "-mute", "mute_letter", Tone::Warning, _options.mute, _options.on_mute);
-    _solo = add("part_solo", "-solo", "solo_letter", Tone::Primary, _options.solo, _options.on_solo);
-    _arm = add("part_arm", "-arm", "arm_letter", Tone::Danger, _options.arm, _options.on_arm);
+    _mute = add("mute", "mute_letter", Tone::Warning, _options.mute, _options.on_mute);
+    _solo = add("solo", "solo_letter", Tone::Primary, _options.solo, _options.on_solo);
+    _arm = add("arm", "arm_letter", Tone::Danger, _options.arm, _options.on_arm);
     const int length = _options.length > 0 ? _options.length : theme().metrics.tiny ? 26 : theme().px(180);
     FaderOptions level;
-    level.label = part("part_level"), level.id = id() + "-level";
+    level.label = label_of("level"), level.id = id() + "-level";
     level.value = _options.level, level.takes_hold = _options.takes_hold, level.must_reach = _options.must_reach, level.unit = level_unit(), level.step = 0.1f;
     level.length = length;
     level.shows_label = level.shows_value = false;
@@ -365,6 +370,27 @@ void MixerStrip::restyled()
         _meter = stereo_meter(obj(), std::move(meter));
     }
     enabled_changed();
+}
+
+std::string MixerStrip::label_of(const char *part) const
+{
+    return word("label_and_part", {{"label", label().empty() ? word("strip") : label()}, {"part", heard_name(part, word(std::string("part_") + part))}});
+}
+
+void MixerStrip::parts_renamed()
+{
+    for (const auto &[one, part, letter] : {std::tuple<const Ref<Toggling> &, const char *, const char *>(_mute, "mute", "mute_letter"), {_solo, "solo", "solo_letter"}, {_arm, "arm", "arm_letter"}}) {
+        if (one) {
+            one->set_label(label_of(part));
+            static_cast<LetterSwitch *>(one.get())->set_letter(letter_for(part, word(letter)));
+        }
+    }
+    if (_pan) {
+        _pan->set_label(label_of("pan"));
+    }
+    if (_level) {
+        _level->set_label(label_of("level"));
+    }
 }
 
 std::optional<Component::PartMark> MixerStrip::part_mark(const std::string &part) const
@@ -496,11 +522,11 @@ std::string MixerStrip::reads() const
     const auto heard = [](const std::string &says) { return says.empty() ? word("not_known") : says; };
     std::vector<std::string> all = {!known() ? word("not_known") : _level ? heard(_level->text()) : number_text(level(), 0.1f, level_unit())};
     if (_pan) {
-        all.push_back(word("name_and_value", {{"name", word("part_pan")}, {"value", heard(_pan->text())}}));
+        all.push_back(word("name_and_value", {{"name", heard_name("pan", word("part_pan"))}, {"value", heard(_pan->text())}}));
     }
-    for (const auto &[one, on, what] : {std::tuple<const Ref<Toggling> &, bool, const char *>(_mute, _options.mute, "part_mute"), {_solo, _options.solo, "part_solo"}, {_arm, _options.arm, "part_arm"}}) {
+    for (const auto &[one, on, what] : {std::tuple<const Ref<Toggling> &, bool, const char *>(_mute, _options.mute, "mute"), {_solo, _options.solo, "solo"}, {_arm, _options.arm, "arm"}}) {
         if (one && on) {
-            all.push_back(word(what));
+            all.push_back(heard_name(what, word(std::string("part_") + what)));
         }
     }
     return word("label_and_value", {{"label", name}, {"value", joined(all)}});
