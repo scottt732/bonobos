@@ -400,6 +400,15 @@ std::map<std::string, Heard> Link::heard()
     return s_shared->state->heard();
 }
 
+std::map<std::string, Happened> Link::happened()
+{
+    if (!s_shared) {
+        return {};
+    }
+    Locked locked;
+    return s_shared->state->happened();
+}
+
 std::optional<std::map<std::string, Heard>> Link::heard(uint32_t &seen)
 {
     if (!s_shared) {

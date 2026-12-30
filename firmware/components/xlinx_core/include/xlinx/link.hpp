@@ -37,6 +37,7 @@ public:
     // See LinkState::heard
     static std::map<std::string, Heard> heard();
     static std::optional<std::map<std::string, Heard>> heard(uint32_t &seen);
+    static std::map<std::string, Happened> happened();
     static LinkState::View view();
     // LinkState::View::version without the copy: copy the view only when this changes
     static uint32_t version();

@@ -122,6 +122,8 @@ public:
     std::map<std::string, Heard> heard() const;
     // The same, only if anything has come since `seen`, which begins as 0 and is the caller's to keep
     std::optional<std::map<std::string, Heard>> heard(uint32_t &seen) const;
+    // Of those that happen, such as a doorbell: all of it since the start of the board. What is new is the difference to the last time
+    std::map<std::string, Happened> happened() const { return _tally.all(); }
     std::vector<Outgoing> tick(uint32_t now_ms);
     View view(uint32_t now_ms);
     // The number view() would carry, without copying the state; read it every frame
@@ -192,6 +194,9 @@ private:
     std::map<std::string, Engine> _engines;     // By id
     std::optional<Follows> _follows;            // None: nothing has come since this connection
     uint32_t _heard = 1;                        // Another one whenever what heard() says may be another
+    Tally _tally;
+    const Follows *known() const;
+    void heard_anew();
     bool _connected = false;
     const Trouble *_trouble = nullptr;
     bool _old = false;                      // The scene is from before a break, so a tap on it may mean something else

@@ -114,6 +114,11 @@ struct Reading {
     // In place of a number, such as "Open". Any bytes: what isn't UTF-8 is left out, and it is cut after 24 characters
     std::string text = {};
     std::string icon = {};              // A name of protocol/icons.json
+    // Screens that can draw it show how it came to where it is: how many seconds a point of that line stands for, from
+    // 10 to 720. The engine keeps them, and the board nothing. 0: no line
+    int past = 0;
+    // Then it is something that happens, such as a doorbell, and this is how often it has since the board started. It has no value
+    std::optional<uint32_t> count = std::nullopt;
 };
 
 // Something of the board that others may change. The engine sends nothing for it until a person has allowed the board to
@@ -141,9 +146,9 @@ struct Offer {
 // Which input of a device the board has dealt with last, by the device's id
 using Applied = std::vector<std::pair<std::string, Mark>>;
 
-// Empty without either. The engine takes 16 of them together, and 4 KiB.
+// Empty without either. The engine takes 16 of them together, and 4 KiB. run: what the counts are of, another one after each start
 std::string page_payload(const std::vector<Reading> &readings, const std::vector<Offer> &offers, const Applied &applied,
-                         uint32_t seq);
+                         uint32_t seq, const std::string &run = {});
 
 // What somebody did on another device
 struct Operation {
@@ -198,9 +203,23 @@ private:
     std::optional<Said> _said;
 };
 
+// How often something has happened elsewhere, such as a doorbell
+struct Happened {
+    uint32_t times = 0;                 // As it was heard here at once
+    uint32_t missed = 0;                // While it couldn't be: a chime leaves these out, and a counter adds them
+};
+
+// What is counted, in which run, and how often by now
+struct Count {
+    std::string of, run;
+    uint64_t count = 0;
+    std::string since{};                // Another one if the engine or the app was away meanwhile
+};
+
 struct Follows {
     std::string engine;                 // Who says so
     std::map<std::string, Heard> heard; // By the id that the board gave it
+    std::map<std::string, Count> counts{};  // Of those that happen
 };
 
 // What a program was told last of one of them, so that it is told once at the start, when nobody knows anything yet, and then each time
@@ -212,6 +231,22 @@ public:
 
 private:
     std::optional<Heard> _last;         // None: it has never been told anything
+};
+
+// All that has happened since the start of the board, of all that it listens to. The first count of anything is only where it begins
+class Tally {
+public:
+    // Each time that it may be another now. now: what is known, so nothing without a connection
+    void hear(const std::map<std::string, Count> &now);
+    const std::map<std::string, Happened> &all() const { return _all; }
+
+private:
+    struct Last {
+        Count count;
+        bool is_heard = true;           // Nobody has not known it since
+    };
+    std::map<std::string, Last> _last;
+    std::map<std::string, Happened> _all;
 };
 
 // None if it is empty or damaged: then nobody knows any of them

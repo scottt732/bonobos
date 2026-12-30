@@ -311,6 +311,10 @@ static void it_says_why_not()
     CHECK(page_payload({{"t", "T", "", 1.0, 0, "", "drop"}}, {{Kind::Button, "b", "B", {}, {}, 0, 0, 0, "", "gear"}}, {}, 1) ==
           R"({"v":1,"seq":1,"affordances":[{"id":"t","kind":"reading","label":"T","icon":"drop","state":{"value":"1"}},)"
           R"({"id":"b","kind":"action","label":"B","writes":true,"icon":"gear","state":{}}]})");
+    Reading bell{"bell", "Bell", "", {}};
+    bell.count = 3;
+    CHECK(page_payload({bell}, {}, {}, 1, "b1") ==
+          R"({"v":1,"seq":1,"affordances":[{"id":"bell","kind":"event","label":"Bell","state":{"run":"b1","count":3}}]})");
 }
 
 static void a_switch_never_goes_the_wrong_way()

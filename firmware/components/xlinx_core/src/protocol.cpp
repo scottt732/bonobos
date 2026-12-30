@@ -392,6 +392,26 @@ std::optional<Heard> LastHeard::next(const std::string &id, const std::optional<
     return now;
 }
 
+void Tally::hear(const std::map<std::string, Count> &now)
+{
+    for (auto &[id, last] : _last) {
+        last.is_heard = last.is_heard && now.count(id);
+    }
+    for (const auto &[id, count] : now) {
+        const auto before = _last.find(id);
+        if (before != _last.end() && before->second.count.of == count.of) {
+            const Last &last = before->second;
+            const bool goes_on = last.count.run == count.run;
+            const uint64_t more = !goes_on ? count.count : count.count > last.count.count ? count.count - last.count.count : 0;
+            if (more > 0) {
+                Happened &all = _all[id];
+                (goes_on && last.is_heard && last.count.since == count.since ? all.times : all.missed) += static_cast<uint32_t>(more);
+            }
+        }
+        _last[id] = {count, true};
+    }
+}
+
 std::optional<Follows> parse_follows(const char *json, size_t len)
 {
     if (!json || len == 0) {
@@ -402,7 +422,7 @@ std::optional<Follows> parse_follows(const char *json, size_t len)
     if (!cJSON_IsObject(heard)) {
         return std::nullopt;
     }
-    Follows follows{text_of(root.root, "engine"), {}};
+    Follows follows{text_of(root.root, "engine"), {}, {}};
     const cJSON *one = nullptr;
     cJSON_ArrayForEach(one, heard) {
         const auto number = [one](const char *name) {
@@ -428,6 +448,12 @@ std::optional<Follows> parse_follows(const char *json, size_t len)
             said.text = text_of(one, "text");
         }
         follows.heard[one->string] = Heard(std::move(said));
+        const std::optional<double> count = number("count");
+        if (Count it{text_of(one, "of"), text_of(one, "run")}; !it.of.empty() && !it.run.empty() && count && *count >= 0 && *count <= 9007199254740991.0 && std::floor(*count) == *count) {
+            it.count = static_cast<uint64_t>(*count);
+            it.since = text_of(one, "since");
+            follows.counts[one->string] = std::move(it);
+        }
     }
     return follows;
 }
@@ -671,7 +697,7 @@ std::string answer_payload(const char *error_key, const std::string &text)
 }
 
 std::string page_payload(const std::vector<Reading> &readings, const std::vector<Offer> &offers, const Applied &applied,
-                         uint32_t seq)
+                         uint32_t seq, const std::string &run)
 {
     if (readings.empty() && offers.empty()) {
         return "";
@@ -684,9 +710,18 @@ std::string page_payload(const std::vector<Reading> &readings, const std::vector
         cJSON *entry = cJSON_CreateObject();
         cJSON_AddItemToArray(list, entry);
         cJSON_AddStringToObject(entry, "id", r.id.c_str());
-        cJSON_AddStringToObject(entry, "kind", "reading");
+        cJSON_AddStringToObject(entry, "kind", r.count ? "event" : "reading");
         cJSON_AddStringToObject(entry, "label", r.label.c_str());
         add_icon(entry, r.icon);
+        if (r.count) {
+            cJSON *state = cJSON_AddObjectToObject(entry, "state");
+            cJSON_AddStringToObject(state, "run", run.c_str());
+            cJSON_AddNumberToObject(state, "count", *r.count);
+            continue;
+        }
+        if (r.past > 0) {
+            cJSON_AddNumberToObject(cJSON_AddObjectToObject(entry, "past"), "every", r.past);
+        }
         cJSON *state = cJSON_AddObjectToObject(entry, "state");
         const std::string text = readable(r.text, 24, 96);  // A small round screen has one line for it, beside the label
         if (text.find_first_not_of(' ') != std::string::npos) {

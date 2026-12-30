@@ -48,7 +48,7 @@ std::vector<Outgoing> LinkState::on_connected()
 Outgoing LinkState::page()
 {
     _page_due = _page_soon = false;
-    return {_topics.page(), page_payload(_readings, _offers, _applied, ++_page_seq), true, 1};
+    return {_topics.page(), page_payload(_readings, _offers, _applied, ++_page_seq, _config.boot), true, 1};
 }
 
 void LinkState::readings(std::vector<Reading> readings)
@@ -59,7 +59,7 @@ void LinkState::readings(std::vector<Reading> readings)
 
 void LinkState::look_at_page()
 {
-    std::string reads = page_payload(_readings, _offers, _applied, 0);
+    std::string reads = page_payload(_readings, _offers, _applied, 0, _config.boot);
     if (reads != _page) {
         _page = std::move(reads);
         _page_due = true;
@@ -263,7 +263,7 @@ void LinkState::on_disconnected()
     _old = true;
     _engines.clear();   // If one is cleared while we are away, nothing comes to say so
     _follows.reset();
-    ++_heard;
+    heard_anew();
     _ready.clear();
     _beside.clear();
     _asked.clear();                         // Nothing is done later than it was asked for
@@ -358,13 +358,13 @@ bool LinkState::on_message(const std::string &topic, const char *data, size_t le
         return true;
     }
     if (hears_engines() && on_engine(topic, data, len)) {
-        ++_heard;
+        heard_anew();
         changed();
         return true;
     }
     if (_config.caps.follows && topic == _topics.follows()) {
         _follows = len <= MAX_MESSAGE ? parse_follows(data, len) : std::nullopt;
-        ++_heard;
+        heard_anew();
         return true;
     }
     if (hears_dials() && topic == _topics.dials()) {
@@ -704,14 +704,28 @@ uint32_t LinkState::version(uint32_t now_ms)
     return _version;
 }
 
-std::map<std::string, Heard> LinkState::heard() const
+// None: nobody knows anything now
+const Follows *LinkState::known() const
 {
     if (!_connected || !_follows) {
-        return {};
+        return nullptr;
     }
     // The message is retained, and an engine that has gone can't take it back
     const auto by = _engines.find(_follows->engine);
-    return by != _engines.end() && by->second.online == true ? _follows->heard : std::map<std::string, Heard>{};
+    return by != _engines.end() && by->second.online == true ? &*_follows : nullptr;
+}
+
+void LinkState::heard_anew()
+{
+    ++_heard;
+    const Follows *now = known();
+    _tally.hear(now ? now->counts : std::map<std::string, Count>{});
+}
+
+std::map<std::string, Heard> LinkState::heard() const
+{
+    const Follows *now = known();
+    return now ? now->heard : std::map<std::string, Heard>{};
 }
 
 std::optional<std::map<std::string, Heard>> LinkState::heard(uint32_t &seen) const
