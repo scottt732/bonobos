@@ -189,6 +189,22 @@ std::optional<Range> range_of(const cJSON *entry)
     return r;
 }
 
+constexpr size_t MOST_OPTIONS = 32;
+
+// One without an id can't be asked for. Then there are none: a drawing would say that there is nothing else
+std::vector<Option> options_of(const cJSON *entry)
+{
+    std::vector<Option> options;
+    const cJSON *one = nullptr;
+    cJSON_ArrayForEach(one, cJSON_GetObjectItemCaseSensitive(entry, "options")) {
+        if (options.size() == MOST_OPTIONS || text_of(one, "id").empty()) {
+            return {};
+        }
+        options.push_back({text_of(one, "id"), text_of(one, "label"), bool_of(one, "on")});
+    }
+    return options;
+}
+
 std::vector<PanelEntry> entries_of(const cJSON *scene, const char *part = "entries")
 {
     std::vector<PanelEntry> entries;
@@ -205,6 +221,7 @@ std::vector<PanelEntry> entries_of(const cJSON *scene, const char *part = "entri
         e.shown_as = shown_as_of(entry);
         e.together = text_of(entry, "together");
         e.part = text_of(entry, "part");
+        e.options = options_of(entry);
         entries.push_back(std::move(e));
     }
     return entries;

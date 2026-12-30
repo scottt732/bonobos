@@ -258,8 +258,34 @@ static void entries_beside_a_scene()
     CHECK(s && s->value && s->value->entries.empty());
 }
 
+// All of a choice's options, or none: a part of them would say that there is nothing else
+static void options_of_a_choice()
+{
+    auto s = state_with(example("panel-scene.choices.json"));
+    CHECK(s && s->panel && s->panel->entries.size() == 3 && s->panel->together.empty());
+    if (s && s->panel && s->panel->entries.size() == 3) {
+        const std::vector<Option> &room = s->panel->entries[0].options;
+        CHECK(room.size() == 2 && room[1].id == "room:hall" && room[1].label == "Hall" && room[1].on && !room[0].on);
+        CHECK(s->panel->entries[1].options.size() == 3 && s->panel->entries[2].options.empty());
+    }
+    const auto count = [](const std::string &options) {
+        const auto one = state_with(R"({"type":"panel","entries":[{"id":"a","label":"A","options":)" + options + "}]}");
+        return one && one->panel && one->panel->entries.size() == 1 ? static_cast<int>(one->panel->entries[0].options.size()) : -1;
+    };
+    const auto many = [](int number) {
+        std::string all;
+        for (int i = 0; i < number; ++i) {
+            all += std::string(i ? "," : "[") + R"({"id":"a:)" + std::to_string(i) + R"(","label":"x"})";
+        }
+        return all + "]";
+    };
+    CHECK(count(many(32)) == 32 && count(many(33)) == 0);
+    CHECK(count("7") == 0 && count(R"([{"id":"a:1","label":"1"},{"label":"2"}])") == 0 && count("[3]") == 0);
+}
+
 int main()
 {
+    options_of_a_choice();
     topics();
     gallery_state();
     newer_messages();

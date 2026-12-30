@@ -61,6 +61,13 @@ struct Range {
     double shown() const { return ahead.value_or(value); }
 };
 
+// One that a choice can be at. A tap names its id
+struct Option {
+    std::string id;
+    std::string label;
+    bool on = false;                // The choice is at it
+};
+
 // Something that can be done here: a line of a panel, or beside another scene
 struct PanelEntry {
     std::string id;                 // What a tap on it names
@@ -77,6 +84,9 @@ struct PanelEntry {
     std::optional<ShownAs> shown_as = {};
     std::string together = "";      // The id of one of the panel's `together`, or empty. Then `part` says what it is in it
     std::string part = "";
+    // All that this choice can be at, in the app's order, for a surface that names the component of `shown_as`. Empty: a press opens
+    // the list, as it does with them
+    std::vector<Option> options = {};
 };
 
 // Some entries of a panel that are one thing, such as an envelope, for a surface that names its component. Draw it where the
