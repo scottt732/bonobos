@@ -147,10 +147,11 @@ static void say_counts(void *arg)
     (void)arg;
     static steady_tick_counts_t said;
     const steady_tick_counts_t now = steady_tick_counts();
-    if (now.back != said.back || now.ahead != said.ahead || now.asked_again != said.asked_again) {
+    if (now.back != said.back || now.ahead != said.ahead || now.clock_wrong != said.clock_wrong || now.asked_again != said.asked_again) {
         said = now;
         ESP_LOGW(TAG, "Since the start, ticks kept from a system timer that went back: %" PRIu32 ", that was ahead: %" PRIu32
-                 ". It was asked again %" PRIu32 " time(s)", now.back, now.ahead, now.asked_again);
+                 ". Told the right time instead of a wrong one: %" PRIu32 " time(s). Asked again: %" PRIu32 " time(s)", now.back,
+                 now.ahead, now.clock_wrong, now.asked_again);
     }
 }
 

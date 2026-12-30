@@ -64,6 +64,10 @@ int main()
     check(steady_judge(1000, 1000 + 500 * MS, MS) == STEADY_AHEAD, "the same without the wait is ahead");
     check(steady_elapsed(0xFFFFFF00u, 0x68, 360) == 16, "the cycles may start over in between");
 
+    check(steady_is_near(5000 * MS, 5000 * MS - 3) && steady_is_near(5000 * MS, 5000 * MS + 40), "a clock that is read a little early or late is fine");
+    check(!steady_is_near(5000 * MS, 4 * MS) && !steady_is_near(5000 * MS, 9000 * MS), "one that is seconds off isn't");
+    check(!steady_is_near(0, UINT64_MAX), "nor one that is as far off as can be");
+
     check_run(0, 0, "nothing wrong");
     check_run(-3000 * int64_t(MS), 41, "back by seconds, for one tick");
     check_run(-3000 * int64_t(MS), 60, "back by seconds, for a while");

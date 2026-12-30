@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* What to believe of a counter that a motor disturbs. Knows nothing of the chip, so its test runs on a computer. */
@@ -40,4 +41,11 @@ static inline __attribute__((always_inline)) steady_verdict_t steady_judge(uint6
 static inline __attribute__((always_inline)) uint64_t steady_believe(uint64_t last, uint64_t value, uint32_t elapsed)
 {
     return steady_judge(last, value, elapsed) == STEADY_FINE ? value : last + elapsed;
+}
+
+/* The same for one who asks at any moment and not in turn, so a reading may be a little less than expected, too */
+static inline __attribute__((always_inline)) bool steady_is_near(uint64_t expected, uint64_t value)
+{
+    const uint64_t apart = value > expected ? value - expected : expected - value;
+    return apart <= STEADY_MARGIN;
 }
