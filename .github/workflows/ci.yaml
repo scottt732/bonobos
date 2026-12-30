@@ -47,6 +47,8 @@ jobs:
           sh "$test" || failed=1
         done
         exit "${failed:-0}"
+    - name: Test the app with all of the component kit
+      run: SANITIZE=OFF sh apps/arxenal-gallery/test/run.sh       # With the sanitizers of GCC it takes more than ten minutes
 
   firmware:
     runs-on: ubuntu-latest
