@@ -35,6 +35,11 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
         persist-credentials: false
+    - name: Get LVGL for the tests of screens
+      run: |
+        version=$(sed -n '/^  lvgl\/lvgl:/,/^    version:/s/^    version: //p' firmware/dependencies.lock)
+        git clone --quiet --depth 1 --branch "v$version" https://github.com/lvgl/lvgl.git "$RUNNER_TEMP/lvgl"
+        echo "LVGL=$RUNNER_TEMP/lvgl" >> "$GITHUB_ENV"
     - name: Test what runs without a device
       run: |
         for test in firmware/components/*/test/run.sh; do
@@ -42,11 +47,6 @@ jobs:
           sh "$test" || failed=1
         done
         exit "${failed:-0}"
-    - name: Test the component kit
-      run: |
-        version=$(sed -n '/^  lvgl\/lvgl:/,/^    version:/s/^    version: //p' firmware/dependencies.lock)
-        git clone --quiet --depth 1 --branch "v$version" https://github.com/lvgl/lvgl.git "$RUNNER_TEMP/lvgl"
-        LVGL="$RUNNER_TEMP/lvgl" sh sdk/kit/test/run.sh
 
   firmware:
     runs-on: ubuntu-latest

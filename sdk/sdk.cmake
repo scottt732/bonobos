@@ -11,7 +11,8 @@ target_include_directories(sdk_probe PRIVATE "${sdk_source}" "${config_dir}")
 target_compile_definitions(sdk_probe PRIVATE ESP_PLATFORM)
 target_compile_options(sdk_probe PRIVATE -std=gnu++23 -fno-exceptions -fno-rtti -Wno-unused-parameter)
 
-file(GLOB sdk_files CONFIGURE_DEPENDS "${sdk_source}/*.*" "${sdk_source}/kit/*.*" "${sdk_source}/kit/src/*")
+file(GLOB sdk_files CONFIGURE_DEPENDS "${sdk_source}/*.*" "${sdk_source}/private/*" "${sdk_source}/arxenal/*.*" "${sdk_source}/arxenal/VERSION"
+     "${sdk_source}/arxenal/src/*")
 set(exports "${CMAKE_SOURCE_DIR}/components/app_host/exports.txt")
 add_custom_command(
     OUTPUT "${CMAKE_BINARY_DIR}/sdk.built"

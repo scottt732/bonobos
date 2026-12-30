@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-FILES = ("bonobos.h", "ui.hpp", "home.hpp", "player.hpp", "runtime.cpp", "store.py")
+FILES = ("bonobos.h", "ui.hpp", "home.hpp", "player.hpp", "runtime.cpp", "store.py", "private/lvgl_private.h")
 TOOL = "riscv32-esp-elf"
 LICENSES = {"LICENCE.txt": "LVGL.txt"}
 
@@ -76,8 +76,8 @@ def main():
     }, indent=2) + "\n")
 
     for name in FILES:
-        shutil.copyfile(HERE / name, args.out / name)
-    shutil.copytree(HERE / "kit", args.out / "kit", ignore=shutil.ignore_patterns("test", "pictures", "CMakeLists.txt", ".*"))
+        shutil.copyfile(HERE / name, args.out / Path(name).name)
+    shutil.copytree(HERE / "arxenal", args.out / "arxenal", ignore=shutil.ignore_patterns("CMakeLists.txt", ".*"))
     shutil.copyfile(HERE.parent / "tools" / "bonobos.py", args.out / "bonobos.py")
     shutil.copyfile(args.exports, args.out / "exports.txt")
     shutil.copyfile(HERE.parent / "LICENSE", args.out / "LICENSE")

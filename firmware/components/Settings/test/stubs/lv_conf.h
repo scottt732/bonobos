@@ -1,5 +1,5 @@
 #pragma once
-#include "../../../../../sdk/kit/test/lv_conf.h"
+#include "../../../../../tools/sim/lv_conf.h"
 // The sizes that the pages use
 #define LV_FONT_MONTSERRAT_16 1
 #define LV_FONT_MONTSERRAT_18 1
