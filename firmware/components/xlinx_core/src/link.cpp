@@ -182,15 +182,19 @@ void try_broker(void *)
         const std::optional<Place> place = place_of(s_shared->settings.uri);
         esp_tls_cfg_t config = {};
         config.timeout_ms = 5'000;
-        esp_tls_last_error_t error = {};
+        // Only the library can make one: it writes the socket's error behind the end of an esp_tls_last_error_t
+        esp_tls_t *const tls = esp_tls_init();
+        esp_tls_error_handle_t error = nullptr;
         int socket = -1;
-        if (place && esp_tls_plain_tcp_connect(place->host.c_str(), static_cast<int>(place->host.size()), place->port,
-                                               &config, &error, &socket) == ESP_OK) {
+        if (place && tls && esp_tls_get_error_handle(tls, &error) == ESP_OK
+                && esp_tls_plain_tcp_connect(place->host.c_str(), static_cast<int>(place->host.size()), place->port,
+                                             &config, error, &socket) == ESP_OK) {
             close(socket);
             s_shared->reached = over;
         } else {
             ESP_LOGI(TAG, "the broker isn't reached over the other network");
         }
+        esp_tls_conn_destroy(tls);
     }
     s_shared->is_trying = false;
     vTaskDelete(nullptr);
