@@ -10,9 +10,10 @@
 extern "C" {
 #endif
 
-/* Since the start: each of these would have stopped a core for good */
+/* Since the start: each of these could have stopped a core for good */
 typedef struct {
-    uint32_t held;          // A tick saw the system timer go back, and was kept from it
+    uint32_t back;          // A tick was kept from a system timer that went back
+    uint32_t ahead;         // Or from one that was further than the time that went by
     uint32_t asked_again;   // The system timer didn't answer the first time
 } steady_tick_counts_t;
 

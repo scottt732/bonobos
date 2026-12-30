@@ -22,6 +22,7 @@
 #include "esp_board_periph.h"
 #include "periph_gpio.h"
 #include "haptic_service.h"
+#include "steady_rule.h"
 #include "steady_tick.h"
 
 #define HAPTIC_PERIPH_IN1       "gpio_haptic_in1"
@@ -29,8 +30,7 @@
 /* The motor keeps spinning down, and disturbing the board, for a moment after it is cut */
 #define HAPTIC_GUARD_TAIL_MS    200
 #define HAPTIC_GUARD_PERIOD_US  500
-/* SYSTIMER counts the 40 MHz XTAL through its fixed 2.5 divider */
-#define SYSTIMER_TICKS_PER_US   16
+#define SAY_COUNTS_PERIOD_US    (60 * 1000 * 1000)
 #define NVS_NAMESPACE           "haptic"
 #define NVS_KEY_DIAL            "dial"
 #define NVS_KEY_STRENGTH        "dial_lvl"
@@ -67,12 +67,13 @@ static SemaphoreHandle_t s_guard_mutex;
 static bool s_guard_running;
 static uint64_t s_guard_last[SYSTIMER_LL_COUNTER_NUM];
 static uint32_t s_guard_last_cycles;
+static bool s_guard_is_new;         // It hasn't run since it was started, so those cycles are of an earlier time
 static uint32_t s_cpu_cycles_per_us;
 static volatile uint32_t s_guard_repairs;
 
 static void guard_sample(void)
 {
-    s_guard_last_cycles = esp_cpu_get_cycle_count();
+    s_guard_is_new = true;
     for (uint32_t unit = 0; unit < SYSTIMER_LL_COUNTER_NUM; unit++) {
         s_guard_last[unit] = steady_counter_read(unit);
     }
@@ -83,20 +84,24 @@ static bool IRAM_ATTR guard_cb(gptimer_handle_t timer, const gptimer_alarm_event
     (void)timer;
     (void)edata;
     (void)user_ctx;
-    // The CPU cycle counter runs from the CPU PLL and keeps the true elapsed time
+    // The CPU cycle counter runs from the CPU PLL and keeps the true elapsed time. Each core has its own, and a click may be
+    // asked for on the other one, so the first time goes by the period
     const uint32_t cycles = esp_cpu_get_cycle_count();
-    const uint64_t elapsed = (uint64_t)(cycles - s_guard_last_cycles) * SYSTIMER_TICKS_PER_US / s_cpu_cycles_per_us;
+    const uint32_t elapsed = s_guard_is_new ? HAPTIC_GUARD_PERIOD_US * STEADY_COUNTS_PER_US :
+                             steady_elapsed(s_guard_last_cycles, cycles, s_cpu_cycles_per_us);
+    s_guard_is_new = false;
     s_guard_last_cycles = cycles;
     for (uint32_t unit = 0; unit < SYSTIMER_LL_COUNTER_NUM; unit++) {
-        uint64_t value = steady_counter_read(unit);
-        if (value < s_guard_last[unit]) {
+        const uint64_t value = steady_counter_read(unit);
+        const uint64_t believed = steady_believe(s_guard_last[unit], value, elapsed);
+        // One that is ahead is left alone: if it was only read wrong, writing would make it wrong
+        if (steady_judge(s_guard_last[unit], value, elapsed) == STEADY_BACK) {
             // A missed alarm fires as soon as the counter passes it again
-            value = s_guard_last[unit] + elapsed;
-            systimer_ll_set_counter_value(&SYSTIMER, unit, value);
+            systimer_ll_set_counter_value(&SYSTIMER, unit, believed);
             systimer_ll_apply_counter_value(&SYSTIMER, unit);
             s_guard_repairs++;
         }
-        s_guard_last[unit] = value;
+        s_guard_last[unit] = believed;
     }
     return false;
 }
@@ -132,9 +137,20 @@ static void guard_stop(void)
     s_guard_repairs = 0;
     xSemaphoreGive(s_guard_mutex);
     if (repairs) {
-        const steady_tick_counts_t counts = steady_tick_counts();
-        ESP_LOGW(TAG, "Put the system timer back %" PRIu32 " time(s) while vibrating. Since the start, %" PRIu32
-                 " tick(s) kept from it and %" PRIu32 " time(s) asked again", repairs, counts.held, counts.asked_again);
+        ESP_LOGW(TAG, "Put the system timer back %" PRIu32 " time(s) while vibrating", repairs);
+    }
+}
+
+/* The only sign that steady_tick.c was needed */
+static void say_counts(void *arg)
+{
+    (void)arg;
+    static steady_tick_counts_t said;
+    const steady_tick_counts_t now = steady_tick_counts();
+    if (now.back != said.back || now.ahead != said.ahead || now.asked_again != said.asked_again) {
+        said = now;
+        ESP_LOGW(TAG, "Since the start, ticks kept from a system timer that went back: %" PRIu32 ", that was ahead: %" PRIu32
+                 ". It was asked again %" PRIu32 " time(s)", now.back, now.ahead, now.asked_again);
     }
 }
 
@@ -263,6 +279,14 @@ esp_err_t haptic_service_init(void)
         .name = "haptic",
     };
     ESP_RETURN_ON_ERROR(esp_timer_create(&args, &s_timer), TAG, "Create timer failed");
+    const esp_timer_create_args_t say_args = {
+        .callback = say_counts,
+        .name = "steady",
+    };
+    esp_timer_handle_t say;
+    if (esp_timer_create(&say_args, &say) == ESP_OK) {
+        esp_timer_start_periodic(say, SAY_COUNTS_PERIOD_US);
+    }
     ESP_LOGI(TAG, "Vibration motor on GPIO%d/GPIO%d, dial clicks %s, strength %d", s_in1, s_in2,
              s_dial_enabled ? "on" : "off", s_dial_strength);
     return ESP_OK;
