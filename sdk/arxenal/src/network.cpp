@@ -65,18 +65,18 @@ static uint32_t v4_by(uint32_t address, int part, int steps)
 // --- Ipv4Field ----------------------------------------------------------------------------------------------------
 
 Ipv4Field::Ipv4Field(lv_obj_t *parent, Ipv4Options options)
-    : AddressField(parent, options.id, options.label, "address", options.width), _options(std::move(options)), _empty(_options.allow_empty || _options.required)
+    : AddressField(parent, options.id, options.label, "address", options.width), _options(std::move(options))
 {
-    if (net::parse_v4(_options.value, _address)) {      // Also one of the wrong kind: then it says so
-        _empty = false;
-    }
+    begins(_options.value.has_value(), !net::parse_v4(_options.value.value_or(""), _address));     // Also one of the wrong kind: then it says so
 }
 
 void Ipv4Field::hold_value(const std::string &text)
 {
-    if (net::parse_v4(text, _address) || text.empty()) {
-        _empty = text.empty() && (_options.allow_empty || required());
+    if (text.empty() && can_have_none()) {
+        has_none();
+    } else if (net::parse_v4(text, _address) || text.empty()) {
         _address = text.empty() ? 0 : _address;
+        has_one();
         invalidate();
         changed();
     }
@@ -95,7 +95,7 @@ const char *Ipv4Field::problem(uint32_t address) const
 
 std::string Ipv4Field::value() const
 {
-    return _empty ? std::string() : net::v4_text(_address);
+    return has_value() ? net::v4_text(_address) : std::string();
 }
 
 static Reason reason_of(const char *id)
@@ -103,39 +103,31 @@ static Reason reason_of(const char *id)
     return id ? because(id) : Reason{};
 }
 
-Reason Ipv4Field::why_not() const
+Reason Ipv4Field::why_it_wont() const
 {
-    return !_empty ? reason_of(problem(_address)) : required() || !_options.allow_empty ? because("required") : Reason{};
+    return reason_of(problem(_address));
 }
 
 Reason Ipv4Field::why_not(const std::string &text) const
 {
     uint32_t address = 0;
     if (text.empty()) {
-        return required() || !_options.allow_empty ? because("required") : Reason{};
+        return no_value();
     }
     return reason_of(net::parse_v4(text, address) ? problem(address) : "not_ipv4");
-}
-
-void Ipv4Field::clear()
-{
-    if (_options.allow_empty || required()) {
-        _address = 0;
-        _empty = true;
-        invalidate();
-        changed();
-    }
 }
 
 bool Ipv4Field::set_value(const std::string &text)
 {
     uint32_t address = 0;
-    const bool empty = text.empty();
-    if (why_not(text) || (!empty && !net::parse_v4(text, address))) {
+    if (says_none(text)) {
+        return true;
+    }
+    if (why_not(text) || !net::parse_v4(text, address)) {
         return false;
     }
     _address = address;
-    _empty = empty;
+    has_one();
     invalidate();
     changed();
     return true;
@@ -144,10 +136,11 @@ bool Ipv4Field::set_value(const std::string &text)
 bool Ipv4Field::take(const std::string &text)
 {
     const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (value() != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value(), true);
     }
     return true;
@@ -170,9 +163,9 @@ Field::Typed Ipv4Field::enter_part(int part, const std::string &run)
 
 void Ipv4Field::put(uint32_t to)
 {
-    if (to != _address || _empty) {
+    if (to != _address || !has_value()) {
         _address = to;
-        _empty = false;
+        has_one();
         invalidate();
         changed();
         call(_options.on_change, value(), is_valid());
@@ -182,7 +175,7 @@ void Ipv4Field::put(uint32_t to)
 std::vector<Field::Piece> Ipv4Field::pieces(bool) const
 {
     std::vector<Piece> all;
-    add_v4(all, _address, _empty);
+    add_v4(all, _address, !has_value());
     return all;
 }
 
@@ -195,20 +188,25 @@ Ref<Ipv4Field> ipv4_field(lv_obj_t *parent, Ipv4Options options)
 
 Ipv6Field::Ipv6Field(lv_obj_t *parent, Ipv6Options options) : AddressField(parent, options.id, options.label, "address", options.width), _options(std::move(options))
 {
-    net::parse_v6(_options.value, _address);
+    begins(_options.value.has_value(), _options.value == "");
+    net::parse_v6(_options.value.value_or(""), _address);
 }
 
 Reason Ipv6Field::why_not(const std::string &text) const
 {
     net::V6 address;
-    return net::parse_v6(text, address) ? Reason{} : because("not_ipv6");
+    return text.empty() ? no_value() : net::parse_v6(text, address) ? Reason{} : because("not_ipv6");
 }
 
 bool Ipv6Field::set_value(const std::string &text)
 {
+    if (says_none(text)) {
+        return true;
+    }
     if (!net::parse_v6(text, _address)) {
         return false;
     }
+    has_one();
     invalidate();
     changed();
     return true;
@@ -216,11 +214,12 @@ bool Ipv6Field::set_value(const std::string &text)
 
 bool Ipv6Field::take(const std::string &text)
 {
-    const net::V6 before = _address;
+    const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_address != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value());
     }
     return true;
@@ -230,8 +229,9 @@ void Ipv6Field::change(int part, int steps, int place)
 {
     uint16_t &group = _address.groups[static_cast<size_t>(part)];
     const uint16_t to = group_by(group, steps, place);
-    if (to != group) {
+    if (to != group || !has_value()) {
         group = to;
+        has_one();
         invalidate();
         changed();
         call(_options.on_change, value());
@@ -253,7 +253,13 @@ Field::Typed Ipv6Field::enter_part(int part, const std::string &run)
 std::vector<Field::Piece> Ipv6Field::pieces(bool open) const
 {
     std::vector<Piece> all;
+    if (!has_value() && !open) {
+        return {{"-", 0, 8}};
+    }
     add_v6(all, _address, open);
+    for (Piece &piece : all) {
+        piece.text = piece.count && !has_value() ? "-" : piece.text;
+    }
     return all;
 }
 
@@ -273,21 +279,28 @@ Ref<Ipv6Field> ipv6_field(lv_obj_t *parent, Ipv6Options options)
 PrefixField::PrefixField(lv_obj_t *parent, PrefixOptions options)
     : Field(parent, options.id, options.label, "prefix", options.width), _options(std::move(options)), _prefix(most() == 32 ? 24 : 64)
 {
-    set_value(_options.value);
+    if (_options.value.is_number()) {
+        set_value(_options.value);
+    }
+    begins(_options.value.known(), _options.value.is_empty());
 }
 
 Reason PrefixField::why_not(const std::string &text) const
 {
     int prefix = 0;
-    return net::parse_prefix(text, _options.family, prefix) ? Reason{} : because("not_a_prefix");
+    return text.empty() ? no_value() : net::parse_prefix(text, _options.family, prefix) ? Reason{} : because("not_a_prefix");
 }
 
-bool PrefixField::set_value(int prefix)
+bool PrefixField::set_value(FieldNumber prefix)
 {
+    if (!prefix.is_number()) {
+        return prefix.known() ? says_none({}) : (set_unknown(), true);
+    }
     if (prefix < 0 || prefix > most()) {
         return false;
     }
     _prefix = prefix;
+    has_one();
     invalidate();
     changed();
     return true;
@@ -296,17 +309,17 @@ bool PrefixField::set_value(int prefix)
 bool PrefixField::set_text(const std::string &text)
 {
     int prefix = 0;
-    return net::parse_prefix(text, _options.family, prefix) && set_value(prefix);
+    return says_none(text) || (net::parse_prefix(text, _options.family, prefix) && set_value(prefix));
 }
 
 bool PrefixField::take(const std::string &text)
 {
-    const int before = _prefix;
+    const FieldNumber before = value();
     if (!set_text(text)) {
         return false;
     }
-    if (_prefix != before) {
-        call(_options.on_change, _prefix);
+    if (!value().is(before)) {
+        call(_options.on_change, value());
     }
     return true;
 }
@@ -328,12 +341,12 @@ Field::Typed PrefixField::enter_part(int, const std::string &run)
 
 std::vector<Field::Piece> PrefixField::pieces(bool) const
 {
-    return {{"/" + std::to_string(_prefix), 0, 1, most() == 32 ? 3 : 4}};
+    return {{has_value() ? "/" + std::to_string(_prefix) : "/-", 0, 1, most() == 32 ? 3 : 4}};
 }
 
 std::string PrefixField::note() const
 {
-    return _options.family == net::Family::V4 ? net::v4_text(net::mask_of(_prefix)) : "";
+    return _options.family == net::Family::V4 && has_value() ? net::v4_text(net::mask_of(_prefix)) : "";
 }
 
 Ref<PrefixField> prefix_field(lv_obj_t *parent, PrefixOptions options)
@@ -345,22 +358,27 @@ Ref<PrefixField> prefix_field(lv_obj_t *parent, PrefixOptions options)
 
 MaskField::MaskField(lv_obj_t *parent, MaskOptions options) : Field(parent, options.id, options.label, "mask", options.width), _options(std::move(options))
 {
-    set_value(_options.value);
+    set_value(_options.value.value_or(""));
+    begins(_options.value.has_value(), _options.value == "");
 }
 
 Reason MaskField::why_not(const std::string &text) const
 {
     uint32_t mask = 0;
-    return net::parse_v4(text, mask) && net::prefix_of(mask) >= 0 ? Reason{} : because("not_a_mask");
+    return text.empty() ? no_value() : net::parse_v4(text, mask) && net::prefix_of(mask) >= 0 ? Reason{} : because("not_a_mask");
 }
 
 bool MaskField::set_value(const std::string &text)
 {
     uint32_t mask = 0;
+    if (says_none(text)) {
+        return true;
+    }
     if (!net::parse_v4(text, mask) || net::prefix_of(mask) < 0) {
         return false;
     }
     _prefix = net::prefix_of(mask);
+    has_one();
     invalidate();
     changed();
     return true;
@@ -368,11 +386,12 @@ bool MaskField::set_value(const std::string &text)
 
 bool MaskField::take(const std::string &text)
 {
-    const int before = _prefix;
+    const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_prefix != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value());
     }
     return true;
@@ -386,6 +405,10 @@ void MaskField::change(int, int steps, int)
 // Others get it as the length of its prefix, which is the only number that it has
 Result MaskField::perform(const std::string &, const Operation &operation)
 {
+    const ByHand hand(*this);
+    if (operation.op == Op::Nudge && !has_value()) {
+        return Result::NoEffect;
+    }
     if (operation.op == Op::Nudge) {
         const int to = static_cast<int>(LV_CLAMP(static_cast<int64_t>(0), static_cast<int64_t>(_prefix) + operation.delta, static_cast<int64_t>(32)));
         return to != _prefix && take(net::v4_text(net::mask_of(to))) ? Result::Done : Result::NoEffect;
@@ -393,7 +416,7 @@ Result MaskField::perform(const std::string &, const Operation &operation)
     if (operation.op != Op::Set) {
         return Result::Unsupported;
     }
-    if (!operation.option.empty()) {
+    if (!operation.option.empty() || operation.none) {
         return take(operation.option) ? Result::Done : Result::BadArguments;
     }
     return operation.value >= 0 && operation.value <= 32 && take(net::v4_text(net::mask_of(to_whole(operation.value)))) ? Result::Done : Result::BadArguments;
@@ -410,7 +433,7 @@ Field::Typed MaskField::enter_part(int, const std::string &run)
 
 std::vector<Field::Piece> MaskField::pieces(bool open) const
 {
-    return {{open && !run().empty() ? run() : value(), 0, 1, open ? 12 : 0}};
+    return {{open && !run().empty() ? run() : has_value() ? value() : "-.-.-.-", 0, 1, open ? 12 : 0}};
 }
 
 Ref<MaskField> mask_field(lv_obj_t *parent, MaskOptions options)
@@ -422,22 +445,27 @@ Ref<MaskField> mask_field(lv_obj_t *parent, MaskOptions options)
 
 CidrField::CidrField(lv_obj_t *parent, CidrOptions options) : AddressField(parent, options.id, options.label, "network", options.width), _options(std::move(options))
 {
-    if (!net::parse_cidr(_options.value, _cidr)) {
-        net::parse_cidr("192.168.1.0/24", _cidr);
+    if (!net::parse_cidr(_options.value.value_or(""), _cidr)) {
+        begin_again();
     }
+    begins(_options.value.has_value(), _options.value == "");
 }
 
 Reason CidrField::why_not(const std::string &text) const
 {
     net::Cidr cidr;
-    return net::parse_cidr(text, cidr) ? Reason{} : because("not_a_network");
+    return text.empty() ? no_value() : net::parse_cidr(text, cidr) ? Reason{} : because("not_a_network");
 }
 
 bool CidrField::set_value(const std::string &text)
 {
+    if (says_none(text)) {
+        return true;
+    }
     if (!net::parse_cidr(text, _cidr)) {
         return false;
     }
+    has_one();
     resize();                   // The other family may need another number of rows
     changed();
     return true;
@@ -446,10 +474,11 @@ bool CidrField::set_value(const std::string &text)
 bool CidrField::take(const std::string &text)
 {
     const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (value() != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value());
     }
     return true;
@@ -466,6 +495,7 @@ void CidrField::change(int part, int steps, int place)
     } else {
         _cidr.v4 = v4_by(_cidr.v4, part, steps);
     }
+    has_one();
     if (value() != before) {
         invalidate();
         changed();
@@ -511,15 +541,15 @@ std::vector<Field::Piece> CidrField::pieces(bool open) const
     if (v6()) {
         add_v6(all, _cidr.v6, open);
     } else {
-        add_v4(all, _cidr.v4, false);
+        add_v4(all, _cidr.v4, !has_value());
     }
-    all.push_back({"/" + std::to_string(_cidr.prefix), addresses(), 1, v6() ? 4 : 3});
+    all.push_back({has_value() ? "/" + std::to_string(_cidr.prefix) : "/-", addresses(), 1, v6() ? 4 : 3});
     return all;
 }
 
 std::string CidrField::note() const
 {
-    return word(v6() ? "addresses" : "hosts", {{"n", v6() && _cidr.prefix == 128 ? "1" : hosts()}});
+    return !has_value() ? std::string() : word(v6() ? "addresses" : "hosts", {{"n", v6() && _cidr.prefix == 128 ? "1" : hosts()}});
 }
 
 bool CidrField::number_of(int part, Affordance &to) const
@@ -544,21 +574,28 @@ Ref<CidrField> cidr_field(lv_obj_t *parent, CidrOptions options)
 PortField::PortField(lv_obj_t *parent, PortOptions options)
     : Field(parent, options.id, options.label, "port", options.width), _options(std::move(options)), _port(80)
 {
-    set_value(_options.value);
+    if (_options.value.is_number()) {
+        set_value(_options.value);
+    }
+    begins(_options.value.known(), _options.value.is_empty());
 }
 
 Reason PortField::why_not(const std::string &text) const
 {
     int port = 0;
-    return net::parse_port(text, _options.allow_zero, port) ? Reason{} : because("not_a_port");
+    return text.empty() ? no_value() : net::parse_port(text, _options.allow_zero, port) ? Reason{} : because("not_a_port");
 }
 
-bool PortField::set_value(int port)
+bool PortField::set_value(FieldNumber port)
 {
+    if (!port.is_number()) {
+        return port.known() ? says_none({}) : (set_unknown(), true);
+    }
     if (port < lowest() || port > 65535) {
         return false;
     }
     _port = port;
+    has_one();
     invalidate();
     changed();
     return true;
@@ -567,17 +604,17 @@ bool PortField::set_value(int port)
 bool PortField::set_text(const std::string &text)
 {
     int port = 0;
-    return net::parse_port(text, _options.allow_zero, port) && set_value(port);
+    return says_none(text) || (net::parse_port(text, _options.allow_zero, port) && set_value(port));
 }
 
 bool PortField::take(const std::string &text)
 {
-    const int before = _port;
+    const FieldNumber before = value();
     if (!set_text(text)) {
         return false;
     }
-    if (_port != before) {
-        call(_options.on_change, _port);
+    if (!value().is(before)) {
+        call(_options.on_change, value());
     }
     return true;
 }
@@ -600,8 +637,11 @@ void PortField::change(int part, int steps, int)
 
 void PortField::enter_letter(const std::string &letter)
 {
-    if (dialed() != stops() - 1 && !why_not(letter)) {
-        go_to(stops() - 1);
+    if (!known() && !why_not(letter)) {
+        has_one();                  // It begins with this letter
+    }
+    if (known() && dialed() != parts() - 1 && !why_not(letter)) {
+        go_to(parts() - 1);
     }
     Field::enter_letter(letter);
 }
@@ -612,7 +652,10 @@ std::vector<Field::Piece> PortField::pieces(bool open) const
     const size_t zeros = 5 - digits.size();
     digits.insert(0, zeros, '0');
     std::vector<Piece> all;
-    for (size_t i = 0; i < 5; i++) {        // Zeros in front only show where the dial could go to them
+    for (int i = 0; i < 5 && !has_value(); i++) {
+        all.push_back({"-", i, 1, 1, false, false, 9});
+    }
+    for (size_t i = 0; i < 5 && has_value(); i++) {         // Zeros in front only show where the dial could go to them
         const bool zero = i < zeros;
         all.push_back({zero && !open && focused_stop() < 0 ? "" : digits.substr(i, 1), static_cast<int>(i), 1, 1, false, zero, 9});
     }
@@ -621,7 +664,7 @@ std::vector<Field::Piece> PortField::pieces(bool open) const
 
 std::string PortField::note() const
 {
-    const char *known = _options.names ? net::port_name(_port) : nullptr;
+    const char *known = _options.names && has_value() ? net::port_name(_port) : nullptr;
     return known ? known : "";
 }
 
@@ -634,20 +677,25 @@ Ref<PortField> port_field(lv_obj_t *parent, PortOptions options)
 
 MacField::MacField(lv_obj_t *parent, MacOptions options) : Field(parent, options.id, options.label, "mac_address", options.width), _options(std::move(options))
 {
-    net::parse_mac(_options.value, _mac);
+    net::parse_mac(_options.value.value_or(""), _mac);
+    begins(_options.value.has_value(), _options.value == "");
 }
 
 Reason MacField::why_not(const std::string &text) const
 {
     net::Mac mac;
-    return net::parse_mac(text, mac) ? Reason{} : because("not_a_mac");
+    return text.empty() ? no_value() : net::parse_mac(text, mac) ? Reason{} : because("not_a_mac");
 }
 
 bool MacField::set_value(const std::string &text)
 {
+    if (says_none(text)) {
+        return true;
+    }
     if (!net::parse_mac(text, _mac)) {
         return false;
     }
+    has_one();
     invalidate();
     changed();
     return true;
@@ -655,11 +703,12 @@ bool MacField::set_value(const std::string &text)
 
 bool MacField::take(const std::string &text)
 {
-    const net::Mac before = _mac;
+    const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_mac != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value());
     }
     return true;
@@ -669,8 +718,9 @@ void MacField::change(int part, int steps, int)
 {
     uint8_t &byte = _mac[static_cast<size_t>(part)];
     const auto to = static_cast<uint8_t>(turned_by(byte, steps, 256));
-    if (to != byte) {
+    if (to != byte || !has_value()) {
         byte = to;
+        has_one();
         invalidate();
         changed();
         call(_options.on_change, value());
@@ -696,14 +746,14 @@ std::vector<Field::Piece> MacField::pieces(bool) const
         if (i && _options.separator) {
             all.push_back({std::string(1, _options.separator), i, 0});
         }
-        all.push_back({net::hex_text(_mac[static_cast<size_t>(i)], 2), i, 1, 2, true, false, _options.separator ? -1 : 9});
+        all.push_back({has_value() ? net::hex_text(_mac[static_cast<size_t>(i)], 2) : "--", i, 1, 2, true, false, _options.separator ? -1 : 9});
     }
     return all;
 }
 
 std::string MacField::note() const
 {
-    return is_multicast() ? word(is_local() ? "local_multicast" : "multicast") : is_local() ? word("local") : "";
+    return !has_value() ? std::string() : is_multicast() ? word(is_local() ? "local_multicast" : "multicast") : is_local() ? word("local") : "";
 }
 
 Ref<MacField> mac_field(lv_obj_t *parent, MacOptions options)
@@ -717,12 +767,13 @@ static constexpr int LONGEST = 253;
 
 HostField::HostField(lv_obj_t *parent, HostOptions options) : LetterField(parent, options.id, options.label, "host", options.width, KeyLayout::Url, LONGEST), _options(std::move(options))
 {
-    begin_with(normal(_options.value));             // Also one that isn't valid: then it says so
+    begins(_options.value.has_value(), false);
+    begin_with(normal(_options.value.value_or("")));        // Also one that isn't valid: then it says so
 }
 
 Reason HostField::why_not(const std::string &text) const
 {
-    return text.empty() ? (_options.allow_empty && !required() ? Reason{} : because("required")) : net::host_kind(text) != net::HostKind::None ? Reason{} : because("not_a_host");
+    return text.empty() ? no_value() : net::host_kind(text) != net::HostKind::None ? Reason{} : because("not_a_host");
 }
 
 std::string HostField::normal(const std::string &text) const

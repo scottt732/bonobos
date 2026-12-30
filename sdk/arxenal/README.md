@@ -134,7 +134,7 @@ What the kit promises, for every component and every callback that reports a cha
 | --- | --- |
 | `choose()` | What has choices, and a wheel. -1 is none |
 | `set_value()`, `set_on()`, `set()` | A value, a switch, and what has several numbers. `set_unknown()` if nobody knows it |
-| `hold_value()` | A field. It also takes back a text that won't do, which `set_value()` refuses |
+| `hold_value()` | A field. It also takes back a text that won't do, which `set_value()` refuses. `clear()` for none |
 | `show()`, `set_open()`, `select()`, `pick()` | A page or a point, a row of a tree, notes, cards |
 | `set_mark()`, `set_tempo()`, `set_fader()` and the like | One part of several: see the component |
 
@@ -1294,6 +1294,14 @@ In seconds. `.days = true` has a part for days, and `.seconds = false` none for 
 duration_field(in, {.label = "Nap", .value = 5400, .seconds = false, .max = 7200});
 ```
 
+#### Time of a day
+
+Not measured. `06:45`, or `06:45:30`: a value with seconds has a part for them and keeps it, and one without has none. While there is no value `.step` says it, 60 without and 1 with. `.first` and `.last` are of the same day: with the first after the last nothing will do, so a night is two fields. `.twelve = true` has AM or PM as a part of its own, in the words of `set_words()`, and gives back `18:45` all the same. [Time picker](#time-picker) has the same as wheels.
+
+```cpp
+time_field(in, {.label = "Wake", .value = "06:45", .last = "10:00", .on_done = [](const std::string &time) { set_alarm(time); }});
+```
+
 #### Countdown
 
 It only shows: buttons are the app's, and call `start()`, `stop()` and `reset()`.
@@ -1546,6 +1554,13 @@ up and down turns it. A host opens the keyboard instead.
   functions in `net.hpp`. `../catalogue/cases` has what they and the fields must give, for the kit on other platforms.
   `./test/run.sh network_cases` writes it.
 
+- **None, and what nobody knows.** Every field takes `.allow_empty = true`: then there may be none, and a place at the end of the box says so at once, for the dial and for a finger. None is the empty text. For a port, a prefix, a length of time and a note it is `FieldNumber::none()`, which is what
+  `value()` and the callbacks have then; an app that never allows it goes on with a plain `int`. `.value = std::nullopt` and `set_unknown()` say that nobody knows it: that shows as `--`, isn't valid, and isn't turned from. `is_empty()`, `known()`, `clear()` and `set_allow_empty()` are in every field. A text could always be empty: without a word about it it is as before.
+
+```cpp
+port_field(in, {.label = "Port", .value = saved ? FieldNumber(*saved) : FieldNumber::none(), .allow_empty = true, .on_done = [](FieldNumber port) { port.is_empty() ? forget_port() : save_port(port); }});
+```
+
 - **Forms** need the same from every field, also from those for colours and text. `.required = true` lets it start empty, and then it isn't valid. `.changed = true` puts a dot
   beside the label: not sent yet. `.now = "8080"` says what it is elsewhere by now. `why_not()` gives the reason why it won't do, with an id and words, and
   `why_not(text)` why a text wouldn't. What is only missing isn't red.
@@ -1573,7 +1588,7 @@ all.operate("address-part-4", {.op = Op::Nudge, .delta = 1});
 ```
 
 What isn't valid gets `Result::BadArguments` and changes nothing. A range takes a text as `option` too, such as `/24`.
-Invoking the action without a text moves the focus to the field.
+Invoking the action without a text moves the focus to the field. To say that there is none, set `.none = true` beside an empty `option`: an operation that only has no text is refused, as nobody meant anything by it.
 
 The fields share most of their code: the first one adds what is written below, and all ten components together 65.5 KB. Most of that comes with the first of them, and the keyboard with the host.
 
@@ -1775,6 +1790,7 @@ it here.
 | Keyboard | a list of its keys. Any letter it has can be chosen, also from another page |
 | Text field, search field, code, bytes | an action with the whole text in its label, or "not set". With a text as `option` it sets all of it at once, and then it is done |
 | Secret field | an action that says "set" or "not set". Setting it is `Result::Unsupported` |
+| Text that is kept elsewhere | an action that says "Entered" or "not set". The same |
 
 ```cpp
 all.operate("room", {.op = Op::Set, .option = "Zo\xC3\xAB's attic"});
@@ -1819,6 +1835,19 @@ LVGL makes of it to draw it, and the pixels.
 
 ```cpp
 secret_field(in, {.label = "Wi-Fi password", .on_done = [](const std::string &text) { join(text); }});
+```
+
+#### Text that is kept elsewhere
+
+Not measured. For a value that never comes to this screen: the app says that there is one with `entered`, and gives a `mark` that is another each time that it is set. The box says "Entered". What is typed takes its place as a whole, and can be read meanwhile. `on_done` has it together with the mark of the one that was there when somebody began, so the app can refuse what was meant for another one, and it stays in the field until `was_taken()`. If the mark changes while somebody types, "There is another one by now" stands below. Others hear neither what is typed nor the mark.
+
+```cpp
+Ref<UnseenField> search;
+search = unseen_field(in, {.label = "Search", .entered = true, .mark = engine.mark(), .allow_empty = true, .on_done = [&](const std::string &text, const std::string &from, bool) {
+    if (engine.set_search(text, from)) {        // Empty: there is to be none
+        text.empty() ? search->clear() : search->was_taken(engine.mark());
+    }
+}});
 ```
 
 #### Search field

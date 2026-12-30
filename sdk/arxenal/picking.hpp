@@ -153,13 +153,13 @@ public:
     std::string text() const;
     bool set_tags(std::vector<std::string> tags);   // Doesn't call back. False, and nothing changed, if they won't do
     using Field::why_not;
-    Reason why_not() const override;
     Reason why_not(const std::string &text) const override;
     void hold_value(const std::string &text) override;
     void enter(const std::string &letter) override;
     void erase() override;                  // The last letter that was typed, or else the last tag
     void paste(const std::string &text) override;           // Adds all of them, or none
-    int stops() const override { return static_cast<int>(_options.tags.size()) + 1; }
+    int parts() const override { return static_cast<int>(_options.tags.size()) + 1; }
+    bool is_empty() const override { return _options.tags.empty(); }
     Box stop_box(int stop) const override { return Field::stop_box(stop).inset(theme().metrics.tiny ? 0 : theme().px(4), theme().metrics.tiny ? 0 : theme().px(1)); }
     bool holds() const override { return false; }
     bool marks_focus() const override { return false; }
@@ -170,6 +170,9 @@ public:
 protected:
     std::vector<Piece> pieces(bool open) const override;
     void change(int, int, int) override {}
+    Reason why_it_wont() const override;
+    bool empty_by_itself() const override { return true; }
+    bool can_offer_none() const override { return false; }          // Each tag has a place that takes it away
     bool take(const std::string &text) override;    // All of them, in place of those that are there
     std::string said() const override { return text(); }
     bool has_note() const override { return true; }
@@ -183,6 +186,7 @@ protected:
 
     std::string typed() const override { return _draft; }
     std::string typed_name() const override { return label(); }
+    std::string typed_called() const override { return called(); }
     std::string typed_note() const override;
     bool typed_fine() const override;
     void take_key(const std::string &key, int &caret) override;

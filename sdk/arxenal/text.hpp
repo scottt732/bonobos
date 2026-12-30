@@ -15,6 +15,7 @@ std::string fit_text(const Face &face, const std::string &text, int width, TextR
 int texts_cut();                                        // How many were cut so far, for a test that looks for what nobody can read
 // Broken at spaces, and inside words that are too long. The last line is cut if there would be more.
 // `of_value`: an address has no spaces, so it is broken after one of its signs, as : and . are, and not in the middle of a number
+constexpr const char *BREAKS_AFTER = ":./-,;";       // A value without spaces goes on in the next line after one of these
 std::vector<std::string> wrap_text(const Face &face, const std::string &text, int width, int max_lines, bool of_value = false);
 
 // ASCII only; other letters stay as they are

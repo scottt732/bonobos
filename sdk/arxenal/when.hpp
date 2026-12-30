@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include "clocks.hpp"
 #include "dates.hpp"
 #include "field.hpp"
 #include "values.hpp"
@@ -13,23 +14,20 @@ namespace arx {
 class DaysField : public Field {
 public:
     using Field::why_not;
-    Reason why_not() const override;
     Reason why_not(const std::string &text) const override;
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it isn't valid
     void hold_value(const std::string &text) override;
-    void clear() { hold_value({}); }            // If it may be empty
-    int stops() const override { return 3 * _count; }
+    int parts() const override { return 3 * _count; }
 
 protected:
     struct About {                              // What the options of both have
         DateOrder order;
         std::string first, last, today;
-        bool allow_empty;
     };
     DaysField(lv_obj_t *parent, std::string id, std::string label, const char *what, int width, int count, About about);
     std::string text() const;                   // 2026-12-28, and with two of them a / between
     Date day(int which) const { return _days[static_cast<size_t>(which)].is; }
-    bool is_empty() const { return _empty; }
+    void start_with(const std::optional<std::string> &value);
     virtual void tell() = 0;                    // Calls back
 
     std::vector<Piece> pieces(bool open) const override;
@@ -47,22 +45,23 @@ private:
     char what(int part) const { return dates::parts_of(_about.order)[part % 3]; }
     bool parse(const std::string &text, std::array<Date, 2> &to) const;
     const char *problem(const std::array<Date, 2> &days) const;
-    void put(const std::array<Date, 2> &days, bool empty);
+    Reason why_it_wont() const override;
+    void begin_again() override;
+    void put(const std::array<Date, 2> &days);
     void begin_with_today();                    // One that is empty begins with today
     About _about;
     int _count;
     std::array<dates::Setting, 2> _days;
-    bool _empty = false;
 };
 
 struct DateFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value{};                        // 2026-12-28. Left out: 1 January 2000, or nothing if it may be empty
+    std::optional<std::string> value = "";      // 2026-12-28. Empty: none if that is allowed, or else 1 January 2000. Nothing: nobody knows it
     DateOrder order = DateOrder::DayMonthYear;
     std::string first{}, last{};                // The first and the last that will do
     std::string today{};                        // What an empty one begins with once somebody turns it
-    bool allow_empty = false;
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool week = false;                          // Says the number of the week, too
     int first_weekday = 1;                      // For that number. 0 is Sunday, 1 Monday
     int width = FILL;
@@ -96,11 +95,11 @@ Ref<DateField> date_field(lv_obj_t *parent, DateFieldOptions options);
 struct DateRangeOptions {
     std::string label{};
     std::string id{};
-    std::string value{};                        // 2026-12-24/2026-12-31
+    std::optional<std::string> value = "";      // 2026-12-24/2026-12-31. Empty and nothing as for date_field
     DateOrder order = DateOrder::DayMonthYear;
     std::string first{}, last{};                // For both
     std::string today{};
-    bool allow_empty = false;
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     int width = FILL;
     std::function<void(const std::string &text, bool valid)> on_change{};
     bool required = false, changed = false;
@@ -132,13 +131,14 @@ Ref<DateRange> date_range(lv_obj_t *parent, DateRangeOptions options);
 struct DurationFieldOptions {
     std::string label{};
     std::string id{};
-    int value = 0;                              // Seconds
+    FieldNumber value = 0;                      // Seconds. It can be none, or nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool days = false;                          // Has a part for days, and hours up to 23. Without it hours go up to 99
     bool seconds = true;                        // Has a part for seconds
     int min = 0, max = 0;                       // Seconds that will do. 0 for `max`: no limit
     int width = FILL;
-    std::function<void(int seconds, bool valid)> on_change{};
-    std::function<void(int seconds)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
+    std::function<void(FieldNumber seconds, bool valid)> on_change{};
+    std::function<void(FieldNumber seconds)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -149,31 +149,32 @@ struct DurationFieldOptions {
 class DurationField final : public Field {
 public:
     DurationField(lv_obj_t *parent, DurationFieldOptions options);
-    int value() const { return _seconds; }
-    bool set_value(int seconds);                // Doesn't call back. False, and nothing changed, if it won't do or can't be shown
+    FieldNumber value() const { return !known() ? FieldNumber() : is_empty() ? FieldNumber::none() : FieldNumber(_seconds); }
+    bool set_value(FieldNumber seconds);        // Doesn't call back. False, and nothing changed, if it won't do or can't be shown
     using Field::why_not;
-    Reason why_not() const override { return problem(_seconds); }
     Reason why_not(const std::string &text) const override;
     void hold_value(const std::string &text) override;
-    int stops() const override { return 2 + (_options.days ? 1 : 0) + (_options.seconds ? 1 : 0); }
+    int parts() const override { return 2 + (_options.days ? 1 : 0) + (_options.seconds ? 1 : 0); }
     const char *id_endings() const override { return "-days -hours -minutes -seconds"; }
 
 protected:
     bool ends() const override { return true; }
-    std::string in_it() const override { return std::to_string(_seconds); }
-    void tell_done() override { call(_options.on_done, _seconds); }
+    std::string in_it() const override { return value().text(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
     int goes_to(char letter, int part) const override { return letter == ':' || letter == '.' || letter == ' ' ? part + 1 : -1; }
     bool take(const std::string &text) override;
-    std::string said() const override { return lengths::text(_seconds, _options.days, _options.seconds); }
+    std::string said() const override { return has_value() ? lengths::text(_seconds, _options.days, _options.seconds) : std::string(); }
     std::string note() const override;          // What the dial is on
     bool has_note() const override { return true; }
     bool number_of(int part, Affordance &to) const override;
     std::string part_name(int part, const std::string &ending) const override;
 
 private:
+    Reason why_it_wont() const override { return problem(_seconds); }
+    void begin_again() override { _seconds = 0; }
     int which(int part) const { return part + (_options.days ? 0 : 1); }        // 0 is days
     int most(int part) const;
     int of(int part) const;
@@ -183,6 +184,66 @@ private:
     int _seconds = 0;
 };
 Ref<DurationField> duration_field(lv_obj_t *parent, DurationFieldOptions options);
+
+struct TimeFieldOptions {
+    std::string label{};
+    std::string id{};
+    std::optional<std::string> value = "";      // 06:45, or 06:45:30. Empty: none if that is allowed, or else `first`, or midnight. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
+    int step = 60;                              // Seconds. 60: whole minutes, and no part for seconds. 1: with one. A value that has seconds keeps them, and its part, whatever this says
+    std::string first{}, last{};                // The first and the last time that will do, both of the same day. With the first after the last none will: a night is two fields
+    bool twelve = false;                        // 1 to 12, with AM or PM as a part of its own. What it gives back is 18:45 all the same
+    int width = FILL;
+    std::function<void(const std::string &text, bool valid)> on_change{};
+    std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
+    bool required = false, changed = false;
+    std::string now{};
+    bool disabled = false, hidden = false, learning = false;
+    std::string why_disabled{};
+};
+
+// A time of a day, in parts. Seconds never come or go by themselves: 06:45 and 06:45:00 are two values
+class TimeField final : public Field {
+public:
+    TimeField(lv_obj_t *parent, TimeFieldOptions options);
+    std::string value() const;
+    bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it won't do
+    void hold_value(const std::string &text) override;       // Also one that is too early or too late
+    using Field::why_not;
+    Reason why_not(const std::string &text) const override;
+    bool has_seconds() const { return _time.second >= 0; }
+    int parts() const override { return 2 + (has_seconds() ? 1 : 0) + (_options.twelve ? 1 : 0); }
+    const char *id_endings() const override { return "-hour -minute -second"; }
+
+protected:
+    bool ends() const override { return true; }
+    std::string in_it() const override { return value(); }
+    void tell_done() override { call(_options.on_done, value()); }
+    std::vector<Piece> pieces(bool open) const override;
+    void change(int part, int steps, int place) override;
+    Typed enter_part(int part, const std::string &run) override;
+    void enter_letter(const std::string &letter) override;
+    void empty_part(int part) override;
+    int goes_to(char letter, int part) const override { return letter == ':' || letter == '.' || letter == ' ' ? part + 1 : -1; }
+    bool take(const std::string &text) override;
+    std::string said() const override { return value(); }
+    std::string note() const override;          // What the dial is on
+    bool has_note() const override { return true; }
+    bool number_of(int part, Affordance &to) const override;
+    std::string part_name(int part, const std::string &ending) const override;
+
+private:
+    enum : int { Hour, Minute, Second, Half };
+    int which(int part) const { return part == 2 && !has_seconds() ? Half : part; }
+    Reason why_it_wont() const override { return problem(_time); }
+    void begin_again() override;
+    bool parse(const std::string &text, clocks::Time &to) const;
+    Reason problem(const clocks::Time &time) const;
+    void put(const clocks::Time &time);         // From a person
+    TimeFieldOptions _options;
+    clocks::Time _time{};
+};
+Ref<TimeField> time_field(lv_obj_t *parent, TimeFieldOptions options);
 
 // Milliseconds since anything, as long as it only goes on. The app's: a test hands in its own
 using Clock = std::function<int64_t()>;

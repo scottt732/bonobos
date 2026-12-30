@@ -305,7 +305,7 @@ Answer Registry::operate(const std::string &id, const Operation &operation)
             if (!one.enabled) {
                 return Result::NoEffect;
             }
-            const bool empty = operation.op == Op::Set && (one.kind == Kind::Range || one.kind == Kind::Toggle) && !operation.value.is_there() && !operation.at && operation.option.empty();
+            const bool empty = operation.op == Op::Set && (one.kind == Kind::Range || one.kind == Kind::Toggle) && !operation.value.is_there() && !operation.at && operation.option.empty() && !operation.none;
             if (!makes_sense(operation) || empty || (operation.at && !one.steps)) {
                 return Result::BadArguments;
             }

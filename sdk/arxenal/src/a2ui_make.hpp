@@ -30,6 +30,7 @@ struct Wire {
 // What it is given, as data
 inline void add_to(JsonValue &args, bool on) { args.items.emplace_back(on); }
 inline void add_to(JsonValue &args, int number) { args.items.emplace_back(number); }
+inline void add_to(JsonValue &args, const FieldNumber &number) { args.items.push_back(number.is_number() ? JsonValue(static_cast<int>(number)) : number.known() ? JsonValue(std::string()) : JsonValue()); }        // None is the empty text
 inline void add_to(JsonValue &args, uint32_t number) { args.items.emplace_back(static_cast<double>(number)); }
 inline void add_to(JsonValue &args, float number) { args.items.push_back(std::isfinite(number) ? JsonValue(units::meant(number)) : JsonValue()); }
 inline void add_to(JsonValue &args, const std::string &text) { args.items.emplace_back(text); }
@@ -79,12 +80,16 @@ public:
     template <class T> void hold(T &field, const std::string &text)
     {
         field.hold_value(text);
-        if (field.value() != text) {
+        if (field.value() != text || !field.known()) {
             changes.emplace_back("value");
         }
     }
+    template <class T> void hold(T &field, const std::optional<std::string> &text)
+    {
+        text ? hold(field, *text) : field.set_unknown();
+    }
     // A number that won't do there: one that is made with it shows it, or begins as it does without
-    template <class T> void hold(T &field, int value)
+    template <class T> void hold(T &field, const FieldNumber &value)
     {
         if (!field.set_value(value)) {
             changes.emplace_back("value");
@@ -120,6 +125,7 @@ public:
     void get(const JsonValue &value, std::string &to) { to = value.text; }
     void get(const JsonValue &value, bool &to) { to = value.on; }
     void get(const JsonValue &value, int &to) { to = value.is(JsonValue::Kind::Text) ? value.text == "fill" ? FILL : NATURAL : to_whole(value.number); }
+    void get(const JsonValue &value, FieldNumber &to) { to = value.is(JsonValue::Kind::Null) ? FieldNumber() : value.is(JsonValue::Kind::Text) ? FieldNumber::none() : FieldNumber(to_whole(value.number)); }
     void get(const JsonValue &value, int64_t &to) { to = static_cast<int64_t>(LV_CLAMP(-9e15, value.number, 9e15)); }
     void get(const JsonValue &value, uint32_t &to);                     // A colour, or a length of time
     void get(const JsonValue &value, float &to) { to = value.is(JsonValue::Kind::Number) ? static_cast<float>(value.number) : NAN; }

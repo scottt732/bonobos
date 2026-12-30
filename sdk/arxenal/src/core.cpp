@@ -512,22 +512,19 @@ std::string Component::now_words() const
 
 int Component::below() const
 {
-    return _now.empty() || says_now() ? 0 : sizes::NOW_LINE.of(theme());
+    return _now.empty() || !now_goes_below() ? 0 : sizes::NOW_LINE.of(theme());
 }
 
 // A field has room for these beside its label. All others get a dot at their corner and a line below
 void Component::paint_form(Painter &p) const
 {
-    if (says_now()) {
-        return;
-    }
     const Theme &t = theme();
     const bool tiny = t.metrics.tiny;
     if (const int high = below()) {
         const int pad = tiny ? 0 : LV_MIN(t.px(18), bounds().w / 8);
         p.text(t.fonts.small, now_words(), {pad, bounds().h, bounds().w - 2 * pad, high}, Align::Left, readable(t.colors().muted, behind()));
     }
-    if (_changed_here) {
+    if (_changed_here && !says_now()) {
         const int radius = sizes::FIELD_DOT.of(t) / 2, at = tiny ? 1 : t.px(3);
         p.disc(at, at, radius + (tiny ? 1 : t.px(3)), behind());
         p.disc(at, at, radius, readable(t.colors().primary.color, behind(), 3));

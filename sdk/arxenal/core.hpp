@@ -300,6 +300,7 @@ protected:
     virtual bool part_is_off(int) const { return false; }       // Whether one that a hand has, by its number for finger_has(), can't be changed any more
     virtual bool is_drawn(int, int) const { return true; }      // Whether something of it is there, for who says lets_through
     virtual bool says_now() const { return false; }     // It has room of its own for what it is elsewhere, and for its dot
+    virtual bool now_goes_below() const { return !says_now(); }         // Or only for its dot
 
     virtual void lost() {}                              // Disabled or hidden: nobody is at it any more
     // The same as call() with what is nobody's business. The copy that the callback gets is overwritten

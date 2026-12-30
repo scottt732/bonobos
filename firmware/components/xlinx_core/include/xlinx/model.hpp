@@ -2,6 +2,9 @@
 #pragma once
 
 // Plain data shared by the core and the renderer. No JSON, no ESP-IDF.
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -42,6 +45,28 @@ struct GalleryItem {
     std::string state = {};         // How the app reads it, such as "aside" or "failed", or empty
 };
 
+// The unit of whoever reads a value: every value of a range, times `times` and plus `plus`
+struct OtherUnit {
+    std::string unit;
+    double times = 1;
+    double plus = 0;
+    int decimals = 0;
+
+    // Below 2000 million: what is read from a message is. 21.5 as "70.7 °F": as the engine writes it a moment later. Half a last digit goes away from zero, and there is no -0
+    std::string words(double value) const
+    {
+        const double there = value * times + plus;
+        const int tens = std::array<int, 5>{1, 10, 100, 1000, 10000}[static_cast<size_t>(std::clamp(decimals, 0, 4))];
+        const double size = std::floor(std::fabs(there) * tens + 0.5 + 1e-6);
+        const double whole = std::floor(size / tens);
+        std::string text = (there < 0 && size > 0 ? "-" : "") + std::to_string(static_cast<int>(whole));
+        if (decimals > 0) {
+            text += '.' + std::to_string(tens + static_cast<int>(size - whole * tens)).substr(1);
+        }
+        return text + ' ' + unit;
+    }
+};
+
 // The value of an entry, for a board whose panel has `values`
 struct Range {
     std::string affordance;
@@ -55,6 +80,7 @@ struct Range {
     std::string says = {};          // The value as the app writes it, with its unit, or empty. In place of both, also ahead of the app
     bool assumed = false;           // What was sent last, and nothing says whether it is so
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
+    std::optional<OtherUnit> other_unit = {};   // How to write another value than the app's, for a board that is ahead of it
     // Where a finger has put it, until the engine has heard of that: LinkState::view() says so. `value` and `says` are still the app's
     std::optional<double> ahead = {};
 
@@ -200,6 +226,7 @@ struct Value {
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
     bool unknown = false;           // Nobody knows the value: it is the lowest one then, and `says` is "–"
     std::optional<ShownAs> shown_as = {};
+    std::optional<OtherUnit> other_unit = {};   // How to write another value than the app's, for a board that is ahead of it
 };
 
 // How a control with a place of its own, such as a fader, takes hold of a value
@@ -229,6 +256,7 @@ struct Dial {
     std::string why = {};           // Why it isn't enabled, in the app's words, or empty
     bool unknown = false;           // Nobody knows the value: it is `min` then, and a fader can set it
     TakesHold takes_hold = TakesHold::PICKUP;   // Of a fader
+    std::optional<OtherUnit> other_unit = {};   // How to write another value than the app's, for a board that is ahead of it
 };
 
 // What a button with a name on it does (`printed` in its input), for a light in or beside it

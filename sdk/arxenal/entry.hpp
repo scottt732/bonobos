@@ -66,13 +66,15 @@ class Typing {
 public:
     virtual std::string typed() const = 0;                      // As it is shown above the keys
     virtual std::string typed_name() const = 0;                 // What it is for
+    virtual std::string typed_called() const = 0;               // The same for who hears it: never nothing
     virtual std::string typed_note() const = 0;                 // Across from that
     virtual bool typed_fine() const = 0;                        // It can be done with now
     virtual bool typed_ends(int) const { return false; }        // With the caret here it is done without being told
     virtual void take_key(const std::string &key, int &caret) = 0;      // A letter, or "delete". Moves the caret on
     virtual bool take_typed(const std::string &) { return false; }      // All at once, from others
     virtual void take_done() = 0;                               // The sheet is closed by then
-    virtual bool typed_secret() const { return false; }         // Others get neither the text nor the keys. It can be shown:
+    virtual bool typed_secret() const { return false; }         // Others get neither the text nor the keys
+    virtual bool typed_hides() const { return typed_secret(); } // It is dots, and can be shown:
     virtual bool typed_shown() const { return true; }
     virtual void show_typed(bool) {}
 
@@ -88,12 +90,12 @@ Ref<Sheet> open_keyboard(Component &on, Typing &typing, KeyLayout layout, int ca
 // held and nothing is in it says that the text is done.
 class LetterField : public Field, public Typing {
 public:
-    int stops() const override { return letter_places(); }
+    int parts() const override { return letter_places(); }
     Box stop_box(int stop) const override;
     bool next_part() override;
     using Field::why_not;
-    Reason why_not() const override { return why_not(_text); }
-    void clear() { replace({}), set_outside(); }        // Doesn't call back
+    bool is_empty() const override { return known() && _text.empty(); }
+    void clear() override { replace({}), set_outside(); }       // Doesn't call back
     void hold_value(const std::string &text) override;
     // From a keyboard that is really there. The letter that the dial is on is where the caret is, and the end if it isn't here
     void enter(const std::string &letter) override;
@@ -115,7 +117,10 @@ protected:
     virtual KeyPage first_page() const { return KeyPage::Letters; }
     virtual std::string blank() const { return "_"; }   // While there is nothing in it, and the dial isn't on it
     virtual bool hides() const { return false; }        // Shows dots
-    virtual int letter_on() const { return focused_stop() < 0 ? -1 : dialed(); }    // The place that the dial is on
+    virtual int letter_on() const { return focused_stop() < 0 || on_none() ? -1 : dialed(); }       // The place that the dial is on
+    Reason why_it_wont() const override { return why_not(_text); }
+    bool empty_by_itself() const override { return true; }
+    void begin_again() override { keep({}); }
 
     int letter_places() const { return LV_MIN(letters::count(_text) + 1, _most + (finishes() ? 1 : 0)); }
     bool set_text(const std::string &text);     // Without calling back
@@ -134,6 +139,7 @@ protected:
 
     std::string typed() const override { return shown(); }
     std::string typed_name() const override { return label(); }
+    std::string typed_called() const override { return called(); }
     std::string typed_note() const override
     {
         const Reason why = why_not();
@@ -165,7 +171,8 @@ using Validate = std::function<Verdict(const std::string &text)>;
 struct TextFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value{};
+    std::optional<std::string> value = "";      // Nothing: nobody knows it
+    std::optional<bool> allow_empty{};          // True: there may be none, and a place at the end of the box says so at once. False: there has to be something. Nothing said: there may be none unless it is `required`, and it has no such place
     std::string placeholder{};                  // Shown while there is nothing in it
     int max_length = 0;                         // Letters. 0: 255
     KeyLayout kind = KeyLayout::Text;           // The keyboard, and the dial's wheel. What is valid is for `validate` to say
@@ -203,7 +210,8 @@ Ref<TextField> text_field(lv_obj_t *parent, TextFieldOptions options);
 struct SecretFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value{};
+    std::optional<std::string> value = "";      // Nothing: nobody knows whether there is one
+    std::optional<bool> allow_empty{};          // True: there may be none, and a place at the end of the box says so at once. False: there has to be something. Nothing said: there may be none unless it is `required`, and it has no such place
     std::string placeholder{};
     int max_length = 0;                         // Letters. 0: 255
     KeyLayout kind = KeyLayout::Text;
@@ -230,10 +238,10 @@ public:
     bool shows() const { return _shows; }
     void show(bool shows);                      // Until something else is in it, the keyboard closes, the dial goes elsewhere, or it is disabled or hidden
     void left() override;
-    int stops() const override { return letter_places() + 1; }         // The last one is the eye
-    Box stop_box(int stop) const override { return stop == letter_places() ? beyond_box() : LetterField::stop_box(stop); }
-    bool holds() const override { return !on_eye(); }
-    void activate(int) override { show(!_shows); }
+    int parts() const override { return letter_places() + 1; }         // The last one is the eye
+    Box stop_box(int stop) const override { return known() && stop == letter_places() ? beyond_box() : LetterField::stop_box(stop); }
+    bool holds() const override { return !on_eye() && LetterField::holds(); }
+    void activate(int stop) override { on_eye() ? show(!_shows) : LetterField::activate(stop); }
     void describe(std::vector<Affordance> &to) const override;
 
 protected:
@@ -257,16 +265,91 @@ protected:
     void show_typed(bool shows) override { show(shows); }
 
 private:
-    bool on_eye() const { return stage()->focused() == this && stage()->focused_stop() == letter_places(); }
+    bool on_eye() const { return known() && stage()->focused() == this && stage()->focused_stop() == letter_places(); }
     SecretFieldOptions _options;
     bool _shows = false;
 };
 Ref<SecretField> secret_field(lv_obj_t *parent, SecretFieldOptions options);
 
+struct UnseenFieldOptions {
+    std::string label{};
+    std::string id{};
+    std::optional<bool> entered = false;        // Whether there is one, where it is kept. Nothing: nobody knows
+    std::string mark{};                         // The app's mark for the one that there is, another each time that it is set. It is never shown and never told, and goes back to the app as `from`
+    std::string value{};                        // What was typed here and that the app hasn't taken yet. The app empties it: was_taken()
+    std::optional<bool> allow_empty{};          // As for text_field
+    std::string placeholder{};                  // Shown while there is none
+    int max_length = 0;                         // Letters. 0: 255
+    KeyLayout kind = KeyLayout::Text;
+    Validate validate{};
+    int width = FILL;
+    std::function<void(const std::string &text)> on_change{};           // What is typed here, with each letter
+    // Somebody gives a new one, or says that there is to be none: then the text is empty. `from`: the mark of the one that was there when they began, or that they were told of after they had given it before. `entered`: whether there is one now, as far as this goes
+    std::function<void(const std::string &text, const std::string &from, bool entered)> on_done{};
+    bool required = false, changed = false;
+    std::string now{};                          // Any text: there is another one by now. The text isn't shown
+    bool disabled = false, hidden = false, learning = false;
+    std::string why_disabled{};
+};
+
+// A text that is kept elsewhere and never comes here: the app only says whether there is one. What is typed takes its place as a whole. So it can't be shown, as in secret_field, and what is typed can be read while it is.
+// Others hear whether there is one, neither its mark nor what is typed
+class UnseenField final : public LetterField {
+public:
+    UnseenField(lv_obj_t *parent, UnseenFieldOptions options);
+    const std::string &value() const { return _text; }          // Only what was typed here
+    bool set_value(const std::string &text);    // Doesn't call back, nor do the others
+    std::optional<bool> entered() const { return _entered; }
+    void set_entered(std::optional<bool> entered);
+    void set_mark(std::string mark);            // Another one than before: the one that there is was set anew
+    bool another() const { return _says_another; }      // There is another one by now than when somebody began with what is typed here
+    void was_taken(std::string mark = {});      // The app has what was typed, and this is its mark
+    void clear() override;
+    bool is_empty() const override { return known() && _text.empty() && _entered == false; }
+    using LetterField::why_not;
+    Reason why_not(const std::string &text) const override;
+    std::string aside_words() const override;
+    void describe(std::vector<Affordance> &to) const override;
+
+protected:
+    ~UnseenField() override;
+    Reason why_it_wont() const override { return _text.empty() ? (_entered == true ? Reason{} : no_value()) : why_not(_text); }
+    void has_one() override { begins(_entered.has_value() || !_text.empty(), false); }
+    void begin_again() override { _entered.reset(), LetterField::begin_again(), begun_or_not(); }
+    void edited() override;
+    void finished() override;
+    bool take(const std::string &text) override;
+    void set_outside() override { begun_or_not(); }
+    std::string blank() const override;
+    std::vector<Piece> pieces(bool open) const override;
+    int letter_on() const override { return _text.empty() && !held() ? -1 : LetterField::letter_on(); }
+    bool has_note() const override { return static_cast<bool>(_options.validate); }
+    bool now_goes_below() const override { return true; }
+    std::string now_words() const override;
+    int beyond() const override;
+    void paint_beyond(Painter &p, Box box, uint32_t ground) override;
+    Result perform(const std::string &id, const Operation &operation) override;
+    bool typed_secret() const override { return true; }
+    bool typed_hides() const override { return false; }
+
+private:
+    void begun_or_not();                        // Whether something is typed here, and since which mark
+    void say_another();
+    void tell(const std::string &text);
+    UnseenFieldOptions _options;
+    std::optional<bool> _entered;
+    std::string _mark, _began, _from;           // The one now, that when somebody began to type, and the one that goes back to the app
+    bool _typing_one = false;                   // Something is typed here
+    bool _told = false;                         // And the app was told of it: the next mark that it says is one that they have seen
+    bool _says_another = false;
+};
+Ref<UnseenField> unseen_field(lv_obj_t *parent, UnseenFieldOptions options);
+
 struct SearchFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value{};
+    std::optional<std::string> value = "";      // Nothing: nobody knows it
+    std::optional<bool> allow_empty{};          // True: there may be none, and a place at the end of the box says so at once. False: there has to be something. Nothing said: there may be none unless it is `required`, and it has no such place
     std::string placeholder = "Search";
     int max_length = 0;                         // Letters. 0: 255
     Ref<List> list{};                           // Shows only what has all the words of the text in its label or detail
@@ -308,7 +391,8 @@ Ref<SearchField> search_field(lv_obj_t *parent, SearchFieldOptions options);
 struct CodeFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value{};                        // A code, or half of one: entered()
+    std::optional<std::string> value = "";      // A code, or half of one: entered(). Nothing: nobody knows it
+    std::optional<bool> allow_empty{};          // True: there may be none, and a place at the end of the box says so at once. False: there has to be something. Nothing said: there may be none unless it is `required`, and it has no such place
     int digits = 6;                             // Boxes. Up to 12
     bool letters = false;                       // Also A to Z, always in capitals
     int width = FILL;
@@ -325,20 +409,23 @@ class CodeField final : public Field, public Typing {
 public:
     CodeField(lv_obj_t *parent, CodeFieldOptions options);
     std::string value() const { return is_full() ? _boxes : std::string(); }    // Empty until it is full
+    bool is_empty() const override { return known() && _boxes.find_first_not_of(' ') == std::string::npos; }
     bool is_full() const { return _boxes.find(' ') == std::string::npos; }
     bool set_value(const std::string &text);    // All of it, or empty. Doesn't call back. False, and nothing changed, if it isn't one
     // What is in the boxes: a hyphen for an empty one that others come after, and nothing for those at the end. "12" and "1-3" are half codes
     std::string entered() const;
     void hold_value(const std::string &text) override;      // Also half a code, written like that
     void wrong(std::string why = {});           // Starts over, and says so until something is entered. Left out: "Not right"
-    void clear() { set_value({}); }
+    void clear() override { set_value({}); }
     using Field::why_not;
-    Reason why_not() const override;            // Also while only some boxes are full
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return _options.digits; }
+    int parts() const override { return _options.digits; }
     bool next_part() override;
 
 protected:
+    Reason why_it_wont() const override;        // Also while only some boxes are full
+    bool empty_by_itself() const override { return true; }
+    void begin_again() override { _boxes.assign(static_cast<size_t>(_options.digits), ' '), _why.clear(); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -349,15 +436,16 @@ protected:
     std::string said() const override;
     bool has_note() const override { return true; }
     bool boxed() const override { return true; }
-    bool breaks() const override { return stops() > 8; }
-    int row_of(int part, int rows) const override { return part * rows / stops(); }
+    bool breaks() const override { return parts() > 8; }
+    int row_of(int part, int rows) const override { return part * rows / parts(); }
     void tapped(int x, int y) override;
 
     std::string typed() const override;
     std::string typed_name() const override { return label(); }
+    std::string typed_called() const override { return called(); }
     std::string typed_note() const override { return _why; }
     bool typed_fine() const override { return is_full(); }
-    bool typed_ends(int caret) const override { return is_full() && caret == stops(); }
+    bool typed_ends(int caret) const override { return is_full() && caret == parts(); }
     void take_key(const std::string &key, int &caret) override;
     bool take_typed(const std::string &text) override;
     void take_done() override { ended(); }
@@ -375,7 +463,8 @@ struct HexFieldOptions {
     std::string label{};
     std::string id{};
     int bytes = 4;                              // Always so many. Up to 32
-    std::string value{};                        // In any way that octets::parse() reads. Left out: zeros
+    std::optional<std::string> value = "";      // In any way that octets::parse() reads. Empty: none if that is allowed, or else zeros. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     char separator = 0;                         // ':', '-', ' ', or 0 for none
     int group = 1;                              // Bytes between two separators
     bool by_digit = true;                       // A press on a byte that is held goes on to its second digit. Without it, turning goes
@@ -392,13 +481,13 @@ struct HexFieldOptions {
 class HexField final : public Field, public Typing {
 public:
     HexField(lv_obj_t *parent, HexFieldOptions options);
-    std::string value() const { return octets::text(_bytes, _options.separator, _options.group); }
+    std::string value() const { return has_value() ? octets::text(_bytes, _options.separator, _options.group) : std::string(); }
     const octets::Bytes &bytes() const { return _bytes; }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it isn't valid
-    void hold_value(const std::string &text) override { set_value(text); }
-    int stops() const override { return _options.bytes; }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
+    int parts() const override { return _options.bytes; }
 
 protected:
     std::vector<Piece> pieces(bool open) const override;
@@ -416,6 +505,7 @@ protected:
 
     std::string typed() const override { return _draft; }
     std::string typed_name() const override { return label(); }
+    std::string typed_called() const override { return called(); }
     std::string typed_note() const override { return word("digits_of", {{"n", std::to_string(_draft.size())}, {"all", std::to_string(2 * _options.bytes)}}); }
     bool typed_fine() const override { return static_cast<int>(_draft.size()) == 2 * _options.bytes; }
     void take_key(const std::string &key, int &caret) override;
@@ -423,6 +513,7 @@ protected:
     void take_done() override { take(_draft); }
 
 private:
+    void begin_again() override { _bytes.assign(static_cast<size_t>(_options.bytes), 0); }
     HexFieldOptions _options;
     octets::Bytes _bytes;
     std::string _draft;                         // Digits, while the keyboard is open

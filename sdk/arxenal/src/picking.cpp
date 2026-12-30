@@ -579,7 +579,7 @@ std::string TagField::text() const
     return all;
 }
 
-Reason TagField::why_not() const
+Reason TagField::why_it_wont() const
 {
     const char *id = problem(_options.tags);
     return id ? because(id) : _options.tags.empty() && required() ? because("required") : Reason{};

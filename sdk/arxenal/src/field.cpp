@@ -34,10 +34,100 @@ void Field::set_required(bool required)
     }
 }
 
+void Field::set_allow_empty(std::optional<bool> allow)
+{
+    if (allow != _allow_empty) {
+        _allow_empty = allow;
+        resize();
+        changed();
+    }
+}
+
+void Field::allow_and_require(std::optional<bool> allow, bool required)
+{
+    _none = _none && (required || allow.value_or(empty_by_itself()));
+    _allow_empty = allow;
+    if (none_room()) {
+        resize();
+    }
+    set_required(required);
+}
+
+Reason Field::why_not() const
+{
+    return !_known ? because("not_known") : _none ? no_value() : why_it_wont();
+}
+
+void Field::has_none()
+{
+    begin_again();
+    _known = _none = true;
+    resize();
+    changed();
+}
+
+void Field::clear()
+{
+    if (can_have_none()) {
+        has_none();
+    }
+}
+
+void Field::set_unknown()
+{
+    if (_known) {
+        begin_again();
+        _known = _none = false;
+        resize();
+        changed();
+    }
+}
+
 // What is still missing isn't wrong yet
 static bool is_wrong(const Reason &why)
 {
-    return why && why.id != "required" && why.id != "incomplete";
+    return why && why.id != "required" && why.id != "incomplete" && why.id != "not_known";
+}
+
+// --- The place for none, at the end of its box
+
+static int field_pad(const Theme &theme)
+{
+    return sizes::FIELD_PAD.of(theme);
+}
+
+int Field::none_room() const
+{
+    return _allow_empty.value_or(false) && !_required && can_offer_none() ? theme().metrics.tiny ? 13 : theme().px(48) : 0;
+}
+
+Box Field::none_box() const
+{
+    return {bounds().w - field_pad(theme()) - none_room(), head(), none_room(), bounds().h - head()};
+}
+
+// A person says that there is none, in one go: they are done with it, too
+void Field::activate(int)
+{
+    const Ref<Field> self(this);
+    const Busy busy(*this);
+    if (!on_none() || !take_dial(0)) {
+        return;
+    }
+    const ByHand hand(*this);
+    typed_anew();
+    take_whole_text({});
+}
+
+bool Field::tapped_none(int x, int y)
+{
+    if (!has_none_place() || !none_box().contains(x, y)) {
+        return false;
+    }
+    if (can_be_used() && take_dial(parts_there())) {
+        activate(parts_there());
+    }
+    return true;
 }
 
 // Across from the label. What was just refused comes first, and then what is wrong
@@ -50,12 +140,15 @@ std::string Field::aside_words() const
     if (!is_wrong(why) && !now().empty()) {
         return now_words();
     }
+    if (on_none() || (!why && _allow_empty.value_or(false) && is_empty())) {
+        return word("none");
+    }
     return why ? why.words : note();
 }
 
 int Field::dialed() const
 {
-    return LV_CLAMP(0, stage()->focused() == this ? stage()->focused_stop() : 0, stops() - 1);
+    return on_none() ? 0 : LV_CLAMP(0, stage()->focused() == this ? stage()->focused_stop() : 0, parts_there() - 1);
 }
 
 void Field::taken()
@@ -90,7 +183,7 @@ void Field::say_done()
         return;
     }
     const Busy busy(*this);
-    _begun.at(in_it());
+    _begun.at(what_is_in_it());
     tell_done();                    // Last, as it may delete anything
 }
 
@@ -117,6 +210,13 @@ bool Field::enter_key()
     return true;
 }
 
+void Field::stay_in()
+{
+    if (const int last = LV_MAX(0, stops() - 1); stage()->focused() == this && stage()->focused_stop() > last) {
+        stage()->rearranged(*this, [last](int stop) { return LV_MIN(stop, last); });
+    }
+}
+
 void Field::typed_anew()
 {
     _run.clear();
@@ -129,6 +229,9 @@ void Field::turned(int steps)
     _run.clear();
     _typed.clear();
     forgive();
+    if (!_known) {
+        return;                     // Nobody knows what one step more would be
+    }
     const ByHand hand(*this);
     change(dialed(), steps, places(dialed()) ? _place : -1);
 }
@@ -156,7 +259,7 @@ Field::Typed Field::typed_hex(const std::string &run, int digits, int &to)
 
 void Field::go_to(int part)
 {
-    if (!take_dial(LV_CLAMP(0, part, stops() - 1), true)) {
+    if (!take_dial(LV_CLAMP(0, part, parts_there() - 1), true)) {
         return;
     }
     _run.clear();
@@ -178,7 +281,7 @@ void Field::enter(const std::string &letter)
     const std::string all = _typed + letter;
     if (take_whole(all)) {
         if (self) {
-            go_to(stops() - 1);
+            go_to(parts_there() - 1);
         }
     } else if (self) {
         enter_letter(letter);
@@ -205,7 +308,7 @@ void Field::enter_letter(const std::string &letter)
         return;
     }
     if (came == Typed::Refused) {
-        if (!_run.empty() && part + 1 < stops()) {      // It is for the next one
+        if (!_run.empty() && part + 1 < parts_there()) {      // It is for the next one
             go_to(part + 1);
             enter_letter(letter);
         }
@@ -213,7 +316,7 @@ void Field::enter_letter(const std::string &letter)
     }
     _run = run;
     _cleared = false;
-    if (came == Typed::Full && part + 1 < stops()) {
+    if (came == Typed::Full && part + 1 < parts_there()) {
         go_to(part + 1);
     } else if (came == Typed::Full) {
         ended();
@@ -241,6 +344,8 @@ void Field::erase()
         if (self) {
             _run = run;
         }
+    } else if (!_known || _none) {      // There is nothing to take away
+        go_to(part - 1);
     } else if (part > 0 && is_blank(part)) {
         go_to(part - 1);
         empty_part(part - 1);
@@ -296,11 +401,6 @@ static int digit_width(const Face &face, bool hex)
         most = LV_MAX(most, text_width(face, digit, 1));
     }
     return most;
-}
-
-static int field_pad(const Theme &theme)
-{
-    return sizes::FIELD_PAD.of(theme);
 }
 
 static int field_row(const Theme &theme, const Face &face)
@@ -363,7 +463,7 @@ Extent Field::measure(int width)
     _rows = 1;
     _face = &t.body();
     if (!scrolls()) {
-        fit(width - 2 * field_pad(t) - aside() - beyond());
+        fit(width - 2 * field_pad(t) - aside() - beyond() - none_room());
     }
     const int rows = _rows * field_row(t, *_face);
     return {width, head() + LV_MAX(t.control(Size::Medium), rows + sizes::FIELD_MORE.of(t))};
@@ -389,11 +489,12 @@ std::vector<Field::Cell> Field::cells() const
 {
     const Theme &t = theme();
     const Face &face = *_face;
-    const int left = field_pad(t) + aside(), room = bounds().w - left - field_pad(t) - beyond(), high = field_row(t, face);
+    const int left = field_pad(t) + aside(), room = bounds().w - left - field_pad(t) - beyond() - none_room(), high = field_row(t, face);
     const bool open = held(), rows = open || keeps_rows();
     std::vector<Cell> cells;
     int all = 0;
-    for (Piece &piece : pieces(open)) {
+    static const Piece UNKNOWN = {"--", 0, 1, 0, false, true};
+    for (Piece &piece : _known || !_run.empty() ? pieces(open) : std::vector<Piece>{UNKNOWN}) {
         const int wide = width_of(piece, face);
         cells.push_back({std::move(piece), {0, 0, wide, high}});
         all += wide;
@@ -439,6 +540,9 @@ std::vector<Field::Cell> Field::cells() const
 
 Box Field::stop_box(int stop) const
 {
+    if (has_none_place() && stop == parts_there()) {
+        return none_box().inset(0, theme().metrics.tiny ? 1 : theme().px(3));
+    }
     for (const Cell &cell : cells()) {
         if (cell.piece.has(stop)) {
             return theme().metrics.tiny ? cell.box.inset(0, 1) : cell.box.inset(0, theme().px(3));
@@ -454,12 +558,15 @@ int Field::stop_radius(int stop) const
 
 Box Field::beyond_box() const
 {
-    return {bounds().w - field_pad(theme()) - beyond(), head(), beyond(), bounds().h - head()};
+    return {bounds().w - field_pad(theme()) - none_room() - beyond(), head(), beyond(), bounds().h - head()};
 }
 
 // A finger gets all of a part. The mark leaves room for what is beside it.
 Box Field::mark() const
 {
+    if (on_none()) {
+        return stop_box(parts_there());
+    }
     for (const Cell &cell : cells()) {
         if (cell.piece.has(dialed())) {
             return stop_box(dialed()).inset(theme().metrics.tiny ? 0 : theme().px(static_cast<float>(LV_MAX(4, cell.piece.pad) - 4)), 0);
@@ -534,8 +641,12 @@ void Field::paint(Painter &p)
     if (beyond()) {
         paint_beyond(p, beyond_box(), ground);
     }
+    if (has_none_place()) {
+        const Box box = none_box();
+        p.icon(icons::cross, box.cx(), box.cy(), tiny ? 13 : t.icon(Size::Small), readable(colors.muted, ground));
+    }
     const bool holds = held(), shown = focused_stop() >= 0;
-    const int now = shown ? dialed() : -1;
+    const int now = shown && !on_none() ? dialed() : -1;
     for (const Cell &cell : cells()) {
         if (!cell.seen) {
             continue;
@@ -589,8 +700,11 @@ bool Field::touch(const Touch &touch)
 
 void Field::tapped(int x, int y)
 {
+    if (tapped_none(x, y)) {
+        return;
+    }
     int on = -1;
-    for (int i = 0; i < stops() && on < 0; i++) {
+    for (int i = 0; i < parts_there() && on < 0; i++) {
         on = stop_box(i).contains(x, y) ? i : -1;
     }
     if (on < 0) {
@@ -619,13 +733,17 @@ std::string Field::part_name(int part, const std::string &ending) const
 void Field::describe(std::vector<Affordance> &to) const
 {
     Affordance whole = about(Kind::Action);
-    const std::string name = whole.label.empty() ? word(_what) : whole.label, now = said();
-    whole.label = word("label_and_value", {{"label", name}, {"value", now.empty() ? word("not_set") : now}});
+    const std::string name = called(), now = said();
+    whole.label = word("label_and_value", {{"label", name}, {"value", !_known ? word("not_known") : now.empty() || is_empty() ? word("not_set") : now}});
     say(whole);
     to.push_back(std::move(whole));
-    for (int i = 0; i < stops(); i++) {
+    for (int i = 0; i < parts(); i++) {
         Affordance one = about(Kind::Range);
         if (number_of(i, one)) {
+            one.unknown = !_known;
+            if (!_known) {
+                one.says.reset();
+            }
             one.id += one.unit;
             one.changed = false;            // The whole says so
             one.now.clear();
@@ -634,6 +752,11 @@ void Field::describe(std::vector<Affordance> &to) const
             to.push_back(std::move(one));
         }
     }
+}
+
+std::string Field::called() const
+{
+    return label().empty() ? word(_what) : label();
 }
 
 // Somebody gave all of it at once
@@ -654,7 +777,11 @@ Result Field::perform(const std::string &which, const Operation &operation)
 {
     const ByHand hand(*this);
     if (which == id()) {
-        if (operation.op == Op::Set || (operation.op == Op::Invoke && !operation.option.empty())) {
+        const bool none = operation.none && operation.option.empty();
+        if (operation.op == Op::Set && operation.option.empty() && !none) {
+            return Result::BadArguments;                // Nothing was said, and that isn't none
+        }
+        if (operation.op == Op::Set || (operation.op == Op::Invoke && (none || !operation.option.empty()))) {
             return take_whole_text(operation.option);
         }
         if (operation.op == Op::Invoke) {
@@ -663,13 +790,13 @@ Result Field::perform(const std::string &which, const Operation &operation)
         }
         return Result::Unsupported;
     }
-    for (int i = 0; i < stops(); i++) {
+    for (int i = 0; i < parts(); i++) {
         Affordance one;
         if (!number_of(i, one) || id() + one.unit != which) {
             continue;
         }
         if (operation.op == Op::Nudge) {
-            if (operation.delta % (static_cast<int>(one.max - one.min) + 1) == 0) {
+            if (!_known || operation.delta % (static_cast<int>(one.max - one.min) + 1) == 0) {
                 return Result::NoEffect;            // All the way around
             }
             change(i, operation.delta, -1);
@@ -691,9 +818,13 @@ Result Field::perform(const std::string &which, const Operation &operation)
 void Field::describe_number(std::vector<Affordance> &to, int value, int min, int max, const std::string &now) const
 {
     Affordance one = about(Kind::Range);
-    one.label = one.label.empty() ? word(_what) : one.label;
-    one.label = now.empty() ? one.label : word("label_and_value", {{"label", one.label}, {"value", now}});
+    one.label = called();
+    one.label = now.empty() || !has_value() ? one.label : word("label_and_value", {{"label", one.label}, {"value", now}});
     one.value = static_cast<float>(value);
+    one.unknown = !has_value();                 // It has no number then. Whether there is none, or nobody knows, is in its words
+    if (_known && is_empty()) {
+        one.says = word("not_set");
+    }
     one.min = static_cast<float>(min);
     one.max = static_cast<float>(max);
     say(one);
@@ -703,6 +834,9 @@ void Field::describe_number(std::vector<Affordance> &to, int value, int min, int
 Result Field::perform_number(const Operation &operation, int value, int min, int max)
 {
     const ByHand hand(*this);
+    if (operation.op == Op::Nudge && !has_value()) {
+        return Result::NoEffect;
+    }
     if (operation.op == Op::Nudge) {        // To its end and no further, as others see a number and not a wheel
         const int to = static_cast<int>(LV_CLAMP(static_cast<int64_t>(min), static_cast<int64_t>(value) + operation.delta, static_cast<int64_t>(max)));
         return to != value && take(std::to_string(to)) ? Result::Done : Result::NoEffect;
@@ -710,7 +844,7 @@ Result Field::perform_number(const Operation &operation, int value, int min, int
     if (operation.op != Op::Set) {
         return Result::Unsupported;
     }
-    if (!operation.option.empty()) {
+    if (!operation.option.empty() || operation.none) {
         return take_whole_text(operation.option);
     }
     return operation.value >= static_cast<float>(min) && operation.value <= static_cast<float>(max) ? take_whole_text(std::to_string(lroundf(operation.value))) : Result::BadArguments;

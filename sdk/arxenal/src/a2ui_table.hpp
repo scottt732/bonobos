@@ -19,7 +19,7 @@ enum class Type : uint8_t {
     // Around the components, and in checks and events: a2ui_check.cpp
     Args, Condition, Values, Object, Metadata, Components, Anything,
 };
-enum : uint8_t { REQUIRED = 1, NULLABLE = 2, HOLES = 4 };
+enum : uint8_t { REQUIRED = 1, NULLABLE = 2, HOLES = 4, CAN_BE_NONE = 8 };       // The last: a number, or the empty text, which says that there is none
 
 struct Kind;
 struct Property {

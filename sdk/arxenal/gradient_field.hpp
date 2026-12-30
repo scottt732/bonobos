@@ -32,7 +32,7 @@ public:
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
     void hold_value(const std::string &text) override;
-    int stops() const override { return count() + (count() < gradient::MOST ? 1 : 0); }
+    int parts() const override { return count() + (count() < gradient::MOST ? 1 : 0); }
     Box stop_box(int stop) const override;
     bool holds() const override { return !on_plus(); }
     bool marks_focus() const override { return false; }
@@ -44,6 +44,7 @@ public:
     const char *id_endings() const override { return "-add -remove -colors"; }
 
 protected:
+    bool can_offer_none() const override { return false; }     // It always has two colours
     std::vector<Piece> pieces(bool) const override { return {}; }
     void change(int part, int steps, int place) override;
     bool take(const std::string &text) override;

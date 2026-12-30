@@ -11,7 +11,8 @@ NoteField::NoteField(lv_obj_t *parent, NoteFieldOptions options) : Field(parent,
 {
     _options.min = LV_CLAMP(0, _options.min, musical::NOTES - 1);
     _options.max = LV_CLAMP(_options.min, _options.max, musical::NOTES - 1);
-    hold_value(std::to_string(_options.value));
+    hold_value(_options.value.text());
+    begins(_options.value.known(), _options.value.is_empty());
 }
 
 Reason NoteField::problem(int note) const
@@ -22,34 +23,41 @@ Reason NoteField::problem(int note) const
 Reason NoteField::why_not(const std::string &text) const
 {
     const std::optional<int> note = musical::parse_note(text, _options.middle_c);
-    return note ? problem(*note) : because("not_a_note");
+    return text.empty() ? no_value() : note ? problem(*note) : because("not_a_note");
 }
 
 void NoteField::hold_value(const std::string &text)
 {
-    if (const std::optional<int> note = musical::parse_note(text, _options.middle_c)) {
+    if (text.empty()) {
+        clear();
+    } else if (const std::optional<int> note = musical::parse_note(text, _options.middle_c)) {
         _note = *note;
+        has_one();
         invalidate();
         changed();
     }
 }
 
-bool NoteField::set_value(int note)
+bool NoteField::set_value(FieldNumber note)
 {
+    if (!note.is_number()) {
+        return note.known() ? says_none({}) : (set_unknown(), true);
+    }
     if (note < 0 || note >= musical::NOTES || problem(note)) {
         return false;
     }
-    hold_value(std::to_string(note));
+    hold_value(note.text());
     return true;
 }
 
 void NoteField::put(int note)
 {
-    if (note != _note) {
+    if (note != _note || !has_value()) {
         _note = note;
+        has_one();
         invalidate();
         changed();
-        call(_options.on_change, _note, is_valid());
+        call(_options.on_change, value(), is_valid());
     }
 }
 
@@ -58,13 +66,21 @@ bool NoteField::take(const std::string &text)
     if (why_not(text)) {
         return false;
     }
+    if (text.empty()) {
+        const bool other = !known() || !is_empty();
+        has_none();
+        if (other) {
+            call(_options.on_change, value(), true);
+        }
+        return true;
+    }
     put(*musical::parse_note(text, _options.middle_c));
     return true;
 }
 
 std::string NoteField::note() const
 {
-    return word("note_number", {{"n", std::to_string(_note)}});
+    return has_value() ? word("note_number", {{"n", std::to_string(_note)}}) : std::string();
 }
 
 // Through the twelve of this octave, or through the octaves, and around at the end. What isn't from min to max is passed over
@@ -94,6 +110,9 @@ std::vector<Field::Piece> NoteField::pieces(bool) const
     all[0].first = 0, all[0].count = 1, all[0].digits = 2;
     all[1].text = octave;
     all[1].first = 1, all[1].count = 1, all[1].digits = 1;
+    if (!has_value()) {
+        all[0].text = all[1].text = "-";
+    }
     return all;
 }
 

@@ -112,7 +112,7 @@ std::vector<std::string> wrap_text(const Face &face, const std::string &text, in
             space--;
         }
         size_t sign = of_value && space == at ? fits : at;
-        while (sign > at && !strchr(":./-,;", text[sign - 1])) {
+        while (sign > at && !strchr(BREAKS_AFTER, text[sign - 1])) {
             sign--;
         }
         if (space > at) {

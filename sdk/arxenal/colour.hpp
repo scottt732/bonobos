@@ -13,7 +13,8 @@ namespace arx {
 struct ColorFieldOptions {
     std::string label{};
     std::string id{};
-    std::string value = "#000000";              // In any form that colour::parse() reads
+    std::optional<std::string> value = "#000000";               // In any form that colour::parse() reads. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool alpha = false;                         // Eight digits instead of six, and a swatch that shows what is behind
     int width = FILL;
     std::function<void(const std::string &text, uint32_t rgba)> on_change{};
@@ -31,19 +32,19 @@ Reason why_not_color(const std::string &text, bool alpha);
 class ColorField final : public Field {
 public:
     ColorField(lv_obj_t *parent, ColorFieldOptions options);
-    std::string value() const { return _options.alpha ? colour::rgba_text(_rgba) : colour::rgb_text(colour::rgb_of(_rgba)); }
-    uint32_t rgba() const { return _rgba; }
+    std::string value() const { return has_value() ? as_text() : std::string(); }
+    uint32_t rgba() const { return has_value() ? _rgba : 0; }          // Seen through all the way while there is none
     // Doesn't call back. False, and nothing changed, if it isn't a colour, or has an alpha channel where none is wanted
     bool set_value(const std::string &text);
-    void hold_value(const std::string &text) override { set_value(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
     using Field::why_not;
-    Reason why_not(const std::string &text) const override { return why_not_color(text, _options.alpha); }
-    int stops() const override { return _options.alpha ? 8 : 6; }
+    Reason why_not(const std::string &text) const override { return text.empty() ? no_value() : why_not_color(text, _options.alpha); }
+    int parts() const override { return _options.alpha ? 8 : 6; }
 
 protected:
     bool ends() const override { return true; }
     std::string in_it() const override { return value(); }
-    void tell_done() override { call(_options.on_done, value(), _rgba); }
+    void tell_done() override { call(_options.on_done, value(), rgba()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     Typed enter_part(int part, const std::string &run) override;
@@ -56,6 +57,8 @@ protected:
     void paint_aside(Painter &p, Box box, uint32_t ground) override;
 
 private:
+    std::string as_text() const { return _options.alpha ? colour::rgba_text(_rgba) : colour::rgb_text(colour::rgb_of(_rgba)); }
+    void begin_again() override { _rgba = 0x000000FF; }
     ColorFieldOptions _options;
     uint32_t _rgba = 0x000000FF;
 };

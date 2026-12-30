@@ -25,8 +25,8 @@ enum class Ipv4Kind : uint8_t {
 struct Ipv4Options {
     std::string label{};
     std::string id{};
-    std::string value{};                        // Left out: empty if that is allowed, or else 0.0.0.0
-    bool allow_empty = false;                   // Required, it can start empty too, and isn't valid then
+    std::optional<std::string> value = "";      // Empty: none if that is allowed, or else 0.0.0.0. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once. Required, it can start empty too, and isn't valid then
     Ipv4Kind kind = Ipv4Kind::Any;
     int prefix = -1;                            // For Host: of the network that it is in
     int width = FILL;
@@ -44,11 +44,9 @@ public:
     std::string value() const;
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it isn't valid
     void hold_value(const std::string &text) override;       // Also one of the wrong kind
-    void clear();                               // Empty, if it may be or is required
     using Field::why_not;
-    Reason why_not() const override;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 4; }
+    int parts() const override { return 4; }
 
 protected:
     bool ends() const override { return true; }
@@ -65,18 +63,20 @@ protected:
     const char *id_endings() const override { return "-part-1 -part-2 -part-3 -part-4"; }
 
 private:
+    Reason why_it_wont() const override;
+    void begin_again() override { _address = 0; }
     void put(uint32_t address);
     const char *problem(uint32_t address) const;        // The id of a reason, or nullptr
     Ipv4Options _options;
     uint32_t _address = 0;
-    bool _empty;
 };
 Ref<Ipv4Field> ipv4_field(lv_obj_t *parent, Ipv4Options options);
 
 struct Ipv6Options {
     std::string label{};
     std::string id{};
-    std::string value = "::";
+    std::optional<std::string> value = "::";    // Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool by_digit = true;                       // A press while a group is held goes on to its next digit, and after the fourth lets go.
                                                 // Without it turning goes through all 65536 values
     int width = FILL;
@@ -92,12 +92,12 @@ struct Ipv6Options {
 class Ipv6Field final : public AddressField {
 public:
     Ipv6Field(lv_obj_t *parent, Ipv6Options options);
-    std::string value() const { return net::v6_text(_address); }
+    std::string value() const { return has_value() ? net::v6_text(_address) : std::string(); }
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it isn't valid
-    void hold_value(const std::string &text) override { set_value(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 8; }
+    int parts() const override { return 8; }
 
 protected:
     bool ends() const override { return true; }
@@ -116,6 +116,7 @@ protected:
     int places(int) const override { return _options.by_digit ? 4 : 0; }
 
 private:
+    void begin_again() override { _address = {}; }
     Ipv6Options _options;
     net::V6 _address;
 };
@@ -125,9 +126,10 @@ struct PrefixOptions {
     std::string label{};
     std::string id{};
     net::Family family = net::Family::V4;
-    int value = -1;                             // -1: 24 for IPv4, 64 for IPv6
+    FieldNumber value = -1;                     // -1: 24 for IPv4, 64 for IPv6. It can be none, or nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     int width = FILL;
-    std::function<void(int prefix)> on_change{};
+    std::function<void(FieldNumber prefix)> on_change{};
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -138,13 +140,13 @@ struct PrefixOptions {
 class PrefixField final : public Field {
 public:
     PrefixField(lv_obj_t *parent, PrefixOptions options);
-    int value() const { return _prefix; }
-    bool set_value(int prefix);                 // Neither calls back. False, and nothing changed, if it isn't valid
+    FieldNumber value() const { return !known() ? FieldNumber() : is_empty() ? FieldNumber::none() : FieldNumber(_prefix); }
+    bool set_value(FieldNumber prefix);         // Neither calls back. False, and nothing changed, if it isn't valid
     bool set_text(const std::string &text);     // "/24" or "24"
-    void hold_value(const std::string &text) override { set_text(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_text(text); }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 1; }
+    int parts() const override { return 1; }
     void describe(std::vector<Affordance> &to) const override { describe_number(to, _prefix, 0, most(), {}); }
 
 protected:
@@ -158,6 +160,7 @@ protected:
     Result perform(const std::string &, const Operation &operation) override { return perform_number(operation, _prefix, 0, most()); }
 
 private:
+    void begin_again() override { _prefix = most() == 32 ? 24 : 64; }
     int most() const { return _options.family == net::Family::V6 ? 128 : 32; }
     PrefixOptions _options;
     int _prefix;
@@ -167,7 +170,8 @@ Ref<PrefixField> prefix_field(lv_obj_t *parent, PrefixOptions options);
 struct MaskOptions {
     std::string label{};
     std::string id{};
-    std::string value = "255.255.255.0";
+    std::optional<std::string> value = "255.255.255.0";         // Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
     bool required = false, changed = false;
@@ -180,13 +184,13 @@ struct MaskOptions {
 class MaskField final : public Field {
 public:
     MaskField(lv_obj_t *parent, MaskOptions options);
-    std::string value() const { return net::v4_text(net::mask_of(_prefix)); }
+    std::string value() const { return has_value() ? net::v4_text(net::mask_of(_prefix)) : std::string(); }
     int prefix() const { return _prefix; }
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, for anything else
-    void hold_value(const std::string &text) override { set_value(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 1; }
+    int parts() const override { return 1; }
     void describe(std::vector<Affordance> &to) const override { describe_number(to, _prefix, 0, 32, value()); }
 
 protected:
@@ -195,11 +199,12 @@ protected:
     Typed enter_part(int part, const std::string &run) override;         // While someone types a mask it isn't one yet
     void empty_part(int) override {}
     bool take(const std::string &text) override;
-    std::string note() const override { return "/" + std::to_string(_prefix); }
+    std::string note() const override { return has_value() ? "/" + std::to_string(_prefix) : std::string(); }
     bool has_note() const override { return true; }
     Result perform(const std::string &id, const Operation &operation) override;
 
 private:
+    void begin_again() override { _prefix = 24; }
     MaskOptions _options;
     int _prefix = 24;
 };
@@ -208,7 +213,8 @@ Ref<MaskField> mask_field(lv_obj_t *parent, MaskOptions options);
 struct CidrOptions {
     std::string label{};
     std::string id{};
-    std::string value = "192.168.1.0/24";       // Of either family
+    std::optional<std::string> value = "192.168.1.0/24";        // Of either family. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool by_digit = true;                       // As for ipv6_field
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
@@ -223,9 +229,9 @@ struct CidrOptions {
 class CidrField final : public AddressField {
 public:
     CidrField(lv_obj_t *parent, CidrOptions options);
-    std::string value() const { return net::cidr_text(_cidr); }
+    std::string value() const { return has_value() ? net::cidr_text(_cidr) : std::string(); }
     bool set_value(const std::string &text);    // Also of the other family. Doesn't call back. False, and nothing changed, if it isn't valid
-    void hold_value(const std::string &text) override { set_value(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
     int prefix() const { return _cidr.prefix; }
     std::string network() const { return net::network_text(_cidr); }
     std::string first_host() const { return net::first_host_text(_cidr); }
@@ -234,7 +240,7 @@ public:
     std::string hosts() const { return net::host_count_text(_cidr); }           // "254", or "2^64" for IPv6
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return addresses() + 1; }
+    int parts() const override { return addresses() + 1; }
 
 protected:
     bool ends() const override { return true; }
@@ -256,6 +262,7 @@ protected:
     const char *id_endings() const override { return "-part-1 -part-2 -part-3 -part-4 -prefix"; }
 
 private:
+    void begin_again() override { net::parse_cidr("192.168.1.0/24", _cidr); }
     bool v6() const { return _cidr.family == net::Family::V6; }
     int addresses() const { return v6() ? 8 : 4; }
     CidrOptions _options;
@@ -266,12 +273,13 @@ Ref<CidrField> cidr_field(lv_obj_t *parent, CidrOptions options);
 struct PortOptions {
     std::string label{};
     std::string id{};
-    int value = 80;
+    FieldNumber value = 80;                     // It can be none, or nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     bool allow_zero = false;                    // 0: any, or none
     bool names = false;                         // Says which service a well-known one is for
     int width = FILL;
-    std::function<void(int port)> on_change{};
-    std::function<void(int port)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
+    std::function<void(FieldNumber port)> on_change{};
+    std::function<void(FieldNumber port)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once
     bool required = false, changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -282,19 +290,19 @@ struct PortOptions {
 class PortField final : public Field {
 public:
     PortField(lv_obj_t *parent, PortOptions options);
-    int value() const { return _port; }
-    bool set_value(int port);                   // Neither calls back. False, and nothing changed, if it isn't valid
+    FieldNumber value() const { return !known() ? FieldNumber() : is_empty() ? FieldNumber::none() : FieldNumber(_port); }
+    bool set_value(FieldNumber port);           // Neither calls back. False, and nothing changed, if it isn't valid
     bool set_text(const std::string &text);
-    void hold_value(const std::string &text) override { set_text(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_text(text); }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 5; }
+    int parts() const override { return 5; }
     void describe(std::vector<Affordance> &to) const override { describe_number(to, _port, lowest(), 65535, {}); }
 
 protected:
     bool ends() const override { return true; }
-    std::string in_it() const override { return std::to_string(_port); }
-    void tell_done() override { call(_options.on_done, _port); }
+    std::string in_it() const override { return value().text(); }
+    void tell_done() override { call(_options.on_done, value()); }
     std::vector<Piece> pieces(bool open) const override;
     void change(int part, int steps, int place) override;
     // A number is typed from its first digit on, wherever the dial is, and gets longer from there
@@ -307,6 +315,7 @@ protected:
     Result perform(const std::string &, const Operation &operation) override { return perform_number(operation, _port, lowest(), 65535); }
 
 private:
+    void begin_again() override { _port = 80; }
     int lowest() const { return _options.allow_zero ? 0 : 1; }
     PortOptions _options;
     int _port;
@@ -316,7 +325,8 @@ Ref<PortField> port_field(lv_obj_t *parent, PortOptions options);
 struct MacOptions {
     std::string label{};
     std::string id{};
-    std::string value = "00:00:00:00:00:00";    // With ':' or '-', or without
+    std::optional<std::string> value = "00:00:00:00:00:00";     // With ':' or '-', or without. Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     char separator = ':';                       // ':', '-', or 0 for none
     int width = FILL;
     std::function<void(const std::string &text)> on_change{};
@@ -330,14 +340,14 @@ struct MacOptions {
 class MacField final : public Field {
 public:
     MacField(lv_obj_t *parent, MacOptions options);
-    std::string value() const { return net::mac_text(_mac, _options.separator); }
+    std::string value() const { return has_value() ? net::mac_text(_mac, _options.separator) : std::string(); }
     bool set_value(const std::string &text);    // Doesn't call back. False, and nothing changed, if it isn't valid
-    void hold_value(const std::string &text) override { set_value(text); }
+    void hold_value(const std::string &text) override { text.empty() ? clear() : (void)set_value(text); }
     bool is_local() const { return net::is_local(_mac); }
     bool is_multicast() const { return net::is_multicast(_mac); }
     using Field::why_not;
     Reason why_not(const std::string &text) const override;
-    int stops() const override { return 6; }
+    int parts() const override { return 6; }
 
 protected:
     bool ends() const override { return true; }
@@ -355,6 +365,7 @@ protected:
     int row_of(int part, int rows) const override { return part * rows / 6; }
 
 private:
+    void begin_again() override { _mac = {}; }
     MacOptions _options;
     net::Mac _mac{};
 };
@@ -363,8 +374,8 @@ Ref<MacField> mac_field(lv_obj_t *parent, MacOptions options);
 struct HostOptions {
     std::string label{};
     std::string id{};
-    std::string value{};
-    bool allow_empty = false;
+    std::optional<std::string> value = "";      // Nothing: nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     int width = FILL;
     std::function<void(const std::string &text, bool valid)> on_change{};
     std::function<void(const std::string &text)> on_done{};             // A person is done with it, and it will do: Enter, leaving it, or all of it given at once

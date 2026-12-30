@@ -1192,7 +1192,7 @@ void Engine::add_checks(const Said &said, const Shown &one, Making &making, Entr
         return;
     }
     const Verdict found = check(said, one, making.surface, &making);
-    to.back().validates = to.back().component == "text_field" || to.back().component == "secret_field";
+    to.back().validates = to.back().component == "text_field" || to.back().component == "secret_field" || to.back().component == "unseen_field";
     if (!found.valid && !to.back().validates) {
         to.emplace_back();
         to.back().component = "text";
@@ -1323,6 +1323,9 @@ std::optional<JsonValue> Engine::value_of(const JsonValue *raw, const Property &
     }
     case Type::Number:
     case Type::Whole: {
+        if (property.is(CAN_BE_NONE) && found.is(Is::Text) && found.text.empty()) {
+            return found;
+        }
         const std::optional<double> number = as_number(found);
         return !number ? bad(what::NUMBER) : JsonValue(property.type == Type::Whole ? std::floor(*number + 0.5) : *number);
     }

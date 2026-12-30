@@ -125,6 +125,9 @@ struct Reading {
     int past = 0;
     // Then it is something that happens, such as a doorbell, and this is how often it has since the board started. It has no value
     std::optional<uint32_t> count = std::nullopt;
+    // What the number is, so that a device can show it in the unit of whoever reads it: temperature, or temperature_change for a
+    // difference, with °C or °F. Empty: it is shown as it is
+    std::string measures = {};
 };
 
 // Something of the board that others may change. The engine sends nothing for it until a person has allowed the board to
@@ -147,6 +150,7 @@ struct Offer {
     std::string option_first{};         // The same for a choice: the id of one of its options. "Reset" goes there, too
     bool passing = false;               // Of the moment, such as how far a blind is: a preset leaves it out. For a switch or a number
     bool assumed = false;               // How it is is what was sent last, and nothing says whether it is so, as with infrared. Not for a button
+    std::string measures{};             // Of a number: as that of a reading
 };
 
 // Which input of a device the board has dealt with last, by the device's id

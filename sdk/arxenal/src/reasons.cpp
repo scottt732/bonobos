@@ -10,6 +10,7 @@ Constants<ReasonWords> all_reasons()
     static constexpr ReasonWords all[] = {
         {"required", "Required"},
         {"incomplete", "Not complete"},
+        {"not_known", "Not known"},
         {"not_valid", "Not valid"},
         {"not_right", "Not right"},
         {"not_text", "Has signs that don't fit"},
@@ -39,6 +40,7 @@ Constants<ReasonWords> all_reasons()
         {"too_many", "No more fit"},
         {"locked", "Too many tries"},
         {"not_a_date", "Not a date"},
+        {"not_a_time", "Not a time"},
         {"not_a_range", "Not from one date until another"},
         {"too_early", "Too early"},
         {"too_late", "Too late"},
@@ -50,6 +52,7 @@ Constants<ReasonWords> all_reasons()
         {"too_high", "Too high"},
         {"changed_elsewhere", "Is {now} now"},
         {"changed_elsewhere_unsaid", "Is another one now"},
+        {"another_by_now", "There is another one by now"},
         // What came to nothing
         {"hold_longer", "Hold until it is full"},
         {"slide_further", "Slide it all the way"},

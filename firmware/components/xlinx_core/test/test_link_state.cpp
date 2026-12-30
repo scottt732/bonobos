@@ -64,6 +64,21 @@ static void what_it_measures_goes_out_when_it_reads_differently()
     CHECK(out.size() == 1 && out[0].payload.empty());
 }
 
+static void what_is_measured_is_said()
+{
+    Reading room{"room", "Room", "°C", 21.5, 1};
+    Offer target{Offer::Kind::Number, "target", "Target"};
+    target.value = 20;
+    target.unit = "°C";
+    const std::string without = page_payload({room}, {target}, {}, 1);
+    CHECK(without.find("measures") == std::string::npos);
+    room.measures = target.measures = "temperature";
+    const std::string page = page_payload({room}, {target}, {}, 1);
+    const std::string said = R"("unit":"°C","measures":"temperature"})";
+    const size_t first = page.find(said);
+    CHECK(first != std::string::npos && page.find(said, first + 1) != std::string::npos);
+}
+
 static void a_measurement_may_be_a_text()
 {
     const auto says = [](const std::string &text) {
@@ -866,6 +881,7 @@ int main()
     a_press_says_if_it_was_long();
     connect_announces_and_subscribes();
     what_it_measures_goes_out_when_it_reads_differently();
+    what_is_measured_is_said();
     a_measurement_may_be_a_text();
     turns_merge_count_and_move_ahead();
     the_same_control_of_another_app_is_another_scene();

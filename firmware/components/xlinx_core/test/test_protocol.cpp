@@ -140,6 +140,20 @@ static std::optional<DeviceState> state_with(const std::string &scene)
     return parse_device_state(state.data(), state.size());
 }
 
+static void a_value_in_another_unit()
+{
+    const auto with = [](const std::string &max, const std::string &other) {
+        const auto s = state_with(R"({"type":"value","affordance":"a","label":"A","min":-40,"step":0.5,"value":21.5,"max":)" + max + R"(,"other_unit":)" + other + "}");
+        return s && s->value ? s->value->other_unit : std::nullopt;
+    };
+    const std::string f = R"({"unit":"°F","times":1.8,"plus":32,"decimals":1})";
+    const auto other = with("30", f);
+    CHECK(other && other->words(21.5) == "70.7 °F" && other->words(-40) == "-40.0 °F" && other->words(-17.79) == "0.0 °F");
+    CHECK(with("1e9", f) && with("1e9", f)->words(1e9) == "1800000032.0 °F");
+    CHECK(!with("2e9", f) && !with("1e308", f) && !with("30", R"({"unit":"°F","times":1e308,"plus":32,"decimals":1})"));
+    CHECK(!with("30", R"({"unit":"°F","times":0,"plus":32,"decimals":1})") && !with("30", R"({"unit":"°F","times":1.8,"plus":32,"decimals":5})"));
+}
+
 static void panel_list_and_value()
 {
     auto s = state_with(example("panel-scene.element.json"));
@@ -292,6 +306,7 @@ int main()
     a_program_says_what_it_draws();
     binding_state_and_bad_text();
     panel_list_and_value();
+    a_value_in_another_unit();
     entries_beside_a_scene();
     damaged_scenes();
     inputs();

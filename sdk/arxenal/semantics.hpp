@@ -138,6 +138,7 @@ struct Operation {
     std::optional<bool> on{};
     std::string key{};          // Of the context it was made for, as the document has it. Empty: whichever is there now
     std::optional<Whole> at{};  // Set, in place of `value`: this step of a range that has them
+    bool none = false;          // Set and Invoke: `option` is there and is the empty text. So a field that may be empty gets nothing in it. One that was only left out says nothing, and is refused
 };
 
 enum class Result : uint8_t {

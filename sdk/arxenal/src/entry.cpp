@@ -306,7 +306,7 @@ public:
         }
     }
 
-    int stops() const override { return !_on ? 0 : _typing.typed_secret() ? 2 : 1; }
+    int stops() const override { return !_on ? 0 : _typing.typed_hides() ? 2 : 1; }
     bool holds() const override { return !(stage()->focused() == this && stage()->focused_stop() == 1); }
     bool there() const { return _on && _on->can_be_used(); }    // Or nothing is typed into it any more
     bool lets_go_by_itself() const override { return false; }
@@ -328,8 +328,8 @@ public:
     {
         if (_on && !_typing.typed_secret()) {
             Affordance one = about(Kind::Action);
-            const std::string name = _typing.typed_name(), text = _typing.typed();
-            one.label = word("label_and_value", {{"label", name.empty() ? word("text") : name}, {"value", text.empty() ? word("not_set") : text}});
+            const std::string text = _typing.typed();
+            one.label = word("label_and_value", {{"label", _typing.typed_called()}, {"value", text.empty() ? word("not_set") : text}});
             to.push_back(std::move(one));
         }
     }
@@ -390,7 +390,7 @@ protected:
         if (_refused) {
             p.frame(box, stop_radius(0), readable(colors.danger.color, ground, 3), tiny ? 1 : 2 * t.stroke());
         }
-        if (_typing.typed_secret()) {
+        if (_typing.typed_hides()) {
             paint_eye(p, eye(), _typing.typed_shown(), look.ink);
         }
         // From the first letter to the last one that are whole
@@ -467,7 +467,7 @@ private:
     Box inside() const
     {
         Box box = line().inset(theme().metrics.tiny ? 3 : theme().px(16), 0);
-        box.w -= _typing.typed_secret() ? eye().w - (theme().metrics.tiny ? 3 : theme().px(8)) : 0;
+        box.w -= _typing.typed_hides() ? eye().w - (theme().metrics.tiny ? 3 : theme().px(8)) : 0;
         return box;
     }
     void moved()
@@ -562,12 +562,13 @@ void LetterField::keep(std::string text)
 // Of a secret others hear whether it is there and why it won't do, and nothing else: not even that a letter came
 void LetterField::replace(std::string text)
 {
-    const bool secret = typed_secret(), empty = _text.empty();
+    const bool secret = typed_secret(), empty = _text.empty(), knew = known();
     const std::string why = secret ? why_not().id : std::string();
-    answered(text != _text);
+    answered(text != _text || !knew);
     keep(std::move(text));
+    has_one();
     invalidate();
-    if (!secret || empty != _text.empty() || why != why_not().id) {
+    if (!secret || !knew || empty != _text.empty() || why != why_not().id) {
         changed();
     } else {
         forgive();
@@ -611,7 +612,7 @@ void LetterField::enter(const std::string &letter)
     const Ref<LetterField> self(this);
     const Busy busy(*this);
     const ByHand hand(*this);
-    int caret = stage()->focused() == this ? stage()->focused_stop() : letters::count(_text);
+    int caret = stage()->focused() == this && !on_none() ? stage()->focused_stop() : letters::count(_text);
     take_key(letter, caret);
     if (self) {
         take_dial(LV_CLAMP(0, caret, letter_places() - 1));
@@ -642,7 +643,7 @@ void LetterField::paste(const std::string &text)
     }
     const Ref<LetterField> self(this);
     const Busy busy(*this);
-    const bool here = stage()->focused() == this;
+    const bool here = stage()->focused() == this && !on_none();
     const int count = letters::count(_text), caret = here ? LV_CLAMP(0, stage()->focused_stop(), count) : count;
     std::string raw = letters::is_text(all) ? letters::insert(_text, caret, all) : all, to = normal(raw);
     if (typed_secret()) {
@@ -678,7 +679,7 @@ bool LetterField::take_typed(const std::string &text)
 {
     const ByHand hand(*this);
     std::string before = _text;
-    const bool fine = set_text(text), other = _text != before;
+    const bool knew = known(), fine = set_text(text), other = _text != before || !knew;
     if (typed_secret()) {
         letters::wipe(before);
     }
@@ -797,6 +798,9 @@ void LetterField::tapped(int x, int y)
         Field::tapped(x, y);
         return;
     }
+    if (tapped_none(x, y)) {
+        return;
+    }
     // On its box, and on which letter
     const Box box = stop_box(LV_MAX(0, letter_on()));
     if (y < box.y - theme().px(8)) {
@@ -832,9 +836,9 @@ void LetterField::tapped(int x, int y)
 
 // --- TextField ----------------------------------------------------------------------------------------------------
 
-static Reason why_not_text(const std::string &text, int most, bool required, const Validate &validate = {})
+static Reason why_not_text(const std::string &text, int most, bool may_be_empty, const Validate &validate = {})
 {
-    if (text.empty() && required) {
+    if (text.empty() && !may_be_empty) {
         return because("required");
     }
     if (!letters::is_text(text)) {
@@ -854,12 +858,13 @@ static Reason why_not_text(const std::string &text, int most, bool required, con
 TextField::TextField(lv_obj_t *parent, TextFieldOptions options)
     : LetterField(parent, options.id, options.label, "text", options.width, options.kind, options.max_length), _options(std::move(options))
 {
-    begin_with(_options.value);
+    begins(_options.value.has_value(), false);
+    begin_with(_options.value.value_or(""));
 }
 
 Reason TextField::why_not(const std::string &text) const
 {
-    return why_not_text(text, _most, required(), _options.validate);
+    return text.empty() && allows_empty().value_or(false) ? no_value() : why_not_text(text, _most, may_be_empty(), _options.validate);
 }
 
 Ref<TextField> text_field(lv_obj_t *parent, TextFieldOptions options)
@@ -872,8 +877,11 @@ Ref<TextField> text_field(lv_obj_t *parent, TextFieldOptions options)
 SecretField::SecretField(lv_obj_t *parent, SecretFieldOptions options)
     : LetterField(parent, options.id, options.label, "password", options.width, options.kind, options.max_length), _options(std::move(options))
 {
-    begin_with(_options.value);
-    letters::wipe(_options.value);
+    begins(_options.value.has_value(), false);
+    if (_options.value) {
+        begin_with(*_options.value);
+        letters::wipe(*_options.value);
+    }
 }
 
 SecretField::~SecretField()
@@ -903,7 +911,7 @@ std::string SecretField::now_words() const
 
 Reason SecretField::why_not(const std::string &text) const
 {
-    return why_not_text(text, _most, required(), _options.validate);
+    return text.empty() && allows_empty().value_or(false) ? no_value() : why_not_text(text, _most, may_be_empty(), _options.validate);
 }
 
 void SecretField::show(bool shows)
@@ -921,12 +929,14 @@ int SecretField::beyond() const
 
 void SecretField::paint_beyond(Painter &p, Box box, uint32_t ground)
 {
-    paint_eye(p, box, _shows, readable(theme().colors().muted, ground));
+    if (known()) {
+        paint_eye(p, box, _shows, readable(theme().colors().muted, ground));
+    }
 }
 
 void SecretField::tapped(int x, int y)
 {
-    if (enabled() && beyond_box().contains(x, y)) {
+    if (enabled() && known() && beyond_box().contains(x, y)) {
         if (take_dial(letter_places())) {
             activate(0);
         }
@@ -938,7 +948,7 @@ void SecretField::tapped(int x, int y)
 void SecretField::describe(std::vector<Affordance> &to) const
 {
     Affordance one = about(Kind::Action);
-    one.label = word("label_and_value", {{"label", one.label.empty() ? word("password") : one.label}, {"value", word(_text.empty() ? "not_set" : "set")}});
+    one.label = word("label_and_value", {{"label", called()}, {"value", word(!known() ? "not_known" : _text.empty() ? "not_set" : "set")}});
     say(one);
     one.now.clear();            // It is as secret as the text
     to.push_back(std::move(one));
@@ -946,7 +956,7 @@ void SecretField::describe(std::vector<Affordance> &to) const
 
 Result SecretField::perform(const std::string &, const Operation &operation)
 {
-    if (operation.op != Op::Invoke || !operation.option.empty()) {
+    if (operation.op != Op::Invoke || !operation.option.empty() || operation.none) {
         return Result::Unsupported;
     }
     stage()->turn_to(this, 0);
@@ -958,18 +968,223 @@ Ref<SecretField> secret_field(lv_obj_t *parent, SecretFieldOptions options)
     return make_field<SecretField>(parent, std::move(options));
 }
 
+// --- UnseenField --------------------------------------------------------------------------------------------------
+
+UnseenField::UnseenField(lv_obj_t *parent, UnseenFieldOptions options)
+    : LetterField(parent, options.id, options.label, "text", options.width, options.kind, options.max_length), _options(std::move(options)), _entered(_options.entered), _mark(_options.mark)
+{
+    begin_with(_options.value);
+    letters::wipe(_options.value);
+    has_one();
+    begun_or_not();
+}
+
+UnseenField::~UnseenField()
+{
+    letters::wipe(_text);
+}
+
+Reason UnseenField::why_not(const std::string &text) const
+{
+    return text.empty() ? no_value() : why_not_text(text, _most, may_be_empty(), _options.validate);
+}
+
+bool UnseenField::set_value(const std::string &text)
+{
+    const bool fine = text.empty() || !why_not(text);       // Nothing typed is always fine: what there is stays
+    if (fine) {
+        replace(text);
+        begun_or_not();
+    }
+    return fine;
+}
+
+void UnseenField::begun_or_not()
+{
+    if (!_text.empty() && !_typing_one) {
+        _began = _from = _mark;
+        _told = false;
+    }
+    _typing_one = !_text.empty();
+    say_another();
+}
+
+// It stands below the box until what is typed here is gone, or has taken its place
+void UnseenField::say_another()
+{
+    const bool another = _typing_one && _began != _mark;
+    if (another != _says_another) {
+        _says_another = another;
+        set_now(another ? word("not_known") : _options.now);        // Any text: now_words() has the words
+    }
+}
+
+std::string UnseenField::now_words() const
+{
+    return reason_words("another_by_now");
+}
+
+void UnseenField::set_entered(std::optional<bool> entered)
+{
+    if (entered != _entered) {
+        _entered = entered;
+        has_one();
+        resize();
+        changed();
+    }
+}
+
+void UnseenField::set_mark(std::string mark)
+{
+    if (mark == _mark) {
+        return;
+    }
+    _mark = std::move(mark);
+    if (_told) {                    // What it was refused for: they know of that one by now
+        _from = _mark;
+        _told = false;
+    }
+    say_another();
+}
+
+void UnseenField::was_taken(std::string mark)
+{
+    _entered = true;
+    replace({});
+    _mark = std::move(mark);
+    begun_or_not();
+}
+
+void UnseenField::clear()
+{
+    if (can_have_none()) {
+        _entered = false;
+        replace({});
+        begun_or_not();
+    }
+}
+
+void UnseenField::edited()
+{
+    begun_or_not();
+    call_secretly(_options.on_change, _text);
+}
+
+// Nothing was typed: then nothing is given, and what is there stays
+void UnseenField::finished()
+{
+    if (!_text.empty()) {
+        tell(_text);
+    }
+}
+
+void UnseenField::tell(const std::string &text)
+{
+    const std::string from = _typing_one ? _from : _mark;
+    _from = _mark;                  // The same press again means the one that is said to be there by now
+    _told = true;
+    _entered = !text.empty();
+    has_one();
+    changed();
+    call(_options.on_done, text, from, !text.empty());
+}
+
+bool UnseenField::take(const std::string &text)
+{
+    if (!text.empty()) {
+        return LetterField::take(text);
+    }
+    if (!may_be_empty()) {
+        return false;
+    }
+    const Ref<UnseenField> self(this);
+    const std::string from = _typing_one ? _from : _mark;
+    const bool typed = !_text.empty();
+    _entered = false;
+    replace({});
+    resize();
+    begun_or_not();
+    if (typed) {
+        call(_options.on_change, std::string());
+    }
+    if (self && !has_answered()) {
+        call(_options.on_done, std::string(), from, false);
+    }
+    return true;
+}
+
+std::string UnseenField::blank() const
+{
+    return _entered == true ? word("entered") : _options.placeholder.empty() ? "_" : _options.placeholder;
+}
+
+std::vector<Field::Piece> UnseenField::pieces(bool open) const
+{
+    std::vector<Piece> all = LetterField::pieces(open);
+    if (_text.empty() && _entered == true && letter_on() < 0) {
+        all[0].faint = false;                   // It isn't empty
+    }
+    return all;
+}
+
+std::string UnseenField::aside_words() const
+{
+    if (const Reason refused = this->refused()) {
+        return refused.words;
+    }
+    const Reason why = why_not();
+    return why ? why.words : on_none() || (is_empty() && allows_empty().value_or(false)) ? word("none") : std::string();
+}
+
+int UnseenField::beyond() const
+{
+    return theme().metrics.tiny ? 13 : theme().px(48);
+}
+
+// Where secret_field has its eye. There is nothing here to look at, and nothing to press
+void UnseenField::paint_beyond(Painter &p, Box box, uint32_t ground)
+{
+    if (_text.empty() && _entered == true) {
+        p.icon(icons::lock, box.cx(), box.cy(), theme().metrics.tiny ? 9 : theme().icon(Size::Small), readable(theme().colors().muted, ground));
+    }
+}
+
+void UnseenField::describe(std::vector<Affordance> &to) const
+{
+    Affordance one = about(Kind::Action);
+    one.label = word("label_and_value", {{"label", called()}, {"value", word(!_entered ? "not_known" : *_entered ? "entered" : "not_set")}});
+    say(one);
+    one.now.clear();
+    to.push_back(std::move(one));
+}
+
+Result UnseenField::perform(const std::string &, const Operation &operation)
+{
+    if (operation.op != Op::Invoke || !operation.option.empty() || operation.none) {
+        return Result::Unsupported;
+    }
+    stage()->turn_to(this, 0);
+    return Result::Done;
+}
+
+Ref<UnseenField> unseen_field(lv_obj_t *parent, UnseenFieldOptions options)
+{
+    return make_field<UnseenField>(parent, std::move(options));
+}
+
 // --- SearchField --------------------------------------------------------------------------------------------------
 
 SearchField::SearchField(lv_obj_t *parent, SearchFieldOptions options)
     : LetterField(parent, options.id, options.label, "search", options.width, KeyLayout::Text, options.max_length), _options(std::move(options))
 {
-    begin_with(_options.value);
+    begins(_options.value.has_value(), false);
+    begin_with(_options.value.value_or(""));
     narrow();
 }
 
 Reason SearchField::why_not(const std::string &text) const
 {
-    return why_not_text(text, _most, required());
+    return why_not_text(text, _most, may_be_empty());
 }
 
 void SearchField::narrow()
@@ -1036,7 +1251,8 @@ CodeField::CodeField(lv_obj_t *parent, CodeFieldOptions options) : Field(parent,
 {
     _options.digits = LV_CLAMP(1, _options.digits, 12);
     _boxes.assign(static_cast<size_t>(_options.digits), ' ');
-    hold_value(_options.value);
+    hold_value(_options.value.value_or(""));
+    begins(_options.value.has_value(), false);
 }
 
 std::string CodeField::entered() const
@@ -1050,12 +1266,13 @@ void CodeField::hold_value(const std::string &text)
 {
     std::string boxes = _options.letters ? letters::upper(text) : text;
     std::replace(boxes.begin(), boxes.end(), '-', ' ');
-    if (static_cast<int>(boxes.size()) > stops() || boxes.find_first_not_of(wheel() + ' ') != std::string::npos || text.find(' ') != std::string::npos) {
+    if (static_cast<int>(boxes.size()) > parts() || boxes.find_first_not_of(wheel() + ' ') != std::string::npos || text.find(' ') != std::string::npos) {
         return;
     }
-    boxes.resize(static_cast<size_t>(stops()), ' ');
-    if (boxes != _boxes) {              // The same again leaves what was said about it
+    boxes.resize(static_cast<size_t>(parts()), ' ');
+    if (boxes != _boxes || !known()) {      // The same again leaves what was said about it
         _boxes = boxes;
+        has_one();
         answered(true);
         _why.clear();
         invalidate();
@@ -1063,22 +1280,22 @@ void CodeField::hold_value(const std::string &text)
     }
 }
 
-Reason CodeField::why_not() const
+Reason CodeField::why_it_wont() const
 {
     if (!_why.empty()) {
         return {"not_right", _why};
     }
     const bool empty = _boxes.find_first_not_of(' ') == std::string::npos;
-    return is_full() || (empty && !required()) ? Reason{} : because(empty ? "required" : "incomplete");
+    return is_full() || (empty && may_be_empty()) ? Reason{} : because(empty ? "required" : "incomplete");
 }
 
 Reason CodeField::why_not(const std::string &text) const
 {
     const std::string code = _options.letters ? letters::upper(text) : text;
-    if (code.find_first_not_of(wheel()) != std::string::npos || static_cast<int>(code.size()) > stops()) {
+    if (code.find_first_not_of(wheel()) != std::string::npos || static_cast<int>(code.size()) > parts()) {
         return because("not_a_code");
     }
-    return code.empty() ? (required() ? because("required") : Reason{}) : static_cast<int>(code.size()) < stops() ? because("incomplete") : Reason{};
+    return code.empty() ? no_value() : static_cast<int>(code.size()) < parts() ? because("incomplete") : Reason{};
 }
 
 bool CodeField::set_value(const std::string &text)
@@ -1087,8 +1304,9 @@ bool CodeField::set_value(const std::string &text)
     if (!code.empty() && why_not(text)) {
         return false;
     }
-    const std::string before = std::exchange(_boxes, code.empty() ? std::string(static_cast<size_t>(stops()), ' ') : code);
-    answered(_boxes != before);
+    const std::string before = std::exchange(_boxes, code.empty() ? std::string(static_cast<size_t>(parts()), ' ') : code);
+    answered(_boxes != before || !known());
+    has_one();
     _why.clear();
     invalidate();
     changed();
@@ -1105,7 +1323,21 @@ bool CodeField::take(const std::string &text)
 {
     const Ref<CodeField> self(this);
     ask_again();
-    if (text.empty() || !take_typed(text)) {
+    if (text.empty()) {                         // None, and only where that was said to be a value
+        if (!allows_empty().value_or(false) || !may_be_empty()) {
+            return false;
+        }
+        const bool other = !known() || !is_empty();
+        set_value({});
+        if (other) {
+            call(_options.on_change, std::string(), true);
+        }
+        if (self && !has_answered()) {
+            call(_options.on_done, std::string());
+        }
+        return true;
+    }
+    if (!take_typed(text)) {
         return false;
     }
     if (self && !has_answered()) {
@@ -1117,10 +1349,11 @@ bool CodeField::take(const std::string &text)
 bool CodeField::take_typed(const std::string &text)
 {
     const std::string before = _boxes;
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_boxes != before) {
+    if (_boxes != before || !knew) {
         call(_options.on_change, entered(), is_full());
     }
     return true;
@@ -1140,6 +1373,7 @@ bool CodeField::put(int part, char letter)
         return false;
     }
     box = letter;
+    has_one();
     ask_again();
     _why.clear();
     invalidate();
@@ -1169,7 +1403,7 @@ bool CodeField::next_part()
 {
     Field::next_part();
     const int now = dialed();
-    if (now + 1 < stops()) {
+    if (now + 1 < (known() ? parts() : 1)) {
         go_to(now + 1);
         return true;
     }
@@ -1195,16 +1429,16 @@ std::string CodeField::typed() const
 std::vector<Field::Piece> CodeField::pieces(bool) const
 {
     std::vector<Piece> all;
-    for (int i = 0; i < stops(); i++) {
+    for (int i = 0; i < parts(); i++) {
         const std::string text = _boxes.substr(static_cast<size_t>(i), 1);
-        all.push_back({text == " " ? "" : text, i, 1, 1, _options.letters, false, stops() <= 6 ? 15 : 8});
+        all.push_back({text == " " ? "" : text, i, 1, 1, _options.letters, false, parts() <= 6 ? 15 : 8});
     }
     return all;
 }
 
 void CodeField::take_key(const std::string &key, int &caret)
 {
-    caret = LV_CLAMP(0, caret, stops());
+    caret = LV_CLAMP(0, caret, parts());
     std::string letter = _options.letters ? letters::upper(key) : key;
     if (key == "delete") {
         if (caret == 0) {
@@ -1212,7 +1446,7 @@ void CodeField::take_key(const std::string &key, int &caret)
         }
         caret--;
         letter = " ";
-    } else if (caret >= stops() || letter.size() != 1 || wheel().find(letter) == std::string::npos) {
+    } else if (caret >= parts() || letter.size() != 1 || wheel().find(letter) == std::string::npos) {
         return;
     }
     const int at = caret;
@@ -1226,7 +1460,10 @@ void CodeField::tapped(int x, int y)
         Field::tapped(x, y);
         return;
     }
-    for (int i = 0; i < stops() && !_sheet; i++) {
+    if (tapped_none(x, y)) {
+        return;
+    }
+    for (int i = 0; i < parts() && !_sheet; i++) {
         if (stop_box(i).contains(x, y)) {       // At the first empty one, unless one that is full was meant
             const int empty = static_cast<int>(_boxes.find(' '));
             if (take_dial(0)) {
@@ -1250,12 +1487,16 @@ HexField::HexField(lv_obj_t *parent, HexFieldOptions options) : Field(parent, op
     _options.bytes = LV_CLAMP(1, _options.bytes, 32);
     _options.group = LV_MAX(1, _options.group);
     _bytes.assign(static_cast<size_t>(_options.bytes), 0);
-    set_value(_options.value);
+    set_value(_options.value.value_or(""));
+    begins(_options.value.has_value(), _options.value == "");
 }
 
 Reason HexField::why_not(const std::string &text) const
 {
     octets::Bytes bytes;
+    if (text.empty()) {
+        return no_value();
+    }
     if (octets::parse(text, _options.bytes, bytes)) {
         return {};
     }
@@ -1272,9 +1513,13 @@ Reason HexField::why_not(const std::string &text) const
 
 bool HexField::set_value(const std::string &text)
 {
+    if (says_none(text)) {
+        return true;
+    }
     if (!octets::parse(text, _options.bytes, _bytes)) {
         return false;
     }
+    has_one();
     invalidate();
     changed();
     return true;
@@ -1282,11 +1527,12 @@ bool HexField::set_value(const std::string &text)
 
 bool HexField::take(const std::string &text)
 {
-    const octets::Bytes before = _bytes;
+    const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_bytes != before) {
+    if (value() != before || !knew) {
         call(_options.on_change, value());
     }
     return true;
@@ -1297,8 +1543,9 @@ void HexField::change(int part, int steps, int place)
     uint8_t &byte = _bytes[static_cast<size_t>(part)];
     const int high = byte >> 4, low = byte & 15;
     const int to = place < 0 ? turned_by(byte, steps, 256) : place == 0 ? turned_by(high, steps, 16) << 4 | low : high << 4 | turned_by(low, steps, 16);
-    if (to != byte) {
+    if (to != byte || !has_value()) {
         byte = static_cast<uint8_t>(to);
+        has_one();
         invalidate();
         changed();
         call(_options.on_change, value());
@@ -1326,7 +1573,7 @@ std::vector<Field::Piece> HexField::pieces(bool) const
         if (i && _options.separator && i % _options.group == 0) {
             all.push_back({std::string(1, _options.separator), i, 0});
         }
-        all.push_back({octets::text({_bytes[static_cast<size_t>(i)]}), i, 1, 2, true, false, !close ? -1 : on < 0 ? 5 : i == on ? 13 : 3});
+        all.push_back({has_value() ? octets::text({_bytes[static_cast<size_t>(i)]}) : "--", i, 1, 2, true, false, !close ? -1 : on < 0 ? 5 : i == on ? 13 : 3});
     }
     return all;
 }
@@ -1376,11 +1623,14 @@ void HexField::tapped(int x, int y)
         Field::tapped(x, y);
         return;
     }
-    for (int i = 0; i < stops() && !_sheet; i++) {
+    if (tapped_none(x, y)) {
+        return;
+    }
+    for (int i = 0; i < parts() && !_sheet; i++) {
         if (stop_box(i).contains(x, y)) {
             if (take_dial(i)) {
-                _draft = octets::text(_bytes);
-                _sheet = open_keyboard(*this, *this, KeyLayout::Hex, 2 * i);
+                _draft = has_value() ? octets::text(_bytes) : std::string();
+                _sheet = open_keyboard(*this, *this, KeyLayout::Hex, has_value() ? 2 * i : 0);
             }
             return;
         }

@@ -1,4 +1,5 @@
 #include "../when.hpp"
+#include "../letters.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,9 +11,15 @@ namespace arx {
 DaysField::DaysField(lv_obj_t *parent, std::string id, std::string label, const char *what, int width, int count, About about)
     : Field(parent, std::move(id), std::move(label), what, width), _about(std::move(about)), _count(count)
 {
+    begin_again();
+}
+
+void DaysField::begin_again()
+{
     Date first, last;
     const bool from = dates::parse(_about.first, _about.order, first), until = dates::parse(_about.last, _about.order, last);
     for (dates::Setting &day : _days) {         // Turning a year goes through those that can be right, if both ends are known
+        day = {};
         day.set({});
         if (from && until && first.year <= last.year) {
             day.first_year = first.year;
@@ -20,13 +27,17 @@ DaysField::DaysField(lv_obj_t *parent, std::string id, std::string label, const 
             day.set({first.year, 1, 1});
         }
     }
-    _empty = _about.allow_empty;
 }
 
-// One that is given `required` may be empty, too: then it says so
-static bool may_be_empty(bool allow, bool required)
+// What isn't a date is as nothing there
+void DaysField::start_with(const std::optional<std::string> &value)
 {
-    return allow || required;
+    std::array<Date, 2> days;
+    const bool is = parse(value.value_or(""), days);
+    begins(value.has_value(), !is);
+    if (is) {
+        put(days);
+    }
 }
 
 bool DaysField::parse(const std::string &text, std::array<Date, 2> &to) const
@@ -65,11 +76,8 @@ static Reason reason_of(const char *id)
     return id ? because(id) : Reason{};
 }
 
-Reason DaysField::why_not() const
+Reason DaysField::why_it_wont() const
 {
-    if (_empty) {
-        return required() || !_about.allow_empty ? because("required") : Reason{};
-    }
     return reason_of(problem({_days[0].is, _days[1].is}));
 }
 
@@ -77,19 +85,19 @@ Reason DaysField::why_not(const std::string &text) const
 {
     std::array<Date, 2> days;
     if (text.empty()) {
-        return required() || !_about.allow_empty ? because("required") : Reason{};
+        return no_value();
     }
     return reason_of(parse(text, days) ? problem(days) : _count == 1 ? "not_a_date" : "not_a_range");
 }
 
-void DaysField::put(const std::array<Date, 2> &days, bool empty)
+void DaysField::put(const std::array<Date, 2> &days)
 {
-    for (size_t i = 0; i < days.size() && !empty; i++) {
-        if (_empty || !(days[i] == _days[i].is)) {       // An app that says what it was told changes nothing: the 31st that was wanted still is
+    for (size_t i = 0; i < days.size(); i++) {
+        if (!has_value() || !(days[i] == _days[i].is)) {       // An app that says what it was told changes nothing: the 31st that was wanted still is
             _days[i].set(days[i]);
         }
     }
-    _empty = empty;
+    has_one();
     invalidate();
     changed();
 }
@@ -97,33 +105,39 @@ void DaysField::put(const std::array<Date, 2> &days, bool empty)
 bool DaysField::set_value(const std::string &text)
 {
     std::array<Date, 2> days;
-    if (why_not(text) || (!text.empty() && !parse(text, days))) {
+    if (says_none(text)) {
+        return true;
+    }
+    if (why_not(text) || !parse(text, days)) {
         return false;
     }
-    put(days, text.empty());
+    put(days);
     return true;
 }
 
 void DaysField::hold_value(const std::string &text)
 {
     std::array<Date, 2> days;
-    if (text.empty() ? may_be_empty(_about.allow_empty, required()) : parse(text, days)) {
-        put(days, text.empty());
+    if (text.empty()) {
+        clear();
+    } else if (parse(text, days)) {
+        put(days);
     }
 }
 
 std::string DaysField::text() const
 {
-    return _empty ? std::string() : dates::text(day(0)) + (_count > 1 ? "/" + dates::text(day(1)) : "");
+    return !has_value() ? std::string() : dates::text(day(0)) + (_count > 1 ? "/" + dates::text(day(1)) : "");
 }
 
 bool DaysField::take(const std::string &text)
 {
     const std::string before = this->text();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (this->text() != before) {
+    if (this->text() != before || !knew) {
         tell();
     }
     return true;
@@ -132,11 +146,11 @@ bool DaysField::take(const std::string &text)
 void DaysField::begin_with_today()
 {
     Date today;
-    if (_empty && dates::parse(_about.today, _about.order, today)) {
+    if (!has_value() && dates::parse(_about.today, _about.order, today)) {
         _days[0].set(today);
         _days[1].set(today);
     }
-    _empty = false;
+    has_one();
 }
 
 void DaysField::change(int part, int steps, int)
@@ -172,7 +186,7 @@ Field::Typed DaysField::enter_part(int part, const std::string &run)
 
 void DaysField::empty_part(int part)
 {
-    if (what(part) != 'y' && !_empty) {
+    if (what(part) != 'y' && has_value()) {
         change(part, 1 - _days[static_cast<size_t>(part / 3)].value(what(part)), -1);
     }
 }
@@ -180,7 +194,7 @@ void DaysField::empty_part(int part)
 std::vector<Field::Piece> DaysField::pieces(bool open) const
 {
     std::vector<Piece> all;
-    for (int part = 0; part < stops(); part++) {
+    for (int part = 0; part < parts(); part++) {
         const bool year = what(part) == 'y';
         if (part) {
             all.push_back({part % 3 ? std::string(1, dates::separator_of(_about.order)) : "-", part, 0});
@@ -189,7 +203,7 @@ std::vector<Field::Piece> DaysField::pieces(bool open) const
         const std::string number = std::to_string(_days[static_cast<size_t>(part / 3)].value(what(part)));
         const size_t digits = year ? 4 : 2;
         const bool typing = open && part == dialed() && !run().empty();         // Which may not be a year yet
-        std::string text = typing ? run() : _empty ? std::string(digits, '-') : std::string(digits - std::min(digits, number.size()), '0') + number;
+        std::string text = typing ? run() : !has_value() ? std::string(digits, '-') : std::string(digits - std::min(digits, number.size()), '0') + number;
         all.push_back({std::move(text), part, 1, static_cast<int>(digits)});
     }
     return all;
@@ -216,15 +230,15 @@ std::string DaysField::part_name(int part, const std::string &) const
 // --- DateField ----------------------------------------------------------------------------------------------------
 
 DateField::DateField(lv_obj_t *parent, DateFieldOptions options)
-    : DaysField(parent, options.id, options.label, "date", options.width, 1, {options.order, options.first, options.last, options.today, options.allow_empty || options.required}), _options(std::move(options))
+    : DaysField(parent, options.id, options.label, "date", options.width, 1, {options.order, options.first, options.last, options.today}), _options(std::move(options))
 {
-    hold_value(_options.value);
+    start_with(_options.value);
 }
 
 std::string DateField::note() const
 {
     static const char *const days[] = {"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"};
-    if (is_empty()) {
+    if (!has_value()) {
         return {};
     }
     const std::string weekday = word(days[weekday_of(day(0))]);
@@ -239,19 +253,19 @@ Ref<DateField> date_field(lv_obj_t *parent, DateFieldOptions options)
 // --- DateRange ----------------------------------------------------------------------------------------------------
 
 DateRange::DateRange(lv_obj_t *parent, DateRangeOptions options)
-    : DaysField(parent, options.id, options.label, "dates", options.width, 2, {options.order, options.first, options.last, options.today, options.allow_empty || options.required}), _options(std::move(options))
+    : DaysField(parent, options.id, options.label, "dates", options.width, 2, {options.order, options.first, options.last, options.today}), _options(std::move(options))
 {
-    hold_value(_options.value);
+    start_with(_options.value);
 }
 
 int DateRange::days() const
 {
-    return is_empty() ? 0 : LV_MAX(0, dates::days_between(day(0), day(1)) + 1);
+    return !has_value() ? 0 : LV_MAX(0, dates::days_between(day(0), day(1)) + 1);
 }
 
 std::string DateRange::note() const
 {
-    return is_empty() ? std::string() : word("days_long", {{"n", std::to_string(days())}});
+    return !has_value() ? std::string() : word("days_long", {{"n", std::to_string(days())}});
 }
 
 Ref<DateRange> date_range(lv_obj_t *parent, DateRangeOptions options)
@@ -263,7 +277,8 @@ Ref<DateRange> date_range(lv_obj_t *parent, DateRangeOptions options)
 
 DurationField::DurationField(lv_obj_t *parent, DurationFieldOptions options) : Field(parent, options.id, options.label, "duration", options.width), _options(std::move(options))
 {
-    hold_value(std::to_string(_options.value));
+    hold_value(_options.value.text());
+    begins(_options.value.known(), _options.value.is_empty());
 }
 
 Reason DurationField::problem(int seconds) const
@@ -291,35 +306,41 @@ static bool parse_length(const std::string &text, const DurationFieldOptions &op
 Reason DurationField::why_not(const std::string &text) const
 {
     int seconds = 0;
-    return parse_length(text, _options, seconds) ? problem(seconds) : because("not_a_duration");
+    return text.empty() ? no_value() : parse_length(text, _options, seconds) ? problem(seconds) : because("not_a_duration");
 }
 
 void DurationField::hold_value(const std::string &text)
 {
-    if (parse_length(text, _options, _seconds)) {
+    if (text.empty()) {
+        clear();
+    } else if (parse_length(text, _options, _seconds)) {
+        has_one();
         invalidate();
         changed();
     }
 }
 
-bool DurationField::set_value(int seconds)
+bool DurationField::set_value(FieldNumber seconds)
 {
-    if (seconds < 0 || why_not(std::to_string(seconds))) {
+    if (!seconds.is_number()) {
+        return seconds.known() ? says_none({}) : (set_unknown(), true);
+    }
+    if (seconds < 0 || why_not(seconds.text())) {
         return false;
     }
-    hold_value(std::to_string(seconds));
+    hold_value(seconds.text());
     return true;
 }
 
 bool DurationField::take(const std::string &text)
 {
-    const int before = _seconds;
+    const FieldNumber before = value();
     if (why_not(text)) {
         return false;
     }
     hold_value(text);
-    if (_seconds != before) {
-        call(_options.on_change, _seconds, is_valid());
+    if (!value().is(before)) {
+        call(_options.on_change, value(), is_valid());
     }
     return true;
 }
@@ -340,11 +361,12 @@ int DurationField::of(int part) const
 void DurationField::put(int part, int to)
 {
     static const int each[] = {86400, 3600, 60, 1};
-    if (const int by = (to - of(part)) * each[which(part)]) {
+    if (const int by = (to - of(part)) * each[which(part)]; by || !has_value()) {
         _seconds += by;
+        has_one();
         invalidate();
         changed();
-        call(_options.on_change, _seconds, is_valid());
+        call(_options.on_change, value(), is_valid());
     }
 }
 
@@ -366,12 +388,12 @@ Field::Typed DurationField::enter_part(int part, const std::string &run)
 std::vector<Field::Piece> DurationField::pieces(bool) const
 {
     std::vector<Piece> all;
-    for (int part = 0; part < stops(); part++) {
+    for (int part = 0; part < parts(); part++) {
         if (part) {
             all.push_back({":", part, 0});
         }
         const int value = of(part);
-        all.push_back({(value < 10 ? "0" : "") + std::to_string(value), part, 1, 2});
+        all.push_back({!has_value() ? "--" : (value < 10 ? "0" : "") + std::to_string(value), part, 1, 2});
     }
     return all;
 }
@@ -401,6 +423,248 @@ std::string DurationField::part_name(int part, const std::string &) const
 Ref<DurationField> duration_field(lv_obj_t *parent, DurationFieldOptions options)
 {
     return make_field<DurationField>(parent, std::move(options));
+}
+
+// --- TimeField ----------------------------------------------------------------------------------------------------
+
+TimeField::TimeField(lv_obj_t *parent, TimeFieldOptions options) : Field(parent, options.id, options.label, "time", options.width), _options(std::move(options))
+{
+    begin_again();
+    clocks::Time time;
+    const bool is = parse(_options.value.value_or(""), time) && (time.second >= 0 || _options.step >= 60);
+    _time = is ? time : _time;
+    begins(_options.value.has_value(), !is);
+}
+
+void TimeField::begin_again()
+{
+    clocks::Time first;
+    _time = clocks::parse(_options.first, first) ? first : clocks::Time{};
+    _time.second = _options.step >= 60 ? -1 : LV_MAX(0, _time.second);
+}
+
+// With twelve also "6:45 PM", in the kit's words or in those letters
+bool TimeField::parse(const std::string &text, clocks::Time &to) const
+{
+    if (clocks::parse(text, to)) {
+        return true;
+    }
+    for (int half = 0; half < 2 && _options.twelve; half++) {
+        for (const std::string &word : {arx::word(half ? "pm" : "am"), std::string(half ? "pm" : "am")}) {
+            if (text.size() <= word.size() || letters::upper(text.substr(text.size() - word.size())) != letters::upper(word)) {
+                continue;
+            }
+            clocks::Time time;
+            if (clocks::parse(without_spaces(text.substr(0, text.size() - word.size())), time) && time.hour >= 1 && time.hour <= 12) {
+                time.hour = time.hour % 12 + 12 * half;
+                to = time;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static std::string time_text(const clocks::Time &time)
+{
+    const auto two = [](int number) { return (number < 10 ? "0" : "") + std::to_string(number); };
+    return two(time.hour) + ":" + two(time.minute) + (time.second < 0 ? "" : ":" + two(time.second));
+}
+
+std::string TimeField::value() const
+{
+    return has_value() ? time_text(_time) : std::string();
+}
+
+static int seconds_in(const clocks::Time &time)
+{
+    return time.hour * 3600 + time.minute * 60 + LV_MAX(0, time.second);
+}
+
+Reason TimeField::problem(const clocks::Time &time) const
+{
+    clocks::Time first, last;
+    if (clocks::parse(_options.first, first) && seconds_in(time) < seconds_in(first)) {
+        return because("too_early");
+    }
+    return clocks::parse(_options.last, last) && seconds_in(time) > seconds_in(last) ? because("too_late") : Reason{};
+}
+
+Reason TimeField::why_not(const std::string &text) const
+{
+    clocks::Time time;
+    if (text.empty()) {
+        return no_value();
+    }
+    return !parse(text, time) || (time.second >= 0) != has_seconds() ? because("not_a_time") : problem(time);
+}
+
+bool TimeField::set_value(const std::string &text)
+{
+    if (says_none(text)) {
+        return true;
+    }
+    if (why_not(text)) {
+        return false;
+    }
+    hold_value(text);
+    return true;
+}
+
+// Seconds that a value has are shown and given back, whatever the step. One without them isn't a time where they are asked for: nobody said that it is on the minute
+void TimeField::hold_value(const std::string &text)
+{
+    clocks::Time time;
+    if (text.empty()) {
+        clear();
+    } else if (parse(text, time) && (time.second >= 0 || _options.step >= 60)) {
+        const bool other = (time.second >= 0) != has_seconds();
+        _time = time;
+        has_one();
+        other ? resize() : invalidate();
+        changed();
+    }
+}
+
+bool TimeField::take(const std::string &text)
+{
+    const std::string before = value();
+    const bool knew = known();
+    if (!set_value(text)) {
+        return false;
+    }
+    if (value() != before || !knew) {
+        call(_options.on_change, value(), is_valid());
+    }
+    return true;
+}
+
+void TimeField::put(const clocks::Time &time)
+{
+    if (!(time == _time) || !has_value()) {
+        _time = time;
+        has_one();
+        invalidate();
+        changed();
+        call(_options.on_change, value(), is_valid());
+    }
+}
+
+void TimeField::change(int part, int steps, int)
+{
+    clocks::Time to = _time;
+    switch (which(part)) {
+    case Hour: to.hour = turned_by(to.hour, steps, 24); break;
+    case Minute: to.minute = turned_by(to.minute, steps, 60); break;
+    case Second: to.second = turned_by(to.second, steps, 60); break;
+    default: to.hour = turned_by(to.hour, steps % 2 * 12, 24); break;
+    }
+    put(to);
+}
+
+Field::Typed TimeField::enter_part(int part, const std::string &run)
+{
+    const int one = which(part);
+    if (one == Half || run.empty() || run.size() > 2 || run.find_first_not_of("0123456789") != std::string::npos) {
+        return Typed::Refused;
+    }
+    const bool of_twelve = one == Hour && _options.twelve;
+    const int typed = std::stoi(run), most = one != Hour ? 59 : of_twelve ? 12 : 23;
+    if (typed > most || (of_twelve && typed == 0 && run.size() == 2)) {
+        return Typed::Refused;
+    }
+    if (of_twelve && typed == 0) {
+        return Typed::More;                     // 0 and then a digit
+    }
+    clocks::Time to = _time;
+    (one == Hour ? to.hour : one == Minute ? to.minute : to.second) = of_twelve ? typed % 12 + (to.hour >= 12 ? 12 : 0) : typed;
+    put(to);
+    return run.size() == 2 || typed * 10 > most ? Typed::Full : Typed::More;
+}
+
+// An A or a P says which half of the day, wherever the dial is
+void TimeField::enter_letter(const std::string &letter)
+{
+    const std::string big = letters::upper(letter);
+    const auto begins_word = [&](const char *id) { return letters::upper(word(id)).compare(0, big.size(), big) == 0; };
+    const bool same = letters::upper(word("am")).compare(0, big.size(), letters::upper(word("pm")), 0, big.size()) == 0;
+    const bool am = big == "A" || (!same && begins_word("am")), pm = big == "P" || (!same && begins_word("pm"));
+    if (!_options.twelve || big.empty() || (big[0] >= '0' && big[0] <= '9') || am == pm) {
+        Field::enter_letter(letter);
+        return;
+    }
+    const Ref<Field> self(this);
+    clocks::Time to = _time;
+    to.hour = to.hour % 12 + (pm ? 12 : 0);
+    put(to);
+    if (self) {
+        go_to(parts() - 1);
+    }
+}
+
+// Zero, or twelve where there is no zero. Which half of the day it is stays
+void TimeField::empty_part(int part)
+{
+    clocks::Time to = _time;
+    switch (which(part)) {
+    case Hour: to.hour = _options.twelve && to.hour >= 12 ? 12 : 0; break;
+    case Minute: to.minute = 0; break;
+    case Second: to.second = 0; break;
+    default: return;
+    }
+    put(to);
+}
+
+std::vector<Field::Piece> TimeField::pieces(bool) const
+{
+    std::vector<Piece> all;
+    const bool there = has_value();
+    for (int part = 0; part < parts(); part++) {
+        const int one = which(part);
+        if (one == Half) {
+            all.push_back({there ? word(_time.hour < 12 ? "am" : "pm") : "--", part, 1});
+            all.back().pad = 8;
+            continue;
+        }
+        if (part) {
+            all.push_back({":", part, 0});
+        }
+        const int number = one == Hour ? (_options.twelve ? clocks::hour_of_twelve(_time.hour) : _time.hour) : one == Minute ? _time.minute : _time.second;
+        all.push_back({!there ? "--" : (number < 10 && !(one == Hour && _options.twelve) ? "0" : "") + std::to_string(number), part, 1, 2});
+    }
+    return all;
+}
+
+std::string TimeField::note() const
+{
+    static const char *const all[] = {"hours", "minutes", "seconds"};
+    return focused_stop() < 0 || which(dialed()) == Half ? std::string() : word(all[which(dialed())]);
+}
+
+// The hours of all of the day, also with twelve: which half it is follows from that
+bool TimeField::number_of(int part, Affordance &to) const
+{
+    static const char *const all[] = {"-hour", "-minute", "-second"};
+    const int one = which(part);
+    if (one == Half) {
+        return false;
+    }
+    to.value = static_cast<float>(one == Hour ? _time.hour : one == Minute ? _time.minute : _time.second);
+    to.min = 0;
+    to.max = one == Hour ? 23 : 59;
+    to.unit = all[one];
+    return true;
+}
+
+std::string TimeField::part_name(int part, const std::string &) const
+{
+    static const char *const all[] = {"part_hours", "part_minutes", "part_seconds"};
+    return word(all[which(part)]);
+}
+
+Ref<TimeField> time_field(lv_obj_t *parent, TimeFieldOptions options)
+{
+    return make_field<TimeField>(parent, std::move(options));
 }
 
 // --- Counting -----------------------------------------------------------------------------------------------------

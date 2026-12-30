@@ -155,6 +155,18 @@ std::optional<ShownAs> shown_as_of(const cJSON *item)
 constexpr size_t MOST_MARKS = 16;
 
 // False without a range to show it in. For a Value, a Range or a Dial
+std::optional<OtherUnit> other_unit_of(const cJSON *from)
+{
+    const cJSON *raw = cJSON_GetObjectItemCaseSensitive(from, "other_unit");
+    const double decimals = number_of(raw, "decimals", -1);
+    OtherUnit other{text_of(raw, "unit"), number_of(raw, "times", 0), number_of(raw, "plus", 0), 0};
+    if (other.unit.empty() || other.times == 0 || decimals < 0 || decimals > 4 || decimals != std::floor(decimals)) {
+        return std::nullopt;
+    }
+    other.decimals = static_cast<int>(decimals);
+    return other;
+}
+
 template <typename T> bool read_range(const cJSON *from, T &v)
 {
     v.min = number_of(from, "min", 0);
@@ -171,22 +183,26 @@ template <typename T> bool read_range(const cJSON *from, T &v)
             v.marks.push_back(mark->valuedouble);
         }
     }
+    v.other_unit = other_unit_of(from);
+    // No board counts so far, and a value never leaves its ends
+    if (v.other_unit && !(std::max(std::fabs(v.min * v.other_unit->times), std::fabs(v.max * v.other_unit->times)) + std::fabs(v.other_unit->plus) < 2e9)) {
+        v.other_unit.reset();
+    }
     return true;
 }
 
-std::optional<Range> range_of(const cJSON *entry)
+// Into its place: a board's stack has no room for copies
+void range_into(std::optional<Range> &range, const cJSON *entry)
 {
     const cJSON *from = cJSON_GetObjectItemCaseSensitive(entry, "range");
-    Range r;
-    if (!cJSON_IsObject(from) || !read_range(from, r)) {
-        return std::nullopt;
+    if (!cJSON_IsObject(from) || !read_range(from, range.emplace())) {
+        return range.reset();
     }
-    r.affordance = text_of(from, "affordance");
-    r.subject = text_of(from, "subject");
-    r.unit = text_of(from, "unit");
-    r.says = text_of(from, "says");
-    r.assumed = bool_of(from, "assumed");
-    return r;
+    range->affordance = text_of(from, "affordance");
+    range->subject = text_of(from, "subject");
+    range->unit = text_of(from, "unit");
+    range->says = text_of(from, "says");
+    range->assumed = bool_of(from, "assumed");
 }
 
 constexpr size_t MOST_OPTIONS = 32;
@@ -217,7 +233,7 @@ std::vector<PanelEntry> entries_of(const cJSON *scene, const char *part = "entri
         e.read_first = bool_of(entry, "read_first");
         e.assumed = bool_of(entry, "assumed");
         e.says = text_of(entry, "says");
-        e.range = range_of(entry);
+        range_into(e.range, entry);
         e.shown_as = shown_as_of(entry);
         e.together = text_of(entry, "together");
         e.part = text_of(entry, "part");
@@ -732,6 +748,9 @@ static void add_offer(cJSON *list, const Offer &o)
         if (!o.unit.empty()) {
             cJSON_AddStringToObject(state, "unit", o.unit.c_str());
         }
+        if (!o.measures.empty()) {
+            cJSON_AddStringToObject(state, "measures", o.measures.c_str());
+        }
     } else if (o.kind == Offer::Kind::Choice) {
         cJSON *options = cJSON_AddArrayToObject(state, "options");
         for (const Offer::Option &option : o.options) {
@@ -835,6 +854,9 @@ std::string page_payload(const std::vector<Reading> &readings, const std::vector
         }
         if (!r.unit.empty()) {
             cJSON_AddStringToObject(state, "unit", r.unit.c_str());
+        }
+        if (!r.measures.empty()) {
+            cJSON_AddStringToObject(state, "measures", r.measures.c_str());
         }
     }
     for (const Offer &o : offers) {

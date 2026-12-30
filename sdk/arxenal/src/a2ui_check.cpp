@@ -286,7 +286,7 @@ void Checker::value(const JsonValue &value, const Property &property, const std:
         break;
     case Type::Number:
     case Type::Whole:
-        if (!value.is(Is::Number) && !dynamic(value, path)) {
+        if (!value.is(Is::Number) && !(property.is(CAN_BE_NONE) && value.is(Is::Text) && value.text.empty()) && !dynamic(value, path)) {
             bad(path, what::NUMBER);
         }
         break;

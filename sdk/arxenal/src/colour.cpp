@@ -12,7 +12,8 @@ namespace arx {
 
 ColorField::ColorField(lv_obj_t *parent, ColorFieldOptions options) : Field(parent, options.id, options.label, "color", options.width), _options(std::move(options))
 {
-    set_value(_options.value);
+    set_value(_options.value.value_or(""));
+    begins(_options.value.has_value(), _options.value == "");
 }
 
 Reason why_not_color(const std::string &text, bool alpha)
@@ -24,12 +25,16 @@ Reason why_not_color(const std::string &text, bool alpha)
 
 bool ColorField::set_value(const std::string &text)
 {
+    if (says_none(text)) {
+        return true;
+    }
     uint32_t rgba = 0;
     colour::Form form = colour::Form::Rgb;
     if (!colour::parse(text, rgba, &form) || (colour::has_alpha(form) && !_options.alpha)) {
         return false;
     }
     _rgba = rgba;
+    has_one();
     invalidate();
     changed();
     return true;
@@ -37,12 +42,13 @@ bool ColorField::set_value(const std::string &text)
 
 bool ColorField::take(const std::string &text)
 {
-    const uint32_t before = _rgba;
+    const std::string before = value();
+    const bool knew = known();
     if (!set_value(text)) {
         return false;
     }
-    if (_rgba != before) {
-        call(_options.on_change, value(), _rgba);
+    if (value() != before || !knew) {
+        call(_options.on_change, value(), rgba());
     }
     return true;
 }
@@ -51,8 +57,9 @@ void ColorField::change(int part, int steps, int)
 {
     const int shift = 28 - 4 * part, digit = static_cast<int>(_rgba >> shift & 15);
     const uint32_t to = (_rgba & ~(15u << shift)) | static_cast<uint32_t>(turned_by(digit, steps, 16)) << shift;
-    if (to != _rgba) {
+    if (to != _rgba || !has_value()) {
         _rgba = to;
+        has_one();
         invalidate();
         changed();
         call(_options.on_change, value(), _rgba);
@@ -61,7 +68,7 @@ void ColorField::change(int part, int steps, int)
 
 Field::Typed ColorField::enter_part(int part, const std::string &run)
 {
-    std::string text = value();
+    std::string text = as_text();
     if (!octets::is_digit(run.back())) {
         return Typed::Refused;
     }
@@ -73,9 +80,9 @@ Field::Typed ColorField::enter_part(int part, const std::string &run)
 std::vector<Field::Piece> ColorField::pieces(bool) const
 {
     std::vector<Piece> all = {{"#", 0, 0}};
-    const std::string text = value();
+    const std::string text = has_value() ? as_text() : std::string(9, '-');
     const int on = focused_stop() >= 0 ? dialed() : -1;
-    for (int i = 0; i < stops(); i++) {         // Eight are close, so the mark gets room from the others
+    for (int i = 0; i < parts(); i++) {         // Eight are close, so the mark gets room from the others
         const int pad = !_options.alpha ? 8 : on < 0 ? 5 : i == on ? 13 : 3;
         all.push_back({text.substr(static_cast<size_t>(i) + 1, 1), i, 1, 1, true, false, pad});
     }
@@ -89,7 +96,7 @@ std::string ColorField::note() const
     if (focused_stop() >= 0 && dialed() < 6) {
         return word(names[dialed() / 2]);
     }
-    return _options.alpha ? word("alpha_percent", {{"n", std::to_string(alpha)}}) : "";
+    return _options.alpha && has_value() ? word("alpha_percent", {{"n", std::to_string(alpha)}}) : "";
 }
 
 // One bit can't show the colour, and the text beside it already says it. What it can show is how much of it there is.
@@ -105,7 +112,12 @@ void ColorField::paint_aside(Painter &p, Box box, uint32_t ground)
     const bool tiny = t.metrics.tiny;
     const int side = tiny ? 9 : t.px(44);
     const Box swatch = {box.x + (tiny ? 2 : 0), box.y + (box.h - side) / 2, side, side};
-    paint_swatch(p, swatch, LV_MIN(t.control_radius(side), t.px(12)), _rgba, ground, false);
+    const int round = LV_MIN(t.control_radius(side), t.px(12));
+    if (has_value()) {
+        paint_swatch(p, swatch, round, _rgba, ground, false);
+    } else {                        // No colour, and not one that can't be seen
+        p.frame(swatch, round, readable(t.colors().outline, ground, 3), tiny ? 1 : LV_MAX(2, t.stroke()));
+    }
 }
 
 Ref<ColorField> color_field(lv_obj_t *parent, ColorFieldOptions options)

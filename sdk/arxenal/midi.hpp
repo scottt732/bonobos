@@ -10,12 +10,13 @@ namespace arx {
 struct NoteFieldOptions {
     std::string label{};
     std::string id{};                           // "note" without a label
-    int value = 60;                             // The number of the note, from 0 to 127
+    FieldNumber value = 60;                     // The number of the note, from 0 to 127. It can be none, or nobody knows it
+    bool allow_empty = false;                   // There may be none: the empty text is a value like any other then, and a place at the end of the box says so at once
     int min = 0, max = 127;
     MiddleC middle_c = MiddleC::C3;             // What note 60 is called: makers differ
     bool flats = false;                         // Db in place of C#
     int width = FILL;
-    std::function<void(int note, bool valid)> on_change{};
+    std::function<void(FieldNumber note, bool valid)> on_change{};
     bool required = false;
     bool changed = false;
     std::string now{};
@@ -27,14 +28,13 @@ struct NoteFieldOptions {
 class NoteField final : public Field {
 public:
     NoteField(lv_obj_t *parent, NoteFieldOptions options);
-    int value() const { return _note; }
-    std::string text() const { return musical::name_of(_note, _options.middle_c, _options.flats); }        // The same in every language
-    bool set_value(int note);                   // False if it isn't one from min to max. Doesn't call back
+    FieldNumber value() const { return !known() ? FieldNumber() : is_empty() ? FieldNumber::none() : FieldNumber(_note); }
+    std::string text() const { return has_value() ? musical::name_of(_note, _options.middle_c, _options.flats) : std::string(); }       // The same in every language
+    bool set_value(FieldNumber note);                   // False if it isn't one from min to max. Doesn't call back
     void hold_value(const std::string &text) override;
-    Reason why_not() const override { return problem(_note); }
     Reason why_not(const std::string &text) const override;
     using Field::why_not;
-    int stops() const override { return 2; }
+    int parts() const override { return 2; }
     const char *id_endings() const override { return "-pitch -octave"; }
 
 protected:
@@ -50,6 +50,8 @@ protected:
     std::string part_name(int part, const std::string &) const override;
 
 private:
+    Reason why_it_wont() const override { return problem(_note); }
+    void begin_again() override { _note = 60; }
     Reason problem(int note) const;
     void put(int note);                         // From a person
     NoteFieldOptions _options;
