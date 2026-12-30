@@ -83,6 +83,8 @@ public:
     // Longer than an answer takes over poor Wi-Fi: giving up on turns that do count makes a list jump back and forth
     static constexpr uint32_t DISCARD_MS = 3000;
     void sent(uint32_t n, int delta, uint32_t now_ms);
+    // A finger has put the value there. Not sent yet: renumber() says when it is
+    void placed(double to, uint32_t now_ms);
     // A different or missing boot id acknowledges nothing
     void scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot);
     int shown(int lo, int hi, uint32_t now_ms);
@@ -90,6 +92,8 @@ public:
     void clear();
     // After a break nobody knows which of them arrived
     void forget_turns() { _sent.clear(); }
+    // Another value is there: a place was meant for the one before, whatever turns are for
+    void forget_places();
     // Gives the turns shown before they were sent (numbered UNSENT) the number they went out with
     void renumber(uint32_t n);
     static constexpr uint32_t UNSENT = 0xFFFFFFFFu;
@@ -99,6 +103,7 @@ private:
         uint32_t n;
         int delta;
         uint32_t at_ms;
+        std::optional<double> to{};     // In place of `delta`
     };
     void expire(uint32_t now_ms);
     int _base = 0;

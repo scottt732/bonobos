@@ -127,7 +127,6 @@ bos_xlinx_waiting
 bos_xlinx_ahead
 bos_xlinx_drag
 bos_xlinx_draws
-bos_xlinx_put
 bos_xlinx_state
 cJSON_AddArrayToObject
 cJSON_AddBoolToObject

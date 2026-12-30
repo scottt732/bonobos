@@ -472,11 +472,6 @@ void bos_xlinx_turn(int steps)
     xlinx::Link::turn(steps);
 }
 
-void bos_xlinx_put(int steps)
-{
-    xlinx::Link::put(steps);
-}
-
 bool bos_xlinx_list(bos_xlinx_list_t *list)
 {
     const xlinx::DeviceState &s = xlinx_view().state;

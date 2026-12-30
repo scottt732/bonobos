@@ -313,14 +313,6 @@ void Link::turn(int steps)
     }
 }
 
-void Link::put(int steps)
-{
-    if (s_shared) {
-        Locked locked;
-        s_shared->state->put(steps, now_ms());
-    }
-}
-
 void Link::turn(const std::string &control, int steps)
 {
     if (s_shared) {

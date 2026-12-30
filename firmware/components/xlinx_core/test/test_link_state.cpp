@@ -611,25 +611,50 @@ static void only_what_can_be_changed_is()
     CHECK(!link.view(7).state.panel && link.view(7).shown == -1);
 }
 
-static void a_finger_goes_as_far_as_it_says()
+// The place that a finger has put a value to is shown at once, and by the rules for a turn: until the engine has dealt with it
+static void a_finger_puts_a_value_where_it_is()
 {
+    // ack: the last input that the engine has dealt with
+    const auto scene = [](int value, int ack = 0, const std::string &of = "a", const std::string &more = "") {
+        return R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T","image":null,"value":)" +
+               std::to_string(value) + R"(,"min":0,"max":7200,"step":5,"fast_step":145,"marks":[100],"unit":"s","ack":{"boot":"9c41e0","n":)" +
+               std::to_string(ack) + R"(},"app_away":false,"view":"v-1","of":")" + of + "\"" + more + "}}";
+    };
     LinkState link = make();
     link.on_connected();
-    send(link, R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T","image":null,)"
-               R"("value":0,"min":0,"max":7200,"step":5,"fast_step":145,"marks":[100],"unit":"s","ack":null,"app_away":false}})");
-    uint32_t now = 1000;
-    for (int i = 0; i < 6; ++i, now += 5) {
-        link.put(10, now);                          // Fast, and past the mark
-    }
-    CHECK(link.view(now).value == 300);
-    link.put(-30, now);
-    CHECK(link.view(now).value == 150);
-    const auto sent = link.tick(now + 100);
-    CHECK(sent.size() == 1 && sent[0].payload.find("\"delta\":30") != std::string::npos);
-    link.on_disconnected();
-    link.put(4, now + 200);
-    link.on_connected();
-    CHECK(link.tick(now + 400).empty());
+    send(link, scene(0));
+    link.drag("position", 0.5, "v-1", 1000);
+    link.drag("position", 0.2501, "v-1", 1010);         // Past the mark, and in whole steps
+    CHECK(link.view(1010).value == 1800);
+    auto sent = link.tick(1060);
+    CHECK(sent.size() == 1 && sent[0].payload.find(R"("range":"position","value":0.25)") != std::string::npos);
+    send(link, scene(60));                      // Somebody else moved it, and the engine hasn't heard of the finger
+    CHECK(link.view(1070).value == 1800);
+    link.turn(1, 5000);                                 // By then nobody waits for it any more
+    CHECK(link.view(5000).value == 65);
+    link.tick(5100);
+    // Turned on from there, and the engine takes one after the other
+    link.drag("position", 0.5, "v-1", 9000);
+    link.turn(1, 9010);
+    CHECK(link.view(9010).value == 3605);
+    sent = link.tick(9100);
+    CHECK(sent.size() == 2 && sent[0].payload.find("drag") != std::string::npos && sent[1].payload.find("delta") != std::string::npos);
+    send(link, scene(3600, 3));
+    CHECK(link.view(9110).value == 3605);
+    send(link, scene(3605, 4));
+    CHECK(link.view(9120).value == 3605);
+    send(link, scene(10, 4));
+    CHECK(link.view(9130).value == 10);                 // Nothing of it is left
+    // On another scene, or where nobody knows the value, it says nothing about what is there
+    link.drag("position", 0.5, "v-1", 9200);
+    send(link, scene(20, 4, "b"));
+    CHECK(link.view(9210).value == 20);
+    link.drag("volume", 0.5, "v-1", 9300);
+    CHECK(link.view(9300).value == 20);
+    send(link, scene(0, 4, "b", R"(,"unknown":true,"says":"–")"));
+    link.drag("position", 0.5, "v-1", 9400);
+    CHECK(link.view(9400).value == 0);
+    CHECK(!link.tick(9500).empty());                    // But it is sent: a place needs no way to begin from
 }
 
 static void a_wide_range_goes_faster_when_turned_fast()
@@ -828,7 +853,7 @@ int main()
     a_key_beside_the_screen_ends_no_change();
     a_push_that_nobody_answers_is_taken_back();
     only_what_can_be_changed_is();
-    a_finger_goes_as_far_as_it_says();
+    a_finger_puts_a_value_where_it_is();
     a_wide_range_goes_faster_when_turned_fast();
     a_turn_of_what_nobody_knows_is_sent_and_not_shown();
     the_devices_menu();

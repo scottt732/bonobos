@@ -82,8 +82,6 @@ public:
 
     // The main dial, which is called "dial"
     void turn(int steps, uint32_t now_ms);
-    // The same for a finger that puts the value of a scene somewhere: exactly so many steps, however fast, and past the marks
-    void put(int steps, uint32_t now_ms);
     // Any other turned control, by its id. It moves nothing in the scene. One with the hint `adjust` does nothing while
     // it has nothing to change.
     void turn(const std::string &control, int steps, uint32_t now_ms);
@@ -97,8 +95,8 @@ public:
     // nothing comes of it.
     void gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms,
                  const std::string &item = {}, const std::string &hit = {});
-    // A finger puts one of the ranges that a panel draws somewhere: `affordance` of the entry's range, and a share of its way
-    // from 0 to 1. For a screen whose gesture `drag` says `adjust`. Tell it with each move. view: State::view as it was drawn
+    // A finger puts a range that the screen draws somewhere: `affordance` of the value scene or of the entry's range, and a share of
+    // its way from 0 to 1. A value scene shows it at once. For a screen whose gesture `drag` says `adjust`. Tell it with each move. view: State::view as it was drawn
     // when the finger went down, whatever has come since. Without a scene that the engine named, nothing is sent.
     void drag(const std::string &range, double share, const std::string &view, uint32_t now_ms);
     // A button. held: it was a long press
@@ -173,7 +171,6 @@ private:
     Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
-    void go(int steps, uint32_t now_ms);
     void go_ahead(int index, uint32_t n, uint32_t now_ms);
     void end_change(uint32_t n, uint32_t now_ms);
     void stay_ahead();

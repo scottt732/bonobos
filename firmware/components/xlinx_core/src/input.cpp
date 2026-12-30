@@ -90,12 +90,22 @@ int Pace::steps(int detents, double most, uint32_t now_ms)
 
 void Selection::sent(uint32_t n, int delta, uint32_t now_ms)
 {
-    if (n == UNSENT && !_sent.empty() && _sent.back().n == UNSENT) {
+    if (n == UNSENT && !_sent.empty() && _sent.back().n == UNSENT && !_sent.back().to) {
         _sent.back().delta += delta;
         _sent.back().at_ms = now_ms;
         return;
     }
     _sent.push_back({n, delta, now_ms});
+}
+
+void Selection::placed(double to, uint32_t now_ms)
+{
+    _sent.assign(1, {UNSENT, 0, now_ms, to});       // Whatever came before leads there, too
+}
+
+void Selection::forget_places()
+{
+    _sent.erase(std::remove_if(_sent.begin(), _sent.end(), [](const Sent &s) { return s.to.has_value(); }), _sent.end());
 }
 
 void Selection::scene(int selected_index, const std::optional<Mark> &ack, const std::string &boot)
@@ -121,7 +131,7 @@ double Selection::moved(double from, double step, double lo, double hi, uint32_t
     expire(now_ms);
     double at = std::clamp(from, lo, hi);
     for (const Sent &s : _sent) {
-        at = std::clamp(at + step * s.delta, lo, hi);
+        at = std::clamp(s.to ? *s.to : at + step * s.delta, lo, hi);
     }
     return at;
 }

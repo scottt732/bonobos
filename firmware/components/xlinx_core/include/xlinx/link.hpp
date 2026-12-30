@@ -21,7 +21,6 @@ class Link {
 public:
     static esp_err_t start(LinkConfig config, LinkSettings settings);
     static void turn(int steps);
-    static void put(int steps);      // By a finger: LinkState::put
     static void turn(const std::string &control, int steps);
     static void move(const std::string &control, double share);
     static void gesture(const char *name, const std::string &target = {});

@@ -47,7 +47,7 @@ and say that a question was there to be read (`bos_xlinx_shows_all_of`).
 Since API 14 it can use Arxenal without bringing functions of its own for it, such as turned letters, triangles and more of the
 C library's mathematics, and ask how much memory there is and how much of LVGL's stack was never used (`bos_memory`).
 Since API 15 it can read all that xlinx sent, as JSON (`bos_xlinx_state`, `bos_xlinx_ahead`), say what else of xlinx it can draw
-(`bos_xlinx_draws`), and send what a finger does with a value (`bos_xlinx_put`) or with one of the ranges of a panel (`bos_xlinx_drag`). The firmware has cJSON for it.
+(`bos_xlinx_draws`), and say where a finger puts a value (`bos_xlinx_drag`). The firmware has cJSON for it.
 
 An app says in `app.json` which API it needs, and one built for 15 runs on no firmware before it. So install the firmware first.
 

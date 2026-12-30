@@ -439,11 +439,8 @@ void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead);
  * more. False: that isn't such an object, or names what the board doesn't have. */
 bool bos_xlinx_draws(bos_self_t *self, const char *json);
 
-/* A finger puts the value of a "value" scene so many steps further: as bos_xlinx_turn(), but exactly so many however fast it is, and
- * without a stop at the marks */
-void bos_xlinx_put(int steps);
-
-/* A finger puts one of the ranges that a panel draws somewhere. range: the `affordance` of the entry's `range`. share: a share of its
+/* A finger puts a range that the app draws somewhere. range: the `affordance` of a "value" scene, which shows it at once as the value of
+ * bos_xlinx_ahead(), or of the `range` of a panel's entry. share: a share of its
  * way, from 0 to 1. view: the `view` of the state that was drawn when the finger went down, whatever has come since. Say it with each
  * move. It needs the gesture "drag": "adjust" on the touch screen: bos_xlinx_draws(). */
 void bos_xlinx_drag(const char *range, double share, const char *view);

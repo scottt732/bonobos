@@ -428,6 +428,7 @@ void LinkState::on_state(const char *data, size_t len)
     const bool another = about(_state) != before;
     if (another) {
         _stops.forget();
+        _selection.forget_places();
     }
     if (another && !_ahead && !(_last_gesture > acknowledged && _last_gesture <= _acknowledged)) {
         _selection.clear();
@@ -469,23 +470,11 @@ void LinkState::turn(int steps, uint32_t now_ms)
     } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
         steps = along(*range);
     }
-    go(steps, now_ms);
-}
-
-void LinkState::put(int steps, uint32_t now_ms)
-{
-    if (_connected && !holds_back(DIAL)) {
-        go(steps, now_ms);
-    }
-}
-
-void LinkState::go(int steps, uint32_t now_ms)
-{
     if (steps == 0) {
         return;
     }
+    put_drags(std::nullopt, _ready);        // It goes on from where a finger has left it
     _merger.add(steps, now_ms);
-    const bool nowhere = _state.value && _state.value->unknown;
     if (!nowhere && (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0))) {
         // Show the move at once; it is numbered when it goes out
         _selection.sent(Selection::UNSENT, steps, now_ms);
@@ -575,13 +564,22 @@ void LinkState::drag(const std::string &range, double share, const std::string &
     if (_drags.has_other(range, view)) {
         put_drags(std::nullopt, _ready);
     }
-    _drags.put(range, view, std::clamp(share, 0.0, 1.0), now_ms);
+    share = std::clamp(share, 0.0, 1.0);
+    _drags.put(range, view, share, now_ms);
+    if (const auto &v = _state.value; v && v->affordance == range && !v->unknown && v->step > 0) {
+        _selection.placed(v->min + std::round(share * (v->max - v->min) / v->step) * v->step, now_ms);
+        changed();
+    }
 }
 
 void LinkState::put_drags(std::optional<uint32_t> now_ms, std::vector<Outgoing> &out)
 {
     for (const Drags::Drag &d : _drags.take(now_ms)) {
-        out.push_back({_topics.input(), drag_payload(TOUCH, d.range, d.share, {_counter.boot(), _counter.next()}, d.view), false, 0});
+        const uint32_t n = _counter.next();
+        if (_state.value && _state.value->affordance == d.range) {
+            _selection.renumber(n);
+        }
+        out.push_back({_topics.input(), drag_payload(TOUCH, d.range, d.share, {_counter.boot(), n}, d.view), false, 0});
     }
 }
 
