@@ -44,10 +44,10 @@ void Market::remove(const std::string &id, std::function<void(const char *error)
 
 bool Market::run()
 {
-    lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_black(), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
+    _screen = lv_screen_active();
+    lv_obj_set_style_bg_color(_screen, lv_color_black(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(_screen, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_remove_flag(_screen, LV_OBJ_FLAG_SCROLLABLE);
     _root = _column = _dialog = nullptr;
     _scrolled = 0;
     catalog::check();
@@ -71,7 +71,7 @@ bool Market::close()
         _timer = nullptr;
     }
     end_dialog();
-    _root = _column = nullptr;          // Deleted with the app's screen
+    _screen = _root = _column = nullptr;        // Deleted by the system
     return true;
 }
 
@@ -130,12 +130,15 @@ void Market::open(View view)
 
 void Market::build()
 {
+    if (!_screen) {
+        return;         // Closed since
+    }
     int scrolled = _column ? lv_obj_get_scroll_y(_column) : _view == View::Apps ? _scrolled : 0;
     _shown = catalog::revision();
     if (_root) {
         lv_obj_delete_async(_root);
     }
-    _root = round_ui::create_plain(lv_screen_active());
+    _root = round_ui::create_plain(_screen);
     lv_obj_set_size(_root, round_ui::SCREEN, round_ui::SCREEN);
     lv_obj_set_style_bg_color(_root, lv_color_black(), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(_root, LV_OPA_COVER, LV_PART_MAIN);
@@ -191,7 +194,8 @@ void Market::build_apps()
 {
     const catalog::State state = catalog::state();
     const auto row = [&](const catalog::Item &item) {
-        std::string value = item.newer() ? "Update to " + item.version
+        std::string value = !item.problem.empty() ? "Can't be used"
+                            : item.newer() ? "Update to " + item.version
                             : !item.installed.empty() && !item.other_store ? "Installed" : item.description;
         if (state.busy_with == item.id) {
             value = "Installing, " + std::to_string(state.percent) + "%";
@@ -264,7 +268,7 @@ void Market::build_app()
         note(_column, "It was removed.");
         return;
     }
-    const bool here = !item->installed.empty() && !item->other_store, busy = state.busy_with == item->id;
+    const bool here = (!item->installed.empty() || !item->problem.empty()) && !item->other_store, busy = state.busy_with == item->id;
     lv_obj_t *name = round_ui::create_label(_column, app_fonts::get(28), round_ui::COLOR_TEXT);
     lv_label_set_text(name, item->name.c_str());
     if (!item->description.empty()) {
@@ -285,7 +289,10 @@ void Market::build_app()
     if (state.failed == item->id) {
         note(_column, state.error, round_ui::COLOR_DANGER);
     }
-    if (here) {
+    if (!item->problem.empty()) {
+        note(_column, item->problem);
+    }
+    if (!item->installed.empty() && here) {
         round_ui::create_row(_column, nullptr, "Installed", item->installed.c_str(), false);
     }
     if (!item->version.empty()) {
@@ -300,7 +307,9 @@ void Market::build_app()
             }
         }
     }
-    round_ui::create_row(_column, nullptr, "From", from.c_str(), false);
+    if (!item->store.empty()) {
+        round_ui::create_row(_column, nullptr, "From", from.c_str(), false);
+    }
     if (here) {
         lv_obj_t *button = round_ui::create_button(_column, LV_SYMBOL_TRASH, "Remove", true, [](lv_event_t *e) {
             self_of(e)->ask("Remove this app?", "Its settings are kept.", "Remove", [](lv_event_t *e) {

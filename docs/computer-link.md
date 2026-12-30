@@ -11,9 +11,13 @@ what is happening. `tools/bonobos.py` is the computer's side; `components/host_l
 | Being serviced | Before a full install by cable, which stops the firmware. The screen keeps this picture. | None |
 | Done | For 2.5 seconds | None |
 | Problem | What went wrong and that nothing is half installed | Close |
+| Question | A computer wants to be allowed, or brings an app of a store that isn't allowed yet | Don't, Allow |
 
 It covers everything and takes touch and the dial. It is refused while an app says it is busy, because it
 would cover Stop. After 10 seconds without a word from the computer (20 over Wi-Fi), it says the connection was lost.
+
+A question stays until it is answered, however long that takes. It only goes away by itself when nobody waits for the answer
+any more: the connection ended, or the computer went on with something else. That is not a No, and it asks again the next time.
 
 ## The link
 
@@ -27,6 +31,8 @@ computer connects to the device). The device's log is silent while a computer us
 - `D`: a piece of a file; the number is where it goes. `a`: how much has arrived, and with flag 1,
   "send again from there".
 - `x`: the user pressed Cancel.
+- `w`: the request with this number still waits for the person's answer. The computer repeats such a request every two seconds,
+  which tells the device that somebody still waits.
 - `N`: an IP packet, in either direction, while the computer shares its network.
 
 The tag is a CRC-32 on the cable. Requests: `hello`, `ping`, `show`, `list`, `put`, `firmware`,

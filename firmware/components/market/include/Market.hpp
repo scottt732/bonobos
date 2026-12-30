@@ -33,6 +33,7 @@ private:
     std::string _id, _store;            // Of the open app or store
     int _shown = -1;                    // Revision
     int _scrolled = 0;                  // In the list of apps
+    lv_obj_t *_screen = nullptr;        // While it is open. Another app or the home screen may be in front.
     lv_obj_t *_root = nullptr;
     lv_obj_t *_column = nullptr;
     lv_obj_t *_dialog = nullptr;

@@ -55,6 +55,7 @@ PORT, BAUD = 8032, 2000000
 MAGIC, HEADER = b"BOS\3", struct.Struct("<4sBBHI")
 PIECE, WIFI_PIECE = 4096, 8192
 PING_S = 2
+SILENT_S = 90       # Saving a large app is the longest that the device says nothing
 
 
 class DeviceError(Exception):
@@ -238,6 +239,26 @@ class Device:
                         return reply
             raise NoAnswer("The device doesn't answer")
 
+    def ask(self, what, **more):
+        """For what the person has to allow on the device first. Waits as long as they take, and lets the device know that it does."""
+        with self.lock:
+            self.number += 1
+            number, payload = self.number, json.dumps({"do": what, **more}).encode()
+            heard = time.monotonic()
+            while time.monotonic() - heard < SILENT_S:
+                self.send("R", number, payload)             # Again is not twice: the device knows the number
+                until = time.monotonic() + PING_S
+                while (left := until - time.monotonic()) > 0:
+                    message = self.receive(left)
+                    if message:
+                        heard = time.monotonic()
+                    if message and message[0] == "r" and message[2] == number:
+                        reply = json.loads(message[3])
+                        if "error" in reply:
+                            raise DeviceError(reply["error"])
+                        return reply
+            raise NoAnswer("The device stopped answering")
+
     def transfer(self, what, data, first, last, **more):
         """Sends a file or firmware, shown as the given part of the whole in percent"""
         with self.lock:
@@ -351,7 +372,7 @@ def pair(args):
             private = ec.generate_private_key(ec.SECP256R1())
             ours = private.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
             say("Tap Allow on the device")
-            reply = device.request("pair", id=remembered["id"], name=name, public=ours.hex(), patience=70, tries=1)
+            reply = device.ask("pair", id=remembered["id"], name=name, public=ours.hex())
             theirs = bytes.fromhex(reply["public"])
             secret = private.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), theirs))
             remembered["keys"][device.about["device"]] = hmac.digest(
@@ -546,7 +567,7 @@ def app(args):
                               first + (last - first) * (i + 1) // len(files), path=f"apps/.new-{about['id']}/{name}")
             if at == 0:
                 say("If the device asks, compare the code and tap Allow")
-            device.request("app", id=about["id"], store=args.store, repository=args.repository, patience=70, tries=1)
+            device.ask("app", id=about["id"], store=args.store, repository=args.repository)
         device.close("Done", "Everything is installed.")
         say("Installed")
 
@@ -555,7 +576,7 @@ def store(args):
     with connect(args) as device:
         device.show("Adding a store", args.store, -1)
         say("If the device asks, compare the code and tap Allow")
-        device.request("store", key=args.key, store=args.store, repository=args.repository, patience=70, tries=1)
+        device.ask("store", key=args.key, store=args.store, repository=args.repository)
         device.close("Done", f"{args.store} is in Market.")
         say("Added")
 

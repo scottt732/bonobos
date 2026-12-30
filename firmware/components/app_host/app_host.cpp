@@ -561,10 +561,16 @@ std::map<std::string, std::string> installed()
 std::map<std::string, Installed> apps()
 {
     std::map<std::string, Installed> found;
-    const char *error;
     for (const std::string &id : folders()) {
-        if (const auto package = valid_id(id) ? Package::open(apps_folder() + "/" + id, id, error) : std::nullopt) {
-            found[id] = {.name = package->name, .version = package->version, .signer = package->signer};
+        if (!valid_id(id)) {
+            continue;
+        }
+        const char *error;
+        const std::string folder = apps_folder() + "/" + id;
+        if (const auto package = Package::open(folder, id, error)) {
+            found[id] = {.name = package->name, .version = package->version, .signer = package->signer, .problem = {}};
+        } else {
+            found[id] = {.name = id, .version = {}, .signer = Package::signer_of(folder), .problem = error};
         }
     }
     return found;

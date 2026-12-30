@@ -102,7 +102,7 @@ static void fill_installed(State &state, const std::map<std::string, app_host::I
         });
         if (!listed) {
             state.items.push_back({.id = id, .name = app.name, .description = {}, .version = {}, .installed = app.version,
-                                   .store = app.signer});
+                                   .store = app.signer, .problem = app.problem});
         }
     }
 }

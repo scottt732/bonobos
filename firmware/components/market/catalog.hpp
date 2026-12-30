@@ -17,6 +17,7 @@ struct Item {
     int api = 0, size = 0;
     std::string store;              // Its key
     bool other_store = false;       // The installed one is signed by someone else
+    std::string problem;            // Why the installed one can't be used, or empty
 
     bool newer() const;             // The store has an update
 };

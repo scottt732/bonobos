@@ -6,7 +6,9 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <dirent.h>
+#include <functional>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -36,7 +38,6 @@
 namespace host_link {
 
 static const char *TAG = "host_link";
-static constexpr int64_t QUESTION_US = 60 * 1000 * 1000;
 static constexpr int64_t DAMAGED_US = 500 * 1000;       // When the rest of a message is not coming
 static constexpr int RESTART_MS = 1500;
 static constexpr int RECEIVE_PERCENT = 70;              // Of installing firmware; saving is the rest
@@ -84,8 +85,15 @@ private:
     std::string _nonce;
     std::string _next_key;              // From after the reply
     uint32_t _sent = 0, _received = 0;  // Signed messages, so that none can be repeated or left out
-    uint32_t _last_number = 0;
+    uint32_t _last_number = 0;          // Of the last request, which may be repeated
     std::string _last_reply;
+    uint32_t _open_number = 0;          // Of the request that is being done
+    bool _unanswered = false;           // Nobody waited for the answer to its question
+
+    std::unique_ptr<char[]> _buffer;
+    int64_t _heard = 0;
+    bool _gone = false;                 // The connection ended
+    std::deque<Frame> _later;           // What came while a question was open
 
     std::unique_ptr<uint8_t, decltype(&heap_caps_free)> _data{nullptr, heap_caps_free};
     size_t _size = 0, _have = 0;
@@ -101,6 +109,15 @@ private:
     void lost();
     void fail(const char *why);
     void sign(const std::string &key);
+    using Take = std::function<void(const Frame &)>;
+    bool listen(const Take &take);
+    void take(const Frame &frame);
+    enum class Answer { Yes, No, Gone };
+    Answer ask(const std::string &title, const std::string &text);
+    static const char *refused(Answer answer, const char *no)
+    {
+        return answer == Answer::Yes ? nullptr : answer == Answer::No ? no : "Nobody answered on the device.";
+    }
     void request(const Frame &frame);
     const char *handle(const std::string &what, const cJSON *in, cJSON *out);
     void piece(const Frame &frame);
@@ -117,8 +134,6 @@ private:
     void progress(int percent);
     void show(bool can_stop);
 };
-
-static bool ask(const std::string &title, const std::string &text);
 
 std::string text_of(const cJSON *in, const char *name, const char *otherwise = "")
 {
@@ -156,7 +171,6 @@ void Session::end()
     _title.clear();
     _text.clear();
     _percent = -2;
-    _last_number = 0;
     if (_active) {
         _active = false;
         s_user = nullptr;
@@ -210,53 +224,80 @@ void Session::sign(const std::string &key)
     _trusted = true;
 }
 
-void Session::run()
+// Waits a moment and hands on what came. False once the computer is gone, which over the cable is only so until it is back.
+bool Session::listen(const Take &take)
 {
     static constexpr size_t READ = 8 * 1024;
-    auto buffer = std::make_unique<char[]>(READ);
-    int64_t heard = esp_timer_get_time();
-    while (true) {
-        const int got = _connection.read(buffer.get(), READ);
-        const int64_t now = esp_timer_get_time();
-        if (got < 0) {
-            lost();
-            return;
+    if (!_buffer) {
+        _buffer = std::make_unique<char[]>(READ);
+    }
+    const int got = _connection.read(_buffer.get(), READ);
+    const int64_t now = esp_timer_get_time();
+    if (got < 0) {
+        _gone = true;
+        lost();
+        return false;
+    }
+    if (got == 0) {
+        if (now - _heard > DAMAGED_US && _connection.is_cable()) {
+            _parser.clear();
         }
-        if (got == 0) {
-            if (now - heard > DAMAGED_US && _connection.is_cable()) {
-                _parser.clear();
-            }
-            if (now - heard > _connection.patience_s() * 1000000LL) {
+        if (now - _heard > _connection.patience_s() * 1000000LL) {
+            _heard = now;
+            _gone = !_connection.is_cable();
+            lost();
+            return false;
+        }
+    } else {
+        _parser.feed(_buffer.get(), got);
+    }
+    Frame frame;
+    for (Parser::Result result; (result = _parser.next(frame)) != Parser::Result::Nothing;) {
+        _heard = esp_timer_get_time();
+        if (result == Parser::Result::Damaged) {
+            if (!_connection.is_cable()) {
+                ESP_LOGW(TAG, "Refused a message that was not signed by an allowed computer");
+                _gone = true;
                 lost();
-                if (!_connection.is_cable()) {
-                    return;
-                }
-                heard = now;
+                return false;
+            }
+            if (_size) {
+                acknowledge(true);
             }
         } else {
-            _parser.feed(buffer.get(), got);
-        }
-        Frame frame;
-        for (Parser::Result result; (result = _parser.next(frame)) != Parser::Result::Nothing;) {
-            heard = esp_timer_get_time();
-            if (result == Parser::Result::Damaged) {
-                if (!_connection.is_cable()) {
-                    ESP_LOGW(TAG, "Refused a message that was not signed by an allowed computer");
-                    lost();
-                    return;
-                }
-                if (_size) {
-                    acknowledge(true);
-                }
-            } else if (frame.type == 'R') {
-                request(frame);
-            } else if (frame.type == 'D' && _size) {
-                piece(frame);
-            } else if (frame.type == 'N' && _tethered) {
-                tether::receive(frame.payload);
+            take(frame);
+            if (_gone) {
+                return false;
             }
-            heard = esp_timer_get_time();       // Some take long
         }
+        _heard = esp_timer_get_time();      // Some take long
+    }
+    return true;
+}
+
+void Session::take(const Frame &frame)
+{
+    if (frame.type == 'R') {
+        request(frame);
+    } else if (frame.type == 'D' && _size) {
+        piece(frame);
+    } else if (frame.type == 'N' && _tethered) {
+        tether::receive(frame.payload);
+    }
+}
+
+void Session::run()
+{
+    _heard = esp_timer_get_time();
+    while (!_gone) {
+        listen([this](const Frame &frame) {
+            take(frame);
+            while (!_later.empty() && !_gone) {
+                const Frame next = std::move(_later.front());
+                _later.pop_front();
+                take(next);
+            }
+        });
         // The last few seconds of a file that is being saved can't be stopped any more
         if (_active && _noticed && notice::answer() == notice::Answer::No) {
             ESP_LOGI(TAG, "Cancelled");
@@ -267,12 +308,44 @@ void Session::run()
     }
 }
 
+// Stays until the person has answered, or nobody waits for the answer any more: the connection ended, or the computer goes on
+// with something else. The computer repeats its request meanwhile, and hears that it is still open.
+Session::Answer Session::ask(const std::string &title, const std::string &text)
+{
+    const bool noticed = _noticed;
+    notice::show({.kind = notice::Kind::Question, .title = title, .text = text});
+    while (true) {
+        const notice::Answer answer = notice::answer();
+        if (answer != notice::Answer::None) {
+            return answer == notice::Answer::Yes ? Answer::Yes : Answer::No;
+        }
+        const bool here = listen([this](const Frame &frame) {
+            if (frame.type != 'R') {
+                take(frame);
+            } else if (frame.number == _open_number && _later.empty()) {
+                send({.type = 'w', .number = frame.number, .payload = {}});
+            } else {
+                _later.push_back(frame);
+            }
+        });
+        if (!here || !_later.empty()) {
+            ESP_LOGW(TAG, "Nobody waits for the answer any more");
+            if (!noticed || here) {
+                notice::hide();         // Else it says already that the connection was lost
+            }
+            _unanswered = true;
+            return Answer::Gone;
+        }
+    }
+}
+
 void Session::request(const Frame &frame)
 {
-    if (_active && frame.number == _last_number) {
-        _connection.write(_last_reply);
+    if (frame.number == _last_number) {
+        send({.type = 'r', .number = frame.number, .payload = _last_reply});
         return;
     }
+    _open_number = frame.number;
     cJSON *in = cJSON_ParseWithLength(frame.payload.data(), frame.payload.size());
     cJSON *out = cJSON_CreateObject();
     const std::string what = text_of(in, "do");
@@ -281,12 +354,17 @@ void Session::request(const Frame &frame)
         cJSON_AddStringToObject(out, "error", error);
     }
     char *json = cJSON_PrintUnformatted(out);
-    _last_number = frame.number;
-    _last_reply = encode({.type = 'r', .number = frame.number, .payload = json ? json : "{}"}, _out);
-    _connection.write(_last_reply);
+    const std::string reply = json ? json : "{}";
     cJSON_free(json);
     cJSON_Delete(in);
     cJSON_Delete(out);
+    if (_unanswered) {
+        _unanswered = false;
+        return;         // Not done, so it may ask again
+    }
+    _last_number = frame.number;
+    _last_reply = reply;
+    send({.type = 'r', .number = frame.number, .payload = reply});
     if (!_next_key.empty()) {
         sign(_next_key);
         _next_key.clear();
@@ -476,27 +554,16 @@ const char *Session::allow_store(const std::string &key, const cJSON *in)
     if (stores::trusted(key)) {
         return repository.empty() || stores::set_repository(key, repository) ? nullptr : "That store can't be changed.";
     }
-    if (!ask("Allow " + name + "?", "Its apps can use everything on this device, also your Wi-Fi password and "
-             "Home Assistant. Code: " + stores::code(key))) {
-        return "The store was not allowed on the device.";
+    if (const char *error = refused(ask("Allow " + name + "?", "Its apps can use everything on this device, also your Wi-Fi "
+                                        "password and Home Assistant. Code: " + stores::code(key)),
+                                    "The store was not allowed on the device.")) {
+        return error;
     }
     if (!stores::add({.key = key, .name = name, .repository = repository})) {
         return "The device could not remember this store.";
     }
     show(false);
     return nullptr;
-}
-
-// The person's answer, as this waits for it
-static bool ask(const std::string &title, const std::string &text)
-{
-    notice::show({.kind = notice::Kind::Question, .title = title, .text = text});
-    const int64_t asked = esp_timer_get_time();
-    notice::Answer answer;
-    while ((answer = notice::answer()) == notice::Answer::None && esp_timer_get_time() - asked < QUESTION_US) {
-        vTaskDelay(pdMS_TO_TICKS(100));
-    }
-    return answer == notice::Answer::Yes;
 }
 
 const char *Session::pair(const cJSON *in, cJSON *out)
@@ -511,10 +578,10 @@ const char *Session::pair(const cJSON *in, cJSON *out)
     if (!key || id.empty()) {
         return "The device could not agree on a key.";
     }
-    const bool allowed = ask("Allow " + name + "?", "It could install files and updates over Wi-Fi from now on.");
+    const Answer answer = ask("Allow " + name + "?", "It could install files and updates over Wi-Fi from now on.");
     notice::hide();
-    if (!allowed) {
-        return "It was not allowed on the device.";
+    if (const char *error = refused(answer, "It was not allowed on the device.")) {
+        return error;
     }
     if (!keys::add(id, name, *key)) {
         return "The device could not remember this computer.";

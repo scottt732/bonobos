@@ -35,6 +35,7 @@ const char *install(const std::string &id);
 struct Installed {
     std::string name, version;
     std::string signer;         // See stores.hpp
+    std::string problem;        // Why it can't be used, such as when its store was removed. Its name is its id then.
 };
 
 /** What is installed, by id. Reads flash. */
