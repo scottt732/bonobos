@@ -114,6 +114,44 @@ Preview preview_of(const cJSON *item)
     return p.width > 0 && p.height > 0 ? p : Preview{};
 }
 
+// Far more than any component has, and longer than any of their words
+constexpr size_t MOST_LOOKS = 16;
+constexpr size_t LONGEST_LOOK = 48;
+
+Looks looks_of(const cJSON *item)
+{
+    Looks looks;
+    const cJSON *from = cJSON_GetObjectItemCaseSensitive(item, "shown_as");
+    if (!cJSON_IsObject(from)) {
+        return looks;
+    }
+    const cJSON *look = nullptr;
+    cJSON_ArrayForEach(look, from) {
+        if (looks.size() == MOST_LOOKS || strlen(look->string) > LONGEST_LOOK) {
+            continue;
+        }
+        if (cJSON_IsBool(look)) {
+            looks.emplace_back(look->string, cJSON_IsTrue(look) != 0);
+        } else if (cJSON_IsString(look) && strlen(look->valuestring) <= LONGEST_LOOK) {
+            looks.emplace_back(look->string, std::string(look->valuestring));
+        }
+    }
+    return looks;
+}
+
+std::optional<ShownAs> shown_as_of(const cJSON *item)
+{
+    Looks looks = looks_of(item);
+    const auto at = std::find_if(looks.begin(), looks.end(), [](const auto &look) { return look.first == "component"; });
+    const std::string *name = at == looks.end() ? nullptr : std::get_if<std::string>(&at->second);
+    if (!name || name->empty()) {
+        return std::nullopt;
+    }
+    std::string component = *name;
+    looks.erase(at);
+    return ShownAs{std::move(component), std::move(looks)};
+}
+
 constexpr size_t MOST_MARKS = 16;
 
 // False without a range to show it in. For a Value, a Range or a Dial
@@ -164,6 +202,9 @@ std::vector<PanelEntry> entries_of(const cJSON *scene, const char *part = "entri
         e.assumed = bool_of(entry, "assumed");
         e.says = text_of(entry, "says");
         e.range = range_of(entry);
+        e.shown_as = shown_as_of(entry);
+        e.together = text_of(entry, "together");
+        e.part = text_of(entry, "part");
         entries.push_back(std::move(e));
     }
     return entries;
@@ -198,8 +239,9 @@ Rows rows_of(const cJSON *scene)
     const cJSON *item = nullptr;
     cJSON_ArrayForEach(item, list_of(scene, "items")) {
         const bool enabled = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(item, "enabled"));
-        r.items.push_back({text_of(item, "id"), text_of(item, "label"), item_state_of(item), enabled});
+        r.items.push_back({text_of(item, "id"), text_of(item, "label"), item_state_of(item), enabled, looks_of(item)});
     }
+    r.shown_as = shown_as_of(scene);
     r.selected_index = int_of(scene, "selected_index", 0);
     r.window_start = int_of(scene, "window_start", 0);
     r.total = int_of(scene, "total", -1);
@@ -211,6 +253,25 @@ Rows rows_of(const cJSON *scene)
     return r;
 }
 
+// One that can't be drawn isn't here, and then none of the entries names it
+std::vector<Together> together_of(const cJSON *scene, std::vector<PanelEntry> &entries)
+{
+    std::vector<Together> all;
+    const cJSON *one = nullptr;
+    cJSON_ArrayForEach(one, cJSON_GetObjectItemCaseSensitive(scene, "together")) {
+        if (auto shown_as = shown_as_of(one); shown_as && !text_of(one, "id").empty()) {
+            all.push_back({text_of(one, "id"), text_of(one, "label"), std::move(*shown_as)});
+        }
+    }
+    for (PanelEntry &e : entries) {
+        if (std::none_of(all.begin(), all.end(), [&](const Together &t) { return t.id == e.together; })) {
+            e.together.clear();
+            e.part.clear();
+        }
+    }
+    return all;
+}
+
 Panel panel_of(const cJSON *scene)
 {
     Panel p;
@@ -219,6 +280,7 @@ Panel panel_of(const cJSON *scene)
     p.cut = bool_of(scene, "cut");
     p.image = text_of(scene, "image");
     p.entries = entries_of(scene);
+    p.together = together_of(scene, p.entries);
     p.selected_index = p.entries.empty() ? -1 : int_of(scene, "selected_index", -1);
     p.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     p.app_away = bool_of(scene, "app_away");
@@ -283,6 +345,7 @@ std::optional<Value> value_of(const cJSON *scene)
     v.says = text_of(scene, "says");
     v.assumed = bool_of(scene, "assumed");
     v.unknown = bool_of(scene, "unknown");
+    v.shown_as = shown_as_of(scene);
     v.ack = mark_of(cJSON_GetObjectItemCaseSensitive(scene, "ack"));
     v.app_away = bool_of(scene, "app_away");
     v.entries = entries_of(scene);
@@ -467,6 +530,12 @@ std::optional<DeviceState> parse_device_state(const char *json, size_t len)
     return state;
 }
 
+/** One scene at a time on the stack of a small board: taken in here, all kinds of them would lie on it at once. */
+template <typename Scene, typename Of> [[gnu::noinline]] static void take(Scene &into, const cJSON *scene, Of of)
+{
+    into = of(scene);
+}
+
 bool parse_device_state(const char *json, size_t len, DeviceState &state)
 {
     if (!json || len == 0) {
@@ -482,15 +551,15 @@ bool parse_device_state(const char *json, size_t len, DeviceState &state)
     if (cJSON_IsObject(scene)) {
         state.scene_type = text_of(scene, "type");
         if (state.scene_type == "gallery") {
-            state.gallery = gallery_of(scene);
+            take(state.gallery, scene, gallery_of);
         } else if (state.scene_type == "list" && cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(scene, "items"))) {
-            state.rows = rows_of(scene);
+            take(state.rows, scene, rows_of);
         } else if (state.scene_type == "panel") {
-            state.panel = panel_of(scene);
+            take(state.panel, scene, panel_of);
         } else if (state.scene_type == "value") {
-            state.value = value_of(scene);
+            take(state.value, scene, value_of);
         } else if (state.scene_type == "sign") {
-            state.sign = sign_of(scene);
+            take(state.sign, scene, sign_of);
         }
         const bool known = state.scene_type == "gallery" || state.scene_type == "list" || state.scene_type == "panel" ||
                            state.scene_type == "value";
@@ -838,6 +907,19 @@ std::string gesture_payload(const char *control, const char *gesture, const Touc
     return print(root.root);
 }
 
+std::string drag_payload(const char *control, const std::string &range, double share, const Mark &input, const std::string &view)
+{
+    Json root(cJSON_CreateObject());
+    cJSON_AddStringToObject(root.root, "control", control);
+    cJSON *payload = cJSON_AddObjectToObject(root.root, "payload");
+    cJSON_AddStringToObject(payload, "gesture", "drag");
+    cJSON_AddStringToObject(payload, "range", range.c_str());
+    cJSON_AddNumberToObject(payload, "value", share);
+    add_view(payload, view);
+    cJSON_AddItemToObject(root.root, "input", input_object(input));
+    return print(root.root);
+}
+
 std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id,
                                                     const std::string &trusts)
 {
@@ -895,6 +977,53 @@ std::optional<Capabilities> capabilities_from_board(const char *json, size_t len
     return Capabilities{wrap("components", components), wrap("surfaces", surfaces), print(metadata.root),
                         cJSON_GetArraySize(surfaces) == 0, std::move(means), std::move(adjusts), std::move(selects),
                         std::move(backs), std::move(back_gestures), shows && !has_screen, follows, std::move(named)};
+}
+
+// Its levels are those of our own text, and cJSON reads no deeper than its limit
+static void lay_into(cJSON *to, const cJSON *more)
+{
+    const cJSON *one = nullptr;
+    cJSON_ArrayForEach(one, more) {
+        cJSON *there = cJSON_GetObjectItemCaseSensitive(to, one->string);
+        if (cJSON_IsObject(there) && cJSON_IsObject(one)) {
+            lay_into(there, one);
+        } else {
+            cJSON_DeleteItemFromObjectCaseSensitive(to, one->string);
+            cJSON_AddItemToObject(to, one->string, cJSON_Duplicate(one, true));
+        }
+    }
+}
+
+static bool lay_into_named(std::string &board, const char *kind, const cJSON *more)
+{
+    if (!cJSON_IsObject(more)) {
+        return !more;
+    }
+    Json root(parse(board.c_str(), board.size()));
+    const cJSON *all = cJSON_GetObjectItemCaseSensitive(root.root, kind);
+    const cJSON *one = nullptr;
+    cJSON_ArrayForEach(one, more) {
+        cJSON *found = nullptr, *there = nullptr;
+        cJSON_ArrayForEach(there, all) {
+            found = text_of(there, "id") == one->string ? there : found;
+        }
+        if (!found || !cJSON_IsObject(one)) {
+            return false;
+        }
+        lay_into(found, one);
+    }
+    board = print(root.root);
+    return true;
+}
+
+std::optional<Capabilities> with_program(const Capabilities &board, const std::string &json)
+{
+    Json more(parse(json.c_str(), json.size()));
+    Capabilities out = board;
+    const bool fits = cJSON_IsObject(more.root) &&
+                      lay_into_named(out.components, "components", cJSON_GetObjectItemCaseSensitive(more.root, "components")) &&
+                      lay_into_named(out.surfaces, "surfaces", cJSON_GetObjectItemCaseSensitive(more.root, "surfaces"));
+    return fits ? std::optional(std::move(out)) : std::nullopt;
 }
 
 } // namespace xlinx

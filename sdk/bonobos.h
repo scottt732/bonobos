@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 14                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 15                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -414,6 +414,39 @@ typedef struct {
                                        than what was written in it. 0: not known */
 } bos_memory_t;
 void bos_memory(bos_memory_t *memory);
+
+/*
+ * Since version 15. Firmware from then on also offers cJSON to apps, whose header is in the SDK.
+ */
+
+/* What xlinx's engine sent last for this device, as JSON: the `endpoints/.../state` message of XLINK_PROTOCOL.md. It has all that
+ * bos_xlinx_list() and the others leave out, also what this firmware doesn't know yet. NULL: there is nothing, or it can't be read.
+ * It stays as it is until the app reads the state again after bos_xlinx_status_t's version has changed, so take what you need of it
+ * at once. An app that reads it shows the marks of pictures: see bos_xlinx_item_mark(). */
+const char *bos_xlinx_state(size_t *length);
+
+/* What this device shows ahead of that, as the engine will say it too: turns and presses that are still on their way */
+typedef struct {
+    int selected_index;             /* In a list, a gallery or a panel. -1: none */
+    double value;                   /* Of a "value" scene, or of the entry of a panel that the dial changes */
+    bool editing;                   /* The dial changes the entry at selected_index, and goes no longer from one to the next */
+} bos_xlinx_ahead_t;
+void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead);
+
+/* What this app can draw of xlinx beyond what the board's xlinx.json says, for as long as the app is in memory: a JSON object with
+ * `components` and `surfaces`, in each of them what to add, by the ids of xlinx.json, such as
+ * {"surfaces": {"screen": {"arxenal": 12, "components": {"fader": {}}}}}. The engine then sends it. Say it in `start`. NULL: nothing
+ * more. False: that isn't such an object, or names what the board doesn't have. */
+bool bos_xlinx_draws(bos_self_t *self, const char *json);
+
+/* A finger puts the value of a "value" scene so many steps further: as bos_xlinx_turn(), but exactly so many however fast it is, and
+ * without a stop at the marks */
+void bos_xlinx_put(int steps);
+
+/* A finger puts one of the ranges that a panel draws somewhere. range: the `affordance` of the entry's `range`. share: a share of its
+ * way, from 0 to 1. view: the `view` of the state that was drawn when the finger went down, whatever has come since. Say it with each
+ * move. It needs the gesture "drag": "adjust" on the touch screen: bos_xlinx_draws(). */
+void bos_xlinx_drag(const char *range, double share, const char *view);
 
 #ifdef __cplusplus
 }

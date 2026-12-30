@@ -5,6 +5,7 @@
 #include <cstring>
 #include <optional>
 #include <memory>
+#include <mutex>
 #include <unistd.h>
 #include "esp_crt_bundle.h"
 #include "esp_log.h"
@@ -59,6 +60,8 @@ struct Shared {
 };
 
 Shared *s_shared = nullptr;
+std::mutex s_starting;                          // Programs on the board may be there before the link
+std::string s_program;                          // What one of them said until then: Link::draws
 
 uint32_t now_ms() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
 
@@ -247,11 +250,18 @@ esp_err_t Link::start(LinkConfig config, LinkSettings settings)
     if (s_shared) {
         return ESP_ERR_INVALID_STATE;
     }
-    s_shared = new Shared();
-    s_shared->lock = xSemaphoreCreateMutex();
-    s_shared->state = std::make_unique<LinkState>(std::move(config));
-    s_shared->settings = std::move(settings);
-    s_shared->will = s_shared->state->will();
+    auto *shared = new Shared();
+    shared->lock = xSemaphoreCreateMutex();
+    shared->state = std::make_unique<LinkState>(std::move(config));
+    shared->settings = std::move(settings);
+    shared->will = shared->state->will();
+    {
+        std::lock_guard<std::mutex> one(s_starting);
+        if (!shared->state->draws(s_program)) {
+            ESP_LOGW(TAG, "The board can't be what its program says that it draws");
+        }
+        s_shared = shared;                      // Whole: others ask for its version all the time
+    }
 
     esp_mqtt_client_config_t cfg = {};
     cfg.broker.address.uri = s_shared->settings.uri.c_str();
@@ -303,6 +313,14 @@ void Link::turn(int steps)
     }
 }
 
+void Link::put(int steps)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->put(steps, now_ms());
+    }
+}
+
 void Link::turn(const std::string &control, int steps)
 {
     if (s_shared) {
@@ -337,6 +355,14 @@ void Link::gesture(const char *component, const char *name, const std::string &t
     }
 }
 
+void Link::drag(const std::string &range, double share, const std::string &view)
+{
+    if (s_shared) {
+        Locked locked;
+        s_shared->state->drag(range, share, view, now_ms());
+    }
+}
+
 void Link::press(const char *component, bool held)
 {
     if (s_shared) {
@@ -344,6 +370,17 @@ void Link::press(const char *component, bool held)
         s_shared->state->press(component, held, now_ms());
         s_shared->is_pressed = true;
     }
+}
+
+bool Link::draws(const std::string &json)
+{
+    std::lock_guard<std::mutex> one(s_starting);
+    if (!s_shared) {
+        s_program = json;
+        return true;
+    }
+    Locked locked;
+    return s_shared->state->draws(json);
 }
 
 void Link::shows_all_of(const std::string &view)

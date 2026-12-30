@@ -41,6 +41,26 @@ private:
     bool _open = false;
 };
 
+// Where a finger has put the ranges that a screen draws. Of each, only the newest place within 40 ms goes out.
+class Drags {
+public:
+    struct Drag {
+        std::string range;
+        std::string view;               // The one that the finger was put on
+        double share = 0;
+        uint32_t since = 0;
+    };
+    // Whether it waits from another view. Then all of it goes out before a new place: two views are never one input
+    bool has_other(const std::string &range, const std::string &view) const;
+    void put(const std::string &range, const std::string &view, double share, uint32_t now_ms);
+    // Those that are due, or all without a time, in the order they were begun
+    std::vector<Drag> take(std::optional<uint32_t> now_ms);
+    void clear() { _waiting.clear(); }
+
+private:
+    std::vector<Drag> _waiting;
+};
+
 // How far a turn goes in a wide range, such as the time of a long video: step by step when turned slowly, and
 // up to what the engine allows per detent when turned fast.
 class Pace {

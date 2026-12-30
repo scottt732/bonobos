@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -58,6 +59,9 @@ public:
         // For a board that is a sign. None: nobody knows, which isn't the same as dark, so show it in a way that is
         // no answer, such as a slow pulse.
         std::optional<Sign> sign;
+        // The scene as the engine sent it, or null: for a program that reads it by itself, such as an app that is newer than
+        // the firmware. What is shown ahead of the engine isn't in it: `shown`, `value`, and a panel's `editing`.
+        std::shared_ptr<const std::string> said;
 
         // For a screen that shows one picture at a time: the id to give gesture() as `item`. Empty unless a tap can
         // change that picture's mark.
@@ -78,6 +82,8 @@ public:
 
     // The main dial, which is called "dial"
     void turn(int steps, uint32_t now_ms);
+    // The same for a finger that puts the value of a scene somewhere: exactly so many steps, however fast, and past the marks
+    void put(int steps, uint32_t now_ms);
     // Any other turned control, by its id. It moves nothing in the scene. One with the hint `adjust` does nothing while
     // it has nothing to change.
     void turn(const std::string &control, int steps, uint32_t now_ms);
@@ -91,8 +97,15 @@ public:
     // nothing comes of it.
     void gesture(const char *component, const char *name, const std::string &target, uint32_t now_ms,
                  const std::string &item = {}, const std::string &hit = {});
+    // A finger puts one of the ranges that a panel draws somewhere: `affordance` of the entry's range, and a share of its way
+    // from 0 to 1. For a screen whose gesture `drag` says `adjust`. Tell it with each move. view: State::view as it was drawn
+    // when the finger went down, whatever has come since. Without a scene that the engine named, nothing is sent.
+    void drag(const std::string &range, double share, const std::string &view, uint32_t now_ms);
     // A button. held: it was a long press
     void press(const char *component, bool held, uint32_t now_ms);
+    // What the program that draws the scenes can draw, beyond what the board's description says: see with_program(). Empty: only
+    // that, such as when it is gone. False if it can't be so, and then nothing changes.
+    bool draws(const std::string &json);
     // All of a panel's title and text is there to be read, with nothing cut. view: State::view as it was drawn, or empty.
     // Without this, the engine refuses a press on an entry that is `read_first`. It ends by itself when the panel says
     // something else.
@@ -156,18 +169,23 @@ private:
     bool hears_dials() const { return _dials.any() || !_config.caps.named.empty(); }
     bool means_understood() const;
     void send_waiting();
+    void put_drags(std::optional<uint32_t> now_ms, std::vector<Outgoing> &out);
     Mark act(uint32_t now_ms);
     int shown(uint32_t now_ms);
     double value(uint32_t now_ms);
+    void go(int steps, uint32_t now_ms);
     void go_ahead(int index, uint32_t n, uint32_t now_ms);
     void end_change(uint32_t n, uint32_t now_ms);
     void stay_ahead();
     void take_back();
 
     LinkConfig _config;
+    Capabilities _board;                    // As its description says
+    std::shared_ptr<const std::string> _said;
     Topics _topics;
     InputCounter _counter;
     StepMerger _merger;
+    Drags _drags;
     std::map<std::string, StepMerger> _beside;  // Of the turned controls beside the main dial
     Dials _dials;                               // Of those with the hint `adjust`
     std::map<std::string, NamedButton> _buttons;    // Those with a name on them that have something to do

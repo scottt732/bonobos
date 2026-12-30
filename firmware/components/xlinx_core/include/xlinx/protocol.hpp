@@ -107,6 +107,9 @@ struct Touched {
 
 std::string gesture_payload(const char *control, const char *gesture, const Touched &on, const Mark &input, const std::string &view = {}, bool read = false);
 
+// A finger that puts one of several ranges of the screen somewhere: which one, and where, from 0 to 1
+std::string drag_payload(const char *control, const std::string &range, double share, const Mark &input, const std::string &view);
+
 // Something that the board measures
 struct Reading {
     std::string id;                     // Letters, digits, - and _
@@ -274,5 +277,12 @@ struct Capabilities {
 // `trusts`: the name of the engine's key, if the device was given one. It then gets pictures from addresses with that key.
 std::optional<Capabilities> capabilities_from_board(const char *json, size_t len, const std::string &device_id,
                                                     const std::string &trusts = {});
+
+// The same board with what its program draws: a JSON object with `components` and `surfaces`, in each of them what to add, by
+// the id that the board gave it. An object goes into the one that is there, and anything else takes its place:
+// {"surfaces": {"screen": {"components": {"fader": {}}, "arxenal": 12}}}. It is for what the engine needs to know. What the board
+// itself goes by, such as which button leads back, stays as its description says. None if it isn't an object, or names something that
+// the board doesn't have.
+std::optional<Capabilities> with_program(const Capabilities &board, const std::string &json);
 
 } // namespace xlinx

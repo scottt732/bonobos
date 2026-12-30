@@ -21,12 +21,17 @@ class Link {
 public:
     static esp_err_t start(LinkConfig config, LinkSettings settings);
     static void turn(int steps);
+    static void put(int steps);      // By a finger: LinkState::put
     static void turn(const std::string &control, int steps);
     static void move(const std::string &control, double share);
     static void gesture(const char *name, const std::string &target = {});
     static void gesture(const char *component, const char *name, const std::string &target, const std::string &item = {},
                         const std::string &hit = {});
+    // With each move of a finger on a range that the screen draws: see LinkState::drag
+    static void drag(const std::string &range, double share, const std::string &view);
     static void press(const char *component, bool held);
+    // See LinkState::draws. Before start() it is kept until then, and nobody can say yet whether it fits: true
+    static bool draws(const std::string &json);
     // Once a panel is drawn: see LinkState::shows_all_of
     static void shows_all_of(const std::string &view);
     static void readings(std::vector<Reading> readings);

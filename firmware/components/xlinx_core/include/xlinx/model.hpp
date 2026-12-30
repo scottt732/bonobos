@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace xlinx {
@@ -19,6 +21,16 @@ struct Mark {
 struct Preview {
     int width = 0, height = 0;      // Only their ratio matters. 0 when not known
     std::string blurhash;           // Or empty
+};
+
+// Options of a component of Arxenal that are looks and nothing else: a word, or yes or no
+using Looks = std::vector<std::pair<std::string, std::variant<bool, std::string>>>;
+
+// How its app would like it to be drawn, for a surface that names its `components`. What it is and what can be done with it
+// stays the same, so it may always be drawn as before.
+struct ShownAs {
+    std::string component;
+    Looks looks;
 };
 
 struct GalleryItem {
@@ -58,6 +70,17 @@ struct PanelEntry {
     bool assumed = false;           // `on` is what was sent last, and nothing says whether it is so
     std::string says = "";          // What is chosen or measured, to stand beside the label, or empty
     std::optional<Range> range = {};    // To be drawn in this row
+    std::optional<ShownAs> shown_as = {};
+    std::string together = "";      // The id of one of the panel's `together`, or empty. Then `part` says what it is in it
+    std::string part = "";
+};
+
+// Some entries of a panel that are one thing, such as an envelope, for a surface that names its component. Draw it where the
+// first of them stands, in place of their rows. What each of them is, and what an input for it does, stays the same.
+struct Together {
+    std::string id;
+    std::string label;
+    ShownAs shown_as;
 };
 
 // The engine's `gallery` scene. selected_index and window_start are absolute.
@@ -88,6 +111,7 @@ struct Row {
     std::string state = {};         // As of a picture
     bool enabled = true;            // It can't be chosen now: draw it dim. A press is still sent, and the engine says why
                                     // nothing came of it
+    Looks looks = {};               // What it is in the component of the scene's `shown_as`, such as which card
 };
 
 // The engine's `list` scene: words to choose from. Indexes are absolute, as in a gallery.
@@ -95,6 +119,7 @@ struct Rows {
     std::string affordance;
     std::string prompt;             // What is being chosen, or empty
     std::vector<Row> items;
+    std::optional<ShownAs> shown_as = {};   // None: as any list
     int selected_index = 0;
     int window_start = 0;
     int total = -1;
@@ -116,6 +141,7 @@ struct Panel {
     std::string text;
     std::string image;
     std::vector<PanelEntry> entries;
+    std::vector<Together> together = {};
     int selected_index = -1;        // -1: entries are tapped, and none is highlighted
     std::optional<Mark> ack;
     bool app_away = false;
@@ -159,6 +185,7 @@ struct Value {
     std::vector<PanelEntry> entries = {};   // The first of its panel, for a board that says it has room. A tap names one
     std::vector<double> marks = {}; // Where a dial stops. The core does it, so only draw them
     bool unknown = false;           // Nobody knows the value: it is the lowest one then, and `says` is "–"
+    std::optional<ShownAs> shown_as = {};
 };
 
 // How a control with a place of its own, such as a fader, takes hold of a value

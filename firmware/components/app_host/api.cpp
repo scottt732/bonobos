@@ -54,6 +54,7 @@ bos_self::~bos_self()
 {
     save();
     cJSON_Delete(settings);
+    bos_xlinx_draws(this, nullptr);
 }
 
 std::string bos_self::folder() const
@@ -471,6 +472,11 @@ void bos_xlinx_turn(int steps)
     xlinx::Link::turn(steps);
 }
 
+void bos_xlinx_put(int steps)
+{
+    xlinx::Link::put(steps);
+}
+
 bool bos_xlinx_list(bos_xlinx_list_t *list)
 {
     const xlinx::DeviceState &s = xlinx_view().state;
@@ -655,6 +661,49 @@ bool bos_xlinx_menu(bos_xlinx_menu_t *menu)
     // Scenes from before a gesture keep arriving after it. Nothing made since the start leaves nothing to wait for.
     menu->answered = v.menu_input == 0 || (from.ack && from.ack->boot == xlinx_link::boot() && from.ack->n >= v.menu_input);
     return true;
+}
+
+const char *bos_xlinx_state(size_t *length)
+{
+    const std::shared_ptr<const std::string> &said = xlinx_view().said;     // Lives as long as the copy of the view
+    if (said) {
+        s_marks_version = s_xlinx.version;
+    }
+    if (length) {
+        *length = said ? said->size() : 0;
+    }
+    return said ? said->c_str() : nullptr;
+}
+
+void bos_xlinx_ahead(bos_xlinx_ahead_t *ahead)
+{
+    const xlinx::LinkState::View &v = xlinx_view();
+    *ahead = {v.shown, v.value, v.state.panel && v.state.panel->editing};
+}
+
+bool bos_xlinx_draws(bos_self_t *self, const char *json)
+{
+    static const bos_self_t *s_by = nullptr;    // The one whose words count: the last that said any
+    if (!json) {
+        if (s_by == self) {
+            s_by = nullptr;
+            xlinx::Link::draws("");
+        }
+        return true;
+    }
+    if (!xlinx::Link::draws(json)) {
+        ESP_LOGW(self->id.c_str(), "This board can't show what the app says that it draws");
+        return false;
+    }
+    s_by = self;
+    return true;
+}
+
+void bos_xlinx_drag(const char *range, double share, const char *view)
+{
+    if (range && view) {
+        xlinx::Link::drag(range, share, view);
+    }
 }
 
 void bos_xlinx_press(const char *component)

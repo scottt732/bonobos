@@ -46,6 +46,32 @@ std::optional<int> StepMerger::flush()
     return steps;
 }
 
+bool Drags::has_other(const std::string &range, const std::string &view) const
+{
+    return std::any_of(_waiting.begin(), _waiting.end(), [&](const Drag &d) { return d.range == range && d.view != view; });
+}
+
+void Drags::put(const std::string &range, const std::string &view, double share, uint32_t now_ms)
+{
+    const auto at = std::find_if(_waiting.begin(), _waiting.end(), [&](const Drag &d) { return d.range == range; });
+    if (at != _waiting.end()) {
+        at->share = share;
+    } else {
+        _waiting.push_back({range, view, share, now_ms});
+    }
+}
+
+std::vector<Drags::Drag> Drags::take(std::optional<uint32_t> now_ms)
+{
+    std::vector<Drag> due, rest;
+    for (Drag &d : _waiting) {
+        const bool is_due = !now_ms || *now_ms - d.since >= StepMerger::WINDOW_MS;
+        (is_due ? due : rest).push_back(std::move(d));
+    }
+    _waiting = std::move(rest);
+    return due;
+}
+
 int Pace::steps(int detents, double most, uint32_t now_ms)
 {
     if (detents == 0) {

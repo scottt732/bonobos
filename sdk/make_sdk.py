@@ -82,9 +82,12 @@ def main():
     shutil.copyfile(args.exports, args.out / "exports.txt")
     shutil.copyfile(HERE.parent / "LICENSE", args.out / "LICENSE")
     lvgl = next(path.parent for path in headers if path.name == "lvgl.h")
+    (args.out / "licenses").mkdir(exist_ok=True)
     for name, to in LICENSES.items():
-        (args.out / "licenses").mkdir(exist_ok=True)
         shutil.copyfile(lvgl / name, args.out / "licenses" / to)
+    # Its header is all that apps get of it, and has its license at the top
+    if not any(path.name == "cJSON.h" for path in headers):
+        raise SystemExit("cJSON.h isn't among the headers for apps")
 
 
 if __name__ == "__main__":

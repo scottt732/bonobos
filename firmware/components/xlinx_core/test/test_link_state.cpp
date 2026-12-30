@@ -611,6 +611,27 @@ static void only_what_can_be_changed_is()
     CHECK(!link.view(7).state.panel && link.view(7).shown == -1);
 }
 
+static void a_finger_goes_as_far_as_it_says()
+{
+    LinkState link = make();
+    link.on_connected();
+    send(link, R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T","image":null,)"
+               R"("value":0,"min":0,"max":7200,"step":5,"fast_step":145,"marks":[100],"unit":"s","ack":null,"app_away":false}})");
+    uint32_t now = 1000;
+    for (int i = 0; i < 6; ++i, now += 5) {
+        link.put(10, now);                          // Fast, and past the mark
+    }
+    CHECK(link.view(now).value == 300);
+    link.put(-30, now);
+    CHECK(link.view(now).value == 150);
+    const auto sent = link.tick(now + 100);
+    CHECK(sent.size() == 1 && sent[0].payload.find("\"delta\":30") != std::string::npos);
+    link.on_disconnected();
+    link.put(4, now + 200);
+    link.on_connected();
+    CHECK(link.tick(now + 400).empty());
+}
+
 static void a_wide_range_goes_faster_when_turned_fast()
 {
     const std::string head = R"({"scene_stack_depth":1,"scene_id":"v","scene":{"type":"value","affordance":"position","title":"T",)"
@@ -738,8 +759,43 @@ static void a_trouble_is_kept_until_it_is_over()
     CHECK(link.view(0).trouble);
 }
 
+static void a_program_can_draw_more_than_the_board_says()
+{
+    const std::string surfaces = R"({"surfaces":[{"id":"screen","role":"main_display"}]})";
+    LinkState link(LinkConfig{"xlinx", "knob-3f2a", "9c41e0", Capabilities{"{\"components\":[]}", surfaces, "{}"}});
+    const std::string draws = R"({"surfaces":{"screen":{"arxenal":12}}})";
+    const std::string both = R"({"surfaces":[{"id":"screen","role":"main_display","arxenal":12}]})";
+    CHECK(link.draws(draws));               // Before there is a connection: it says so with all else
+    CHECK(link.tick(0).empty());
+    const auto said = link.on_connected();
+    CHECK(said.size() > 2 && said[2].topic == "xlinx/devices/knob-3f2a/v1/capabilities/surfaces" && said[2].payload == both);
+    CHECK(link.draws(draws) && link.tick(10).empty());      // Nothing new
+    CHECK(!link.draws(R"({"surfaces":{"other":{}}})") && link.tick(20).empty());
+    CHECK(link.draws(""));                  // It is gone
+    const auto out = link.tick(30);
+    CHECK(out.size() == 1 && out[0].topic == "xlinx/devices/knob-3f2a/v1/capabilities/surfaces" && out[0].payload == surfaces && out[0].retain && out[0].qos == 1);
+}
+
+static void a_program_can_read_the_scene_by_itself()
+{
+    LinkState link = make();
+    link.on_connected();
+    CHECK(!link.view(0).said);
+    const std::string scene = gallery(3, 0);
+    link.on_message(STATE, scene.data(), scene.size());
+    const auto view = link.view(0);
+    CHECK(view.said && *view.said == scene);
+    link.on_message(STATE, "{nope", 5);
+    CHECK(!link.view(0).said && link.view(0).state.unreadable && *view.said == scene);
+    link.on_message(STATE, scene.data(), scene.size());
+    link.on_message(STATE, nullptr, LinkState::MAX_MESSAGE + 1);
+    CHECK(!link.view(0).said);
+}
+
 int main()
 {
+    a_program_can_draw_more_than_the_board_says();
+    a_program_can_read_the_scene_by_itself();
     a_trouble_is_kept_until_it_is_over();
     a_message_that_cannot_be_shown_says_so();
     a_press_says_if_it_was_long();
@@ -772,6 +828,7 @@ int main()
     a_key_beside_the_screen_ends_no_change();
     a_push_that_nobody_answers_is_taken_back();
     only_what_can_be_changed_is();
+    a_finger_goes_as_far_as_it_says();
     a_wide_range_goes_faster_when_turned_fast();
     a_turn_of_what_nobody_knows_is_sent_and_not_shown();
     the_devices_menu();

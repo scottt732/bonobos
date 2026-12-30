@@ -21,7 +21,7 @@ static bool is_one_of(const std::vector<std::string> &names, const char *name)
 }
 
 LinkState::LinkState(LinkConfig config)
-    : _config(std::move(config)), _topics{_config.prefix, _config.device_id}, _counter(_config.boot),
+    : _config(std::move(config)), _board(_config.caps), _topics{_config.prefix, _config.device_id}, _counter(_config.boot),
       _dials(_config.caps.adjusts)
 {
 }
@@ -44,6 +44,25 @@ std::vector<Outgoing> LinkState::on_connected()
         // Always, and after "online": what the broker still has may be from before, or from other firmware
         page(),
     };
+}
+
+bool LinkState::draws(const std::string &json)
+{
+    auto caps = json.empty() ? std::optional(_board) : with_program(_board, json);
+    if (!caps) {
+        return false;
+    }
+    const auto say = [&](const char *kind, std::string &now, std::string &then) {
+        if (now != then) {
+            now = std::move(then);
+            if (_connected) {               // Else on_connected() says it
+                _ready.push_back({_topics.capability(kind), now, true, 1});
+            }
+        }
+    };
+    say("components", _config.caps.components, caps->components);
+    say("surfaces", _config.caps.surfaces, caps->surfaces);
+    return true;
 }
 
 Outgoing LinkState::page()
@@ -271,6 +290,7 @@ void LinkState::on_disconnected()
     _in_hand.clear();
     _dials.forget_turns();
     _merger = StepMerger();
+    _drags.clear();
     _selection.forget_turns();
     if (_ahead) {
         take_back();
@@ -395,6 +415,9 @@ void LinkState::on_state(const char *data, size_t len)
     auto state = std::make_unique<DeviceState>();       // Too large for the stack of the task that messages come on
     if (!(len <= MAX_MESSAGE && parse_device_state(data, len, *state))) {
         state->unreadable = len > 0;
+        _said.reset();
+    } else {
+        _said = std::make_shared<const std::string>(data, len);
     }
     _state = std::move(*state);
     const std::optional<Mark> mark = ack_of(_state);
@@ -446,10 +469,23 @@ void LinkState::turn(int steps, uint32_t now_ms)
     } else if (const Range *range = _state.panel ? _state.panel->edited() : nullptr) {
         steps = along(*range);
     }
+    go(steps, now_ms);
+}
+
+void LinkState::put(int steps, uint32_t now_ms)
+{
+    if (_connected && !holds_back(DIAL)) {
+        go(steps, now_ms);
+    }
+}
+
+void LinkState::go(int steps, uint32_t now_ms)
+{
     if (steps == 0) {
         return;
     }
     _merger.add(steps, now_ms);
+    const bool nowhere = _state.value && _state.value->unknown;
     if (!nowhere && (_state.gallery || _state.rows || _state.value || (_state.panel && _state.panel->selected_index >= 0))) {
         // Show the move at once; it is numbered when it goes out
         _selection.sent(Selection::UNSENT, steps, now_ms);
@@ -528,6 +564,25 @@ void LinkState::gesture(const char *component, const char *name, const std::stri
         }
     }
     _ready.push_back({_topics.input(), gesture_payload(component, name, {target, item, hit, _state.subject}, mark, _view, has_read()), false, 0});
+}
+
+void LinkState::drag(const std::string &range, double share, const std::string &view, uint32_t now_ms)
+{
+    if (!_connected || _old || range.empty() || view.empty() || !std::isfinite(share)) {
+        return;
+    }
+    send_waiting();
+    if (_drags.has_other(range, view)) {
+        put_drags(std::nullopt, _ready);
+    }
+    _drags.put(range, view, std::clamp(share, 0.0, 1.0), now_ms);
+}
+
+void LinkState::put_drags(std::optional<uint32_t> now_ms, std::vector<Outgoing> &out)
+{
+    for (const Drags::Drag &d : _drags.take(now_ms)) {
+        out.push_back({_topics.input(), drag_payload(TOUCH, d.range, d.share, {_counter.boot(), _counter.next()}, d.view), false, 0});
+    }
 }
 
 bool LinkState::has_read() const
@@ -632,6 +687,7 @@ void LinkState::send_waiting()
 Mark LinkState::act(uint32_t now_ms)
 {
     send_waiting();
+    put_drags(std::nullopt, _ready);
     adjust(_dials.turns(std::nullopt), now_ms, _ready);
     adjust(_dials.places(now_ms, true), now_ms, _ready);
     _last_gesture = _counter.next();
@@ -660,6 +716,7 @@ std::vector<Outgoing> LinkState::tick(uint32_t now_ms)
             out.push_back(beside(control, *steps));
         }
     }
+    put_drags(now_ms, out);
     adjust(_dials.places(now_ms), now_ms, out);
     for (const Dials::Input &question : _dials.questions()) {
         out.push_back(adjust(question));
@@ -768,6 +825,7 @@ LinkState::View LinkState::view(uint32_t now_ms)
     v.faders = _dials.faders();
     v.buttons = _buttons;
     v.state = _state;
+    v.said = _said;
     // One that was never heard of may only be out of reach for this login, so nothing is concluded from that
     const auto is = [this](bool there) {
         return std::any_of(_engines.begin(), _engines.end(), [there](const auto &e) { return e.second.online == there; });

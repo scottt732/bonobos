@@ -86,6 +86,26 @@ static void newer_messages()
     CHECK(caps && same_json(caps->components, hints));      // passed on as written, null hints too
 }
 
+static void a_program_says_what_it_draws()
+{
+    const std::string board = R"({"components":[{"id":"dial","type":"encoder"},{"id":"screen_touch","type":"touch","input":{"kind":"gesture","gestures":{"tap":"select"}}}],
+        "surfaces":[{"id":"screen","role":"main_display","width":466,"scene_types":{"list":{"window":41},"value":{}}}]})";
+    const auto caps = capabilities_from_board(board.data(), board.size(), "knob-3f2a");
+    CHECK(caps);
+    const auto more = with_program(*caps, R"({"components":{"screen_touch":{"input":{"gestures":{"drag":"adjust"}}}},
+        "surfaces":{"screen":{"arxenal":12,"components":{"fader":{}},"scene_types":{"list":{"window":21},"panel":{"values":true}}}}})");
+    CHECK(more && same_json(more->components, R"({"components":[{"id":"dial","type":"encoder"},{"id":"screen_touch","type":"touch",
+        "input":{"kind":"gesture","gestures":{"tap":"select","drag":"adjust"}}}]})"));
+    CHECK(more && same_json(more->surfaces, R"({"surfaces":[{"id":"screen","role":"main_display","width":466,"arxenal":12,"components":{"fader":{}},
+        "scene_types":{"list":{"window":21},"value":{},"panel":{"values":true}}}]})"));
+    CHECK(more && more->metadata == caps->metadata);
+    const auto same = with_program(*caps, "{}");
+    CHECK(same && same->surfaces == caps->surfaces && same->components == caps->components);
+    for (const char *bad : {"", "[]", "{nope", R"({"surfaces":{"other":{}}})", R"({"surfaces":{"screen":3}})", R"({"components":["dial"]})"}) {
+        CHECK(!with_program(*caps, bad));
+    }
+}
+
 static void binding_state_and_bad_text()
 {
     const std::string base =
@@ -243,6 +263,7 @@ int main()
     topics();
     gallery_state();
     newer_messages();
+    a_program_says_what_it_draws();
     binding_state_and_bad_text();
     panel_list_and_value();
     entries_beside_a_scene();
