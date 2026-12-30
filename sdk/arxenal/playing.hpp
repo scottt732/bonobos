@@ -290,6 +290,7 @@ private:
     bool change(const std::string &how, Result &gives);
     void fit_view();
     void show_note(int index);                  // Brings it into view
+    void look_at(float zoom, float view, float zoom_notes, int low);
     void view_from(float zoom, float view, float zoom_notes, int low);          // From a person
     float shown() const { return _options.length / _options.zoom; }             // Quarters
     int rows() const;

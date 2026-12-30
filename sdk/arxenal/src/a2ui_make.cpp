@@ -1,5 +1,7 @@
 #include "a2ui_make.hpp"
 
+#include <cstdio>
+
 namespace arx::a2ui {
 
 using Is = JsonValue::Kind;

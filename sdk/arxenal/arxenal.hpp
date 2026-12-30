@@ -33,6 +33,7 @@
 #include "showing.hpp"
 #include "surfaces.hpp"
 #include "values.hpp"
+#include "version.hpp"
 #include "weather.hpp"
 #include "when.hpp"
 #include "words.hpp"

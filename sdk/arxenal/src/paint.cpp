@@ -1008,6 +1008,12 @@ void Painter::focus(Box box, int radius, bool held)
 void Painter::veil(Box box)
 {
     const int step = theme.metrics.tiny ? 1 : 2;
+    if (box.h < 4 * step && box.w > box.h) {            // Rows would cover all of a thin line, or nothing of it. So it gets gaps
+        for (int x = box.x + step; x < box.right(); x += 2 * step) {
+            rect({x, box.y, LV_MIN(step, box.right() - x), box.h}, 0, theme.colors().background.color);
+        }
+        return;
+    }
     for (int y = box.y; y < box.bottom(); y += 2 * step) {
         rect({box.x, y, box.w, step}, 0, theme.colors().background.color);
     }

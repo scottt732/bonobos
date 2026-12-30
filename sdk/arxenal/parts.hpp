@@ -42,6 +42,7 @@ public:
     void describe(std::vector<Affordance> &to) const override;
     const char *id_endings() const override { return _endings.c_str(); }
     bool together() const override { return true; }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
 
 protected:
     using Component::Component;
@@ -55,6 +56,8 @@ protected:
     const ControlPart &piece(int index) const { return _parts[static_cast<size_t>(index)]; }
     int count() const { return static_cast<int>(_parts.size()); }
     int find(const std::string &ending) const;              // -1 if there is none
+    static std::string name_of(const ControlPart &part);    // What the app calls it
+    int named(const std::string &part) const;               // The one that it calls so, or -1
     bool put(int index, float value);                       // From a person: calls back if it is another one, and then this may be gone
     bool land(int index, float value);                      // The same with one that is as it is to be
     void set_part(int index, float value);                  // By the app
@@ -69,6 +72,7 @@ protected:
     bool hold_part(int part);                               // A finger took it. False if nothing is to come of that: take_dial()
     Result perform(const std::string &id, const Operation &operation) override;
     void parts_changed() override;
+    bool part_is_off(int part) const override { return part >= count() || !usable(part); }
 
 private:
     void mark_parts();                                      // Which of them the app says can't be changed
@@ -81,6 +85,8 @@ private:
     int _at = 0, _leaving = 0;                              // Which range of its place is held
 };
 
+// Of a field with two ways: around the line that one of them goes along, inside of the field
+Component::PartMark line_mark(const Theme &theme, Box field, int x, int y, bool upright);
 // Over it: its label, and across from that what it says
 void paint_title(Painter &p, const std::string &label, const std::string &value, int width, uint32_t behind, bool strong = false);
 int title_height(const Theme &theme, bool there);

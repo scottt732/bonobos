@@ -195,6 +195,8 @@ struct XyFieldOptions {
     std::function<void(const std::string &target, float value)> on_change{};        // Once for each axis that moved
     std::function<void(const std::string &x, const std::string &y)> on_choose{};    // The axes are for others now
     std::vector<DisabledPart> disabled_parts{};     // By the ids of targets: "cutoff"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -217,6 +219,7 @@ public:
     void nudge(int x, int y);                   // By a person at two dials. The focus stays where it is
     void let_go() override;
     Box stop_box(int stop) const override;
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     std::string reads() const override;
     lv_point_t puck() const;
 

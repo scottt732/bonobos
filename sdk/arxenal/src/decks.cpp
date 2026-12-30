@@ -1,6 +1,7 @@
 #include "../decks.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace arx::decks {
 

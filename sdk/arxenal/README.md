@@ -83,6 +83,20 @@ other->mouse(lv_sdl_mouse_create());
 Stage::create(place, {graphite(), Metrics::of(390, 844, false).part(390, 80), fonts, {}});
 ```
 
+**A component in a scene of your own**, where the scene has the dial and other things take fingers, too:
+
+```cpp
+const auto mix = dial(place, {.label = "Mix", .size = 200, .lets_through = true});      // The middle of the ring is the scene's
+const auto amp = envelope(place, {.label = "Amp"});
+amp->set_marked_part("sustain", true);                  // The dial of the scene is on this part, and holds it
+```
+
+- `lets_through`, of a dial, a radial menu and a hand of cards: a finger that comes down where nothing of it is goes to what LVGL finds behind it.
+- `set_marked_part()`, or the options `marked_part` and `marked_part_held`, for all that have `disabled_parts`, and by the same names. The mark is only drawn, on any stage: the focus stays, nothing is held, and nobody is told. `""` takes it away.
+- `.empty_middle = true` of a colour picker writes nothing in its ring. Without it a name is there as a whole or not at all, as a small ring has room for a few letters.
+- `.tempo_unit = "BPM"` of a transport and `.level_unit = "dBFS"` of a mixer strip are written as they are given, in place of bpm and dB.
+- `CATALOGUE_VERSION` is the round of the catalogue that this kit is of, and `CardHand::MOST` how many items a hand is made for. `List`, `Radial`, `Breadcrumb`, `Swatches` and `LogView` have one, too. Tell others these, and don't copy them.
+
 **Two old things still go by time.** Nothing new gets them, and other platforms don't have them:
 
 - *Letting go after 8 seconds without a turn:* slider, range slider, arc dial, number, rating, wheel, carousel, time picker,
@@ -262,6 +276,8 @@ to do:
 | `stops()`, `stop_box()`, `activate()` | How many places the dial has on it, where each is, and what a press there does. A tap comes to `activate()` as well |
 | `holds()`, `turned()`, `next_part()` | Only if a press keeps the dial on it. `lets_go_by_itself()` should be false: new things don't go by time |
 | `can_use()`, `off()`, `parts_changed()`, `paint_part()` | Only if it has parts that can be disabled one by one: `disabled_parts` in its options is taken care of. Whether anything at a stop can be changed, and how one that can't is drawn |
+| `part_is_off()`, `part_mark()` | The same: whether a part that a finger has can't be changed any more, by its number for `finger_has()`, and where the mark of a part lies, for `marked_part` |
+| `is_drawn()` | Only if there is room in it that isn't its own: with `let_through(true)` a finger there is for what is behind |
 | `finger_has()`, `waits()`, `outdated()` | Only if a finger drags a value: say that it has a part before each value that it sets, ask whether what the app says of it has to wait, and say `outdated()` before the app is told |
 | `held_down()`, `pushed()`, `turns_while_down()` | Only if it matters that the dial is down |
 | `describe()`, `perform()` | What it is to others: start with `about(kind)`. And what they can do: a `Result` for each operation, where what makes no sense is `BadArguments` and changes nothing. The registry has checked before that it is there, enabled, and that numbers are numbers |

@@ -423,6 +423,7 @@ CardHand::CardHand(lv_obj_t *parent, CardHandOptions options) : Component(parent
     pick(std::move(picked));
     set_width(_options.width);
     set_touchable(true);
+    let_through(_options.lets_through);
 }
 
 int CardHand::find(const std::string &id) const

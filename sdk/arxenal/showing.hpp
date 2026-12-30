@@ -50,6 +50,7 @@ struct LogViewOptions {
 // the end it follows again. By dial a press holds it, and turning scrolls. To others it is a list, and the focused line is the last in view
 class LogView : public Component {
 public:
+    static constexpr int MOST = 101;             // `most` in the catalogue's shown_as.json: a list with more isn't for it
     LogView(lv_obj_t *parent, LogViewOptions options);
     void add(std::string line);
     void clear();

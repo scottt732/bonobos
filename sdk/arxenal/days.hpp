@@ -47,6 +47,8 @@ struct WeekdaysOptions {
     int width = FILL;
     std::function<void(const std::vector<std::string> &days)> on_change{};      // From Monday on, whatever is first here
     std::vector<DisabledPart> disabled_parts{};         // "monday" to "sunday"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -61,6 +63,7 @@ public:
     void set_days(const std::vector<std::string> &days);
     int stops() const override { return 7; }
     Box stop_box(int stop) const override;
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     bool can_use(int stop) const override;
     void activate(int stop) override { put(day_at(stop), !_on[static_cast<size_t>(day_at(stop))]); }
     void describe(std::vector<Affordance> &to) const override;

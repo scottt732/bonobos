@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 #include "paint.hpp"
@@ -176,6 +177,18 @@ public:
     // nothing there. While all of it is disabled so are they, each for its own reason if it has one
     void set_disabled_parts(std::vector<DisabledPart> parts);
     const std::vector<DisabledPart> &disabled_parts() const { return _parts_off; }
+    // Who has the dial itself, and a scene of its own, says here which part it is on, by the same words. That part has the mark, a stronger one while it is held, on any stage. It is only drawn: the focus of the stage is where it was, nothing is held, no
+    // value changes and nobody hears of it. The mark goes by the part and not by the places of the dial, as one place can be for two parts. Empty, or a part that isn't there: no mark
+    void set_marked_part(std::string part, bool held = false);
+    const std::string &marked_part() const { return _marked; }
+    bool marks_held() const { return _marked_held; }
+    struct PartMark {
+        Box box;
+        int radius = 0;
+        bool on_light = false;                  // It lies in something that is lit. With one bit the mark is dark there
+    };
+    PartMark mark_of(int stop) const { return {stop_box(stop), stop_radius(stop)}; }
+    virtual std::optional<PartMark> part_mark(const std::string &) const { return {}; }       // Around what the mark goes for this part. Nothing if it isn't there
     void set_hidden(bool hidden);
     void set_width(int width);                  // Pixels, NATURAL or FILL
     Extent size() const { return {_width, _height}; }           // As it was measured last, also before LVGL has laid it out
@@ -220,6 +233,7 @@ public:
     Result operate(const std::string &id, const Operation &operation) final;
     bool offered() const override;
     static Component *of(lv_obj_t *obj);                // nullptr for objects that aren't ours
+    bool takes(int x, int y) const { return !_lets_through || is_drawn(x, y); }         // Whether a finger that comes down there, in the component, is for it
     virtual Part part() const { return Part::Other; }
     virtual bool together() const { return false; }     // What it and those in it offer is one component to others: Affordance::together
     virtual void covered() {}                           // Nobody can be at it now: something is over it, it is disabled, or it is hidden, also with what it is in. Before the next thing is done, and maybe more than once
@@ -247,6 +261,8 @@ protected:
     virtual void animated(const Tween &) { invalidate(); }
     virtual void enabled_changed() {}
     virtual void parts_changed() {}                     // Others of its parts are disabled now
+    virtual bool part_is_off(int) const { return false; }       // Whether one that a hand has, by its number for finger_has(), can't be changed any more
+    virtual bool is_drawn(int, int) const { return true; }      // Whether something of it is there, for who says lets_through
     virtual bool says_now() const { return false; }     // It has room of its own for what it is elsewhere, and for its dot
 
     virtual void lost() {}                              // Disabled or hidden: nobody is at it any more
@@ -291,6 +307,7 @@ protected:
     // The same for what is made of many shapes over each other, such as a band of colours: seen through, their seams would show. So it is drawn whole, and what is behind it over that. Nothing else may be in `box`
     void paint_whole_part(Painter &p, bool can, Box box, const std::function<void()> &how) const;
     void set_touchable(bool touchable);
+    void let_through(bool lets);                        // A finger that comes down where nothing of it is, by is_drawn(), isn't for it but for what is behind
     uint32_t context() const { return _context; }       // The key of what it is in, or of itself for what is over others
     Affordance about(Kind kind) const;                  // Id, label and enabled are filled in
 
@@ -320,9 +337,11 @@ private:
     const Component *inside_of() const; // The nearest one that it is in, or nullptr
     void look_around();                 // Whether it can be used, by itself and by what it is in
     void pass_on();                     // The same for all that is in it
+    void paint_mark(Painter &p, const PartMark &mark, bool held) const;
     int below() const;          // Under what it draws itself: what it is elsewhere
     void paint_form(Painter &p) const;
     void finger_gone();         // What waited for it counts
+    void drop_parts();          // What a hand has and can't be changed any more, it has no longer
     bool tight(const Box &stop) const;  // There is no room beside that for the mark, between here and the edge of the stage
 
     lv_obj_t *_obj = nullptr;
@@ -330,6 +349,8 @@ private:
     std::optional<Busy> _stage_there;   // It stays in memory as long as this
     std::string _id, _label, _why_disabled, _now, _assigned;
     std::vector<DisabledPart> _parts_off;
+    std::string _marked;                // Of its parts, by who has the dial
+    bool _marked_held = false;
     std::vector<int> _in_finger;        // The parts that a finger has
     std::vector<std::pair<int, std::function<void()>>> _said;   // What the app said of these meanwhile
     uint32_t _context = 0;      // The key of what it is in
@@ -337,7 +358,7 @@ private:
     int _width = 0, _height = 0;
     bool _changed_here = false, _learning = false;
     bool _enabled = true, _off = false;     // _off: disabled by itself, and not only by what it is in
-    bool _touchable = false, _pressed = false, _dragging = false, _measuring = true, _made = false;
+    bool _touchable = false, _lets_through = false, _pressed = false, _dragging = false, _measuring = true, _made = false;
     bool _on_stop = false;      // It came down on one of its places, `_pressed_stop`
     bool _lost = false;         // What the finger was doing was ended by something else. Until it comes down anew the rest of it is for nobody
     int _pressed_stop = -1;
@@ -374,8 +395,11 @@ template <class T, class Options> Ref<T> make_with(lv_obj_t *parent, Options opt
         learning = options.learning;
     }
     std::vector<DisabledPart> parts;
+    std::string marked;
+    bool marked_held = false;
     if constexpr (HasParts<Options>::value) {
         parts = std::move(options.disabled_parts);
+        marked = std::move(options.marked_part), marked_held = options.marked_part_held;
     }
     const bool disabled = options.disabled, hidden = options.hidden;
     std::string why = std::move(options.why_disabled);
@@ -384,6 +408,7 @@ template <class T, class Options> Ref<T> make_with(lv_obj_t *parent, Options opt
     one->set_now(std::move(now));
     one->set_learning(learning);
     one->set_disabled_parts(std::move(parts));
+    one->set_marked_part(std::move(marked), marked_held);
     if (disabled) {
         one->set_enabled(false, std::move(why));
     }

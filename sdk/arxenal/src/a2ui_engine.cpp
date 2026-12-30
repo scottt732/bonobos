@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <iterator>
+#include <type_traits>
 #include "a2ui_words.hpp"
 
 namespace arx::a2ui {
@@ -799,10 +802,13 @@ void Engine::note(Making &making, const char *code, const std::string &name, std
 
 void Engine::wrong_bound(Making &making, const std::string &name, const char *what, const Values &with) { note(making, EXPRESSION, name, filled(wrong::BOUND_WRONG, {{"name", name}, {"what", filled(what, with)}})); }
 
+// Each drawing of a surface has all of it, and so has what a person does before that. With one sum for both a page would show something else after a press than after a message, though nothing in it is another
+void Engine::fill_room() { _room = _typed_room = {_app.limits.pattern, _app.limits.matched, _app.limits.patterns_work}; }
+
 void Engine::make(Surface &surface)
 {
     _verdicts.clear();
-    _room = _typed_room = _asked_room = {_app.limits.pattern, _app.limits.matched, _app.limits.patterns_work};
+    fill_room();
     Making making{surface};
     Entries all;
     // A place that becomes a secret only now may have been shown by what comes before that field. Then all of it is made once more: at most twice, as the same fields have the same places
@@ -1112,6 +1118,7 @@ bool Engine::options_of(const Said &said, const Shown &one, Making &making, Entr
             }
         }
         const JsonValue *kept = own_of(surface, one.key, option);
+        _touched = false;                       // What a person changed is there in any case, whatever the option before this one went by
         std::vector<int> places;
         std::optional<JsonValue> value = kept ? std::optional<JsonValue>(*kept) : this->value(raw, property, name, option, one, making, false, secret ? Sees::All : Sees::Nothing, &places);
         if (property.is(REQUIRED) && _touched && !_hushed) {    // Whether it is there at all goes by that, so nothing is told of it

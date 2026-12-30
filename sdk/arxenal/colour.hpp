@@ -66,9 +66,11 @@ public:
     bool can_use(int stop) const override { return !off(part_name(stop)); }
     void turned(int steps) override;
     bool lets_go_by_itself() const override { return false; }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
 
 protected:
     void parts_changed() override;
+    bool part_is_off(int track) const override { return !can_use(track); }
     virtual std::string part_name(int) const { return {}; }         // What others and an app call this one: "red"
     ColorTracks(lv_obj_t *parent, std::string id, std::string label, int width);
     virtual int value_of(int track) const = 0;
@@ -153,6 +155,8 @@ struct ChannelsOptions {
     int width = FILL;
     std::function<void(const std::string &text, uint32_t rgba)> on_change{};
     std::vector<DisabledPart> disabled_parts{};         // "red", "green", "blue", or "hue", "saturation", "light", "value", and "alpha"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -221,6 +225,7 @@ struct SwatchesOptions {
 // A few colours to choose from. A press chooses one.
 class Swatches final : public Component {
 public:
+    static constexpr int MOST = 24;             // `most` in the catalogue's shown_as.json: a list with more isn't for it
     Swatches(lv_obj_t *parent, SwatchesOptions options);
     std::string value() const { return _chosen < 0 ? std::string() : color_text(_all[static_cast<size_t>(_chosen)].rgba); }     // Empty: none
     int chosen() const { return _chosen; }

@@ -35,7 +35,7 @@ struct Limits {
     int errors = 10;                // That go out for one message, and as many for what can't be shown
     int pattern = 256;              // Letters
     int matched = 1000;             // Letters of a text that a pattern is looked for in
-    int patterns_work = 2000000;    // For all patterns together after one message, or after one thing that a person does: "Patterns" in the README there. What goes by something typed has as much for itself. One pattern has 5000 steps and a million at most
+    int patterns_work = 2000000;    // For all patterns together each time that a surface is drawn, and as much for what a person does before that: "Patterns" in the README there. What goes by something typed has as much for itself. One pattern has 5000 steps and a million at most
     // Those of this platform alone
     int message_bytes = 64 * 1024;
     int surface_bytes = 192 * 1024; // What the components and the data of one surface may take in memory, about

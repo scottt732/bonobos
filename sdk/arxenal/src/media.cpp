@@ -9,7 +9,7 @@ namespace arx {
 // --- Transport ----------------------------------------------------------------------------------------------------
 
 static constexpr struct {
-    const char *ending, *word;
+    const char *ending, *word;                      // What it is called in disabled_parts is the ending, too
     Kind kind;
 } ROLES[] = {{"-previous", "previous", Kind::Action}, {"-play", "play", Kind::Toggle}, {"-next", "next", Kind::Action}, {"-stop", "stop", Kind::Action}, {"-record", "record", Kind::Toggle}, {"-loop", "loop", Kind::Toggle},
              {"-metronome", "metronome", Kind::Toggle}, {"-tempo", "tempo", Kind::Range}, {"-tap", "tap", Kind::Action}, {"-loop-from", "loop_from", Kind::Range}, {"-loop-to", "loop_to", Kind::Range}};
@@ -17,9 +17,8 @@ static constexpr struct {
 Transport::Transport(lv_obj_t *parent, TransportOptions options) : Parted(parent, options.id, {}), _options(std::move(options))
 {
     _options.resolution = LV_MAX(1, _options.resolution), _options.beats = LV_MAX(1, _options.beats), _options.beat_unit = LV_MAX(1, _options.beat_unit);
-    _options.fastest = LV_MAX(_options.slowest, _options.fastest);
     if (_options.tempo) {
-        _options.tempo = LV_CLAMP(_options.slowest, *_options.tempo, _options.fastest);
+        _options.tempo = kept_tempo(std::isfinite(*_options.tempo) ? *_options.tempo : slowest());
     }
     const auto beat = static_cast<int>(musical::ticks_in_beat(signature(), _options.resolution));
     _options.length = LV_MAX(2 * beat, _options.length > 0 ? _options.length : 256 * _options.beats * beat);
@@ -44,11 +43,10 @@ Transport::Transport(lv_obj_t *parent, TransportOptions options) : Parted(parent
         one.kind = ROLES[i].kind;
         one.on = role == Play ? _options.playing : role == Record ? _options.record : role == Loop ? _options.loop : role == Metronome && _options.metronome;
         one.primary = role == Play;
-        one.name = ROLES[i].word;
         one.offered = role != Tap;                      // By the time it is here from somewhere else it is another moment
         if (role == Tempo) {
-            one.way = Travel(_options.slowest, _options.fastest, _options.tempo_step);
-            one.value = *_options.tempo, one.unit = in_bpm() ? word("bpm") : "", one.says = _options.tempo_says;
+            one.way = tempo_way();
+            one.value = *_options.tempo, one.unit = tempo_unit(), one.says = _options.tempo_says;
         } else if (role == LoopFrom || role == LoopTo) {
             one.way = Travel(0, static_cast<float>(_options.length), static_cast<float>(beat));
             one.value = static_cast<float>(role == LoopFrom ? *_options.loop_from : *_options.loop_to);
@@ -112,7 +110,7 @@ void Transport::set_tempo(float tempo)
     if (!_options.tempo || !std::isfinite(tempo)) {
         return;
     }
-    _options.tempo = LV_CLAMP(_options.slowest, tempo, _options.fastest);
+    _options.tempo = kept_tempo(tempo);
     if (const int at = part_for(Tempo); at >= 0) {
         set_part(at, *_options.tempo);
     }
@@ -123,16 +121,42 @@ void Transport::set_tempo_says(Says says)
 {
     _options.tempo_says = std::move(says);
     if (const int at = part_for(Tempo); at >= 0) {
-        piece(at).says = _options.tempo_says, piece(at).unit = in_bpm() ? word("bpm") : "";
+        piece(at).says = _options.tempo_says, piece(at).unit = tempo_unit(), piece(at).way = tempo_way();
     }
+    _options.tempo ? set_tempo(*_options.tempo) : void();          // Without words there are none below 1
     invalidate();
     changed();
 }
 
+// Quarters in a minute are 1 at least, as nothing comes from one to the next at 0. With the app's words the number is its own, and may be any
+float Transport::slowest() const
+{
+    return std::isfinite(_options.slowest) && (!in_bpm() || _options.slowest >= 1) ? _options.slowest : 1;
+}
+
+std::string Transport::tempo_unit() const { return !in_bpm() ? std::string() : _options.tempo_unit ? *_options.tempo_unit : word("bpm"); }
+
+float Transport::kept_tempo(float tempo) const
+{
+    return LV_CLAMP(slowest(), tempo, LV_MAX(slowest(), _options.fastest));
+}
+
+Travel Transport::tempo_way() const
+{
+    return Travel(slowest(), LV_MAX(slowest(), _options.fastest), _options.tempo_step);
+}
+
+// The button to tap the tempo has no name of its own: it is another way to set that
+bool Transport::can_use(int stop) const
+{
+    const int tempo = part_for(Tempo);
+    return Parted::can_use(stop) && !(stop < places() && _roles[static_cast<size_t>(first_in(stop))] == Tap && tempo >= 0 && !usable(tempo));
+}
+
 std::string Transport::tempo_text() const
 {
-    const Travel way(_options.slowest, _options.fastest, _options.tempo_step);
-    return _options.tempo_says.own(*_options.tempo, [&](float one) { return within(way.min(), one, way.max(), NAN); }).value_or(number_text(*_options.tempo, _options.tempo_step, word("bpm")));
+    const Travel way = tempo_way();
+    return _options.tempo_says.own(*_options.tempo, [&](float one) { return within(way.min(), one, way.max(), NAN); }).value_or(number_text(*_options.tempo, _options.tempo_step, tempo_unit()));
 }
 
 void Transport::set_position(std::optional<int> ticks)
@@ -387,8 +411,7 @@ void Transport::paint(Painter &p)
         p.text(t.body(), written(index), {box.x + 2 * side, box.y, box.w - 4 * side, box.h}, Align::Center, in_hand() == index ? readable(t.colors().primary.color, ground) : look.ink);
     };
     for (int i = 0; i < stops(); i++) {
-        const int tempo = part_for(Tempo);
-        paint_part(p, can_use(i) && !(_roles[static_cast<size_t>(first_in(i))] == Tap && tempo >= 0 && !usable(tempo)), stop_box(i), [&] { button(i); });
+        paint_part(p, can_use(i), stop_box(i), [&] { button(i); });
     }
     if (_options.tempo && part_for(Tempo) < 0) {        // They only show
         p.text(t.body(), tempo_text(), {0, row_top(3), bounds().w, sizes::TRANSPORT_LINE.of(t)}, Align::Center, ink);

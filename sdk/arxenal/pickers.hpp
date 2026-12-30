@@ -56,6 +56,8 @@ struct TimeOptions {
     bool twelve = false;                        // 1 to 12, with AM and PM
     std::function<void(int hour, int minute)> on_change{};
     std::vector<DisabledPart> disabled_parts{};     // "hour", "minute"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -71,6 +73,7 @@ public:
     void set(int hour, int minute);             // Doesn't call back
     int stops() const override { return 1; }
     bool holds() const override { return can_use(0); }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     bool can_use(int) const override { return can(false) || can(true); }
     void turned(int steps) override;
     bool next_part() override;
@@ -86,6 +89,7 @@ protected:
     int stop_radius(int) const override { return theme().card_radius(); }
     Result perform(const std::string &id, const Operation &operation) override;
     void parts_changed() override;
+    bool part_is_off(int part) const override { return !can(part); }
 
 private:
     bool can(bool minutes) const { return !off(minutes ? "minute" : "hour"); }
@@ -125,8 +129,11 @@ struct ColorOptions {
     int saturation = -1;                        // 0 to 100, of HSL. -1: 100, and a ring doesn't ask for it
     int alpha = -1;                             // Percent. -1: opaque, and it doesn't ask for it
     ColorLayout layout = ColorLayout::Ring;
+    bool empty_middle = false;                  // Nothing is written in the middle of the ring, for who writes it elsewhere. Only the colour is there
     std::function<void(uint32_t rgba)> on_rgba{};       // As on_change, with the alpha channel
     std::vector<DisabledPart> disabled_parts{};         // "hue", "saturation", "light" (or "value" in a square), "alpha"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -150,6 +157,7 @@ public:
     int stops() const override { return 1; }
     Box stop_box(int stop) const override;
     bool holds() const override { return can_use(0); }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     bool can_use(int) const override { return first_from(0) < parts(); }
     void turned(int steps) override;
     bool next_part() override;
@@ -166,6 +174,7 @@ protected:
     int stop_radius(int) const override;
     Result perform(const std::string &id, const Operation &operation) override;
     void parts_changed() override;
+    bool part_is_off(int part) const override { return !can(static_cast<What>(part)); }
 
 private:
     enum class What : uint8_t { Hue, Saturation, Third, Alpha };        // The third is how light it is, or the value of HSV
@@ -177,6 +186,8 @@ private:
     std::string name_of(What what) const;       // What others and an app call it: "light"
     bool can(What what) const { return !off(name_of(what)); }
     int first_from(int index) const;            // Of its parts the first one that can be changed. As many as there are if none can
+    int part_in(int grip) const;
+    bool write_whole(Painter &p, const std::string &words, Box box, uint32_t ink) const;       // As large as it fits, in two lines at most. False, and nothing is written, if it doesn't
     struct Fine {
         float hue, saturation, third;
         int alpha;

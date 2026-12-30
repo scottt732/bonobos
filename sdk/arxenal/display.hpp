@@ -305,6 +305,7 @@ Ref<Steps> steps(lv_obj_t *parent, std::vector<std::string> steps, int now = 0);
 // The way to where one is. The last part is here, the others lead back. What doesn't fit is left out from the start.
 class Breadcrumb final : public Choosing {
 public:
+    static constexpr int MOST = 8;             // `most` in the catalogue's shown_as.json: a list with more isn't for it
     Breadcrumb(lv_obj_t *parent, std::string label, std::vector<Choice> path, std::function<void(int)> on_change);
     int stops() const override { return LV_MAX(0, Choosing::stops() - 1); }
     Box stop_box(int stop) const override;

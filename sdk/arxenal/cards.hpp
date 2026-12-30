@@ -60,6 +60,7 @@ struct CardHandOptions {
     int most = 0;                               // So many can be picked at once. 0: as many as there are
     int size = 0;                               // How wide a card is. 0: 110 pixels on a 466 pixel screen
     int width = FILL;
+    bool lets_through = false;  // A finger that comes down beside the cards isn't for it, but for what is behind: for who puts it into a scene of its own. The dial and others don't notice
     std::function<void(const std::string &id)> on_play{};       // It is to be played. What becomes of it the app says, by other cards
     std::function<void(const std::vector<std::string> &ids)> on_pick{};         // All that are picked now, from left to right
     bool disabled = false, hidden = false, learning = false;
@@ -71,6 +72,7 @@ struct CardHandOptions {
 class CardHand final : public Component {
 public:
     CardHand(lv_obj_t *parent, CardHandOptions options);
+    static constexpr int MOST = 20;             // `most` in the catalogue's shown_as.json: a list with more isn't for it
     const std::vector<HandCard> &cards() const { return _options.cards; }
     void set_cards(std::vector<HandCard> cards);        // Those that are gone aren't picked any more. Doesn't call back
     const std::vector<std::string> &picked() const { return _options.picked; }
@@ -97,6 +99,7 @@ protected:
     Extent measure(int width) override;
     void paint(Painter &p) override;
     void tapped(int x, int y) override;
+    bool is_drawn(int x, int y) const override { return under(x, y) >= 0; }
     Result perform(const std::string &id, const Operation &operation) override;
 
 private:

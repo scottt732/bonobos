@@ -40,6 +40,7 @@ public:
     void left() override { forgive(); }
     void stop_reached(int) override { typed_anew(); forgive(); }
     bool marks_focus() const override { return true; }
+    bool typed_into() const override { return true; }
     void describe(std::vector<Affordance> &to) const override;      // An action with the whole text, and the parts that are numbers
 
 protected:

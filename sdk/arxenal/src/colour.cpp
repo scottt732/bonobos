@@ -148,6 +148,16 @@ Box ColorTracks::row_box(int track) const
     return Box{0, head() + track * row(), bounds().w, row()}.inset(0, theme().metrics.tiny ? 0 : theme().px(3));
 }
 
+std::optional<Component::PartMark> ColorTracks::part_mark(const std::string &part) const
+{
+    for (int i = 0; i < stops(); i++) {
+        if (part == part_name(i)) {
+            return mark_of(i);
+        }
+    }
+    return {};
+}
+
 int ColorTracks::stop_radius(int stop) const
 {
     return LV_MIN(theme().control_radius(stop_box(stop).h), theme().px(16));

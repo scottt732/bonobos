@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <type_traits>
 #include "../colour_math.hpp"
 #include "../skin_json.hpp"
 #include "json_reader.hpp"

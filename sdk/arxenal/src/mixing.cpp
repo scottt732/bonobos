@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 namespace arx {
 
@@ -331,7 +332,7 @@ void MixerStrip::restyled()
     const int length = _options.length > 0 ? _options.length : theme().metrics.tiny ? 26 : theme().px(180);
     FaderOptions level;
     level.label = part("part_level"), level.id = id() + "-level";
-    level.value = _options.level, level.takes_hold = _options.takes_hold, level.must_reach = _options.must_reach, level.unit = "dB", level.step = 0.1f;
+    level.value = _options.level, level.takes_hold = _options.takes_hold, level.must_reach = _options.must_reach, level.unit = level_unit(), level.step = 0.1f;
     level.length = length;
     level.shows_label = level.shows_value = false;
     level.tone = _options.tone;
@@ -354,6 +355,7 @@ void MixerStrip::restyled()
         meter.left = _options.left, meter.right = _options.right, meter.peak_left = _options.peak_left, meter.peak_right = _options.peak_right;
         meter.clip_left = _options.clip_left, meter.clip_right = _options.clip_right;
         meter.min = _options.min, meter.max = _options.max;
+        meter.unit = level_unit();
         if (place) {                                    // Nobody knows from where on it is too loud
             meter.unit = "", meter.step = (_options.max - _options.min) / static_cast<float>(_options.level_steps);
             meter.scale = ScaleKind::Even, meter.bands = {{_options.max, _options.tone}};
@@ -363,6 +365,21 @@ void MixerStrip::restyled()
         _meter = stereo_meter(obj(), std::move(meter));
     }
     enabled_changed();
+}
+
+std::optional<Component::PartMark> MixerStrip::part_mark(const std::string &part) const
+{
+    const std::pair<const Component *, const char *> parts[] = {{_level.get(), "level"}, {_pan.get(), "pan"}, {_mute.get(), "mute"}, {_solo.get(), "solo"}, {_arm.get(), "arm"}};
+    for (const auto &[one, name] : parts) {
+        if (one && one->obj() && part == name) {
+            lv_area_t own, its;
+            lv_obj_get_coords(obj(), &own), lv_obj_get_coords(one->obj(), &its);
+            PartMark mark = one->mark_of(0);
+            mark.box.x += its.x1 - own.x1, mark.box.y += its.y1 - own.y1;
+            return mark;
+        }
+    }
+    return {};
 }
 
 void MixerStrip::enabled_changed()
@@ -477,7 +494,7 @@ std::string MixerStrip::reads() const
 {
     const std::string name = label().empty() ? word("strip") : label();
     const auto heard = [](const std::string &says) { return says.empty() ? word("not_known") : says; };
-    std::vector<std::string> all = {!known() ? word("not_known") : _level ? heard(_level->text()) : number_text(level(), 0.1f, "dB")};
+    std::vector<std::string> all = {!known() ? word("not_known") : _level ? heard(_level->text()) : number_text(level(), 0.1f, level_unit())};
     if (_pan) {
         all.push_back(word("name_and_value", {{"name", word("part_pan")}, {"value", heard(_pan->text())}}));
     }

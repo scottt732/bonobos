@@ -36,6 +36,7 @@ public:
     Box stop_box(int stop) const override;
     bool holds() const override { return !on_plus(); }
     bool marks_focus() const override { return false; }
+    bool typed_into() const override { return false; }          // It only takes what is pasted
     void activate(int stop) override;
     void turned(int steps) override;
     bool next_part() override;

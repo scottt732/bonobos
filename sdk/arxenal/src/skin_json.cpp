@@ -1,6 +1,7 @@
 #include "../skin_json.hpp"
 
 #include <functional>
+#include <utility>
 #include "../paint.hpp"
 #include "json_writer.hpp"
 
@@ -392,7 +393,7 @@ std::string skins_file(const std::string &generated_by, const std::vector<std::s
 {
     Json all;
     all.open('{');
-    all.add("v", SKINS_VERSION), all.add("generated_by", generated_by);
+    all.add("v", CATALOGUE_VERSION), all.add("generated_by", generated_by);
     all.key("skins");
     all.open('[');
     for (const std::string &one : skins) {

@@ -1,4 +1,5 @@
 #include "../pickers.hpp"
+#include "../parts.hpp"
 #include "../letters.hpp"
 #include "../sizes.hpp"
 
@@ -296,6 +297,16 @@ Box TimePicker::column(bool minutes) const
     return {minutes ? each + gap : 0, 0, each, bounds().h};
 }
 
+std::optional<Component::PartMark> TimePicker::part_mark(const std::string &part) const
+{
+    if (part != "hour" && part != "minute") {
+        return {};
+    }
+    const int high = wheel_pitch(theme());
+    const Box box = column(part == "minute");
+    return PartMark{{box.x, bounds().cy() - high / 2, box.w, high}, LV_MIN(theme().control_radius(high), theme().px(24))};
+}
+
 void TimePicker::paint(Painter &p)
 {
     const Theme &t = theme();
@@ -526,6 +537,13 @@ int ColorPicker::first_from(int index) const
     return index;
 }
 
+// Which part a hand has that took hold there. Of the two ways on a square one may be dim, and then it is the other one
+int ColorPicker::part_in(int grip) const
+{
+    const What what = part_at(grip);
+    return can(what) ? grip : index_of(what == What::Saturation ? What::Third : What::Saturation);
+}
+
 void ColorPicker::parts_changed()
 {
     if (held() && !can(part_at(_part))) {
@@ -724,6 +742,36 @@ Box ColorPicker::stop_box(int) const
     return {square.x - by, square.y - by, last.right() - square.x + 2 * by, square.h + 2 * by};
 }
 
+// In a ring around the handle, on a square along the way that it goes, and else around the band
+std::optional<Component::PartMark> ColorPicker::part_mark(const std::string &part) const
+{
+    int index = 0;
+    while (index < parts() && name_of(part_at(index)) != part) {
+        index++;
+    }
+    if (index >= parts()) {
+        return {};
+    }
+    const Theme &t = theme();
+    const bool tiny = t.metrics.tiny;
+    const What what = part_at(index);
+    if (_options.layout == ColorLayout::Ring) {
+        const int middle = bounds().w / 2, thumb = handle_radius(t, ring()), radius = to_whole(hues() + static_cast<float>(ring()) / 2);
+        if (tiny && index) {                            // Its number is all that there is of it
+            const int half = t.fonts.small.cap;
+            return PartMark{{middle - 2 * half, middle - half, 4 * half + 1, 2 * half + 1}, 0};
+        }
+        const float away = static_cast<float>(index ? radius - ring() - to_whole(static_cast<float>(t.px(28)) * less()) - t.px(12) / 2 : radius - ring() / 2);
+        const float angle = index ? arc_start(index - 1) + arc_sweep() * static_cast<float>(value_of(what)) / 100 : static_cast<float>(hue());
+        return PartMark{{circle_x(middle, away, angle) - thumb, circle_y(middle, away, angle) - thumb, 2 * thumb + 1, 2 * thumb + 1}, LV_RADIUS_CIRCLE};
+    }
+    const Box box = area(what);
+    if (is_square() && (what == What::Saturation || what == What::Third)) {
+        return line_mark(t, box, box.x + to_whole(_saturation * static_cast<float>(box.w) / 100), box.bottom() - to_whole(_third * static_cast<float>(box.h) / 100), what == What::Third);
+    }
+    return PartMark{box, LV_MIN(box.w, box.h) / 2};
+}
+
 void ColorPicker::paint(Painter &p)
 {
     _options.layout == ColorLayout::Ring ? paint_ring(p) : paint_areas(p);
@@ -765,6 +813,9 @@ void ColorPicker::paint_ring(Painter &p)
     };
     handle(static_cast<float>(hue()), radius - wide / 2, color_of(hue(), 50), 0);
     if (tiny) {
+        if (_options.empty_middle) {
+            return;
+        }
         const What what = part_at(_part);
         p.text(t.fonts.small, (is_lamp() ? "" : letter_of(what)) + std::to_string(value_of(what)), bounds(), Align::Center, 0xFFFFFF);
         return;
@@ -796,16 +847,24 @@ void ColorPicker::paint_ring(Painter &p)
             paint_over_chequers(p, {middle - core, middle - core, 2 * core + 1, 2 * core + 1}, core, now, static_cast<float>(_alpha) / 255, static_cast<float>(_alpha) / 255);
             p.circle(middle, middle, core, LV_MAX(1, t.px(2)), picker_line(t, behind()));
         }
-        paint_words(p, {middle - core * 9 / 10, middle - t.px(30), core * 18 / 10, t.px(60)});
+        if (!_options.empty_middle) {
+            paint_words(p, {middle - core * 9 / 10, middle - t.px(30), core * 18 / 10, t.px(60)});
+        }
         return;
     }
     if (bit) {
-        p.text(t.fonts.title, std::to_string(hue()) + "\xC2\xB0", bounds(), Align::Center, 0xFFFFFF);
+        const std::string number = std::to_string(hue()) + "\xC2\xB0";
+        const int half = inner - thin - t.px(4);
+        if (!_options.empty_middle && text_width(t.fonts.title, number) <= 2 * half) {
+            p.text(t.fonts.title, number, bounds(), Align::Center, 0xFFFFFF);
+        } else if (!_options.empty_middle) {
+            write_whole(p, number, {middle - half, middle - half, 2 * half, 2 * half}, 0xFFFFFF);
+        }
     } else {
         p.disc(middle, middle, core, now);
         p.circle(middle, middle, core, LV_MAX(1, t.px(2)), picker_line(t, behind()));
-        if (!label().empty()) {
-            p.text(t.fonts.text, label(), {middle - core * 8 / 10, 0, core * 16 / 10, size}, Align::Center, readable(contrast(now, 0xFFFFFF) > 3 ? 0xFFFFFF : 0x000000, now));
+        if (!_options.empty_middle) {
+            write_whole(p, label(), {middle - core * 8 / 10, middle - core * 6 / 10, core * 16 / 10, core * 12 / 10}, readable(contrast(now, 0xFFFFFF) > 3 ? 0xFFFFFF : 0x000000, now));
         }
     }
 }
@@ -819,9 +878,42 @@ void ColorPicker::paint_words(Painter &p, Box box)
     const What what = part_at(_part);
     const std::string number = std::to_string(value_of(what)) + (what == What::Hue ? "\xC2\xB0" : "%");
     const std::string first = held() ? word(word_of(what)) : label(), second = held() ? number : bit ? color_words(rgba()) : "";
-    const Box upper = {box.x, box.y, box.w, second.empty() ? box.h : box.h / 2};
-    p.text(second.empty() ? t.fonts.text : t.fonts.small, first, upper, Align::Center, ink);
-    p.text(held() ? t.fonts.text : t.fonts.small, second, {box.x, box.y + box.h / 2, box.w, box.h / 2}, Align::Center, ink);
+    if (second.empty()) {
+        write_whole(p, first, box, ink);
+        return;
+    }
+    // The number goes before the name of what it is of
+    const Face &face = held() && text_width(t.fonts.text, second) <= box.w ? t.fonts.text : t.fonts.small;
+    const bool both = text_width(t.fonts.small, first) <= box.w && text_width(face, second) <= box.w;
+    if (both) {
+        p.text(t.fonts.small, first, {box.x, box.y, box.w, box.h / 2}, Align::Center, ink);
+    }
+    if (text_width(face, second) <= box.w) {
+        p.text(face, second, both ? Box{box.x, box.y + box.h / 2, box.w, box.h / 2} : box, Align::Center, ink);
+    }
+}
+
+// Three dots would say nothing in a place as small as this
+bool ColorPicker::write_whole(Painter &p, const std::string &words, Box box, uint32_t ink) const
+{
+    const Theme &t = theme();
+    for (const int lines : {1, 2}) {
+        for (const Face *face : {&t.fonts.text, &t.fonts.small}) {
+            const std::vector<std::string> all = wrap_text(*face, words, box.w, lines);
+            size_t letters = 0;
+            for (const std::string &one : all) {
+                letters += one.size();
+            }
+            const int high = (static_cast<int>(all.size()) - 1) * face->line + face->cap;
+            // Whole words: what is between two lines is one space
+            const bool whole = lines == 1 ? text_width(*face, words) <= box.w : all.size() == 2 && letters + 1 == words.size() && words[all[0].size()] == ' ' && text_width(*face, all[1]) <= box.w;
+            if (whole && high <= box.h && !words.empty()) {
+                p.lines(*face, all, {box.x, box.cy() - high / 2, box.w, high + face->cap}, Align::Center, ink);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // The square and its bars are in the middle of a square, which fits a circle. Sliders are below each other.
@@ -1010,7 +1102,7 @@ bool ColorPicker::touch(const Touch &touch)
         return false;
     }
     if (self && take_dial(0, true)) {
-        _part = can(part_at(_grip)) ? _grip : first_from(0);         // Of the two ways on a square one may be dim
+        _part = part_in(_grip);
         reach_for(touch.x, touch.y, false);
     }
     return true;
@@ -1021,7 +1113,7 @@ void ColorPicker::tapped(int x, int y)
     Component::tapped(x, y);
     const Ref<ColorPicker> self(this);
     if (has_dial() && reach_for(x, y, true) && self) {
-        _part = can(part_at(_grip)) ? _grip : first_from(0);         // Of the two ways on a square one may be dim
+        _part = part_in(_grip);
         invalidate();
     }
 }

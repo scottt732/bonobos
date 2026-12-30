@@ -83,6 +83,9 @@ void Celled::dialed(int index, int steps)
         int leaving = _leaving;
         const float to = _way.turned(_cells[static_cast<size_t>(index)].amount, steps, 1, leaving);
         _leaving = leaving;
+        if (steps && _down == index) {
+            hand_has(index);                            // From the first step on, and not from the press: who has turned nothing has nothing
+        }
         put_amount(index, to);
     }
 }
@@ -121,7 +124,6 @@ bool Celled::take(int index)
     }
     _used = false, _leaving = 0;
     _down = index;
-    hand_has(index);
     invalidate();
     changed();
     tell_held(index, true);
@@ -156,7 +158,7 @@ bool Celled::touch(const Touch &touch)
     if (touch.phase == Touch::Down) {
         const lv_point_t at = {touch.x, touch.y};
         for (int i = 0; i < count(); i++) {             // Not what else there may be, such as the length of a pattern
-            if (stop_box(i).contains(at.x, at.y)) {
+            if (stop_box(i).contains(at.x, at.y) && can_use(i)) {
                 if (!stage()->keep_down(*this, true) || i >= count()) {
                     return false;       // What was down before had something to say, and this is gone or covered
                 }
@@ -254,6 +256,14 @@ Result Celled::operate_amount(int index, const Operation &operation)
     return Result::Done;
 }
 
+Box Celled::amount_box(Box box) const
+{
+    const Theme &t = theme();
+    const bool tiny = t.metrics.tiny;
+    const int pad = tiny ? 2 : LV_MAX(3, box.w / 8), high = tiny ? 1 : LV_MAX(3, LV_MIN(t.px(7), box.h / 7));
+    return {box.x + pad, box.bottom() - pad - high, box.w - 2 * pad, high};
+}
+
 void Celled::paint_one(Painter &p, Box box, int index, const std::string &label, bool with_amount) const
 {
     const Theme &t = theme();
@@ -274,8 +284,8 @@ void Celled::paint_one(Painter &p, Box box, int index, const std::string &label,
         p.frame(box.inset(line + (bit ? line : 0)), LV_MAX(0, radius - line), bit ? look.bar : is_held(index) ? cell_ring(t, look.fill) : look.ink, wide);
     }
     // How much, along the lower edge. Less than nothing goes the other way from the middle
-    const int pad = tiny ? 2 : LV_MAX(3, box.w / 8), high = tiny ? 1 : LV_MAX(3, LV_MIN(t.px(7), box.h / 7)), low = box.bottom() - pad - high;
-    const Box way = {box.x + pad, low, box.w - 2 * pad, high};
+    const Box way = amount_box(box);
+    const int pad = way.x - box.x, high = way.h, low = way.y;
     const int zero = way.x + (two_sided ? way.w / 2 : 0), length = to_whole(fabsf(one.amount) * static_cast<float>(two_sided ? way.w - way.w / 2 : way.w));
     if (!bit && with_amount && (one.on || one.amount != 0)) {
         p.rect(way, high / 2, look.rest);
@@ -333,6 +343,25 @@ void Cell::paint(Painter &p)
     paint_part(p, can_use(0), bounds(), [&] { paint_one(p, bounds(), 0, label(), !_options.momentary); });
 }
 
+std::optional<Component::PartMark> Cell::part_mark(const std::string &part) const
+{
+    if (part == "on") {
+        return mark_of(0);
+    }
+    const Box way = amount_box(bounds());
+    return part == "amount" && !_options.momentary ? std::optional<PartMark>(PartMark{way, way.h / 2, _cells[0].on}) : std::nullopt;
+}
+
+// With nothing left that a hand could do there it isn't held any more either
+void Cell::parts_changed()
+{
+    if (_down >= 0 && !can_use(0)) {
+        const Ref<Component> self(this);
+        stage()->keep_down(*this, false);
+        self ? pushed(false) : void();
+    }
+}
+
 void Cell::activate(int stop)
 {
     if (off("on")) {
@@ -364,6 +393,7 @@ void Cell::describe(std::vector<Affordance> &to) const
         Affordance one = about(Kind::Action);
         one.label = name;
         one.held = is_held();
+        say_off(one, "on");
         to.push_back(std::move(one));
     } else {
         describe_one(to, 0, id(), id() + amount_ending(), name);

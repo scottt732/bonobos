@@ -141,6 +141,7 @@ struct ListOptions {
 // in there, and a tap any other one.
 class List final : public Component {
 public:
+    static constexpr int MOST = 101;             // `most` in the catalogue's shown_as.json: a list with more isn't for it. It is given those around its focus
     List(lv_obj_t *parent, ListOptions options);
     // Also when items changed. It stays on its row, wherever that is now. If the row is gone it stays at its number, and what was
     // meant for the one before is refused: the key of its context changes
@@ -372,6 +373,7 @@ struct RadialOptions {
     std::string id{};
     std::vector<ListItem> items{};
     int size = 0;                           // 0: the whole screen
+    bool lets_through = false;  // A finger that comes down beside its items, in the middle of them or outside, isn't for it, but for what is behind: for who puts it into a scene of its own. The dial and others don't notice
     std::function<void(int)> on_pick{};
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
@@ -381,6 +383,7 @@ struct RadialOptions {
 class Radial final : public Component {
 public:
     Radial(lv_obj_t *parent, RadialOptions options);
+    static constexpr int MOST = 8;             // `most` in the catalogue's shown_as.json: a list with more isn't for it, and it leaves those out
     void set_items(std::vector<ListItem> items);        // The dial stays on its item, by the id. If that is gone it stays at the number
     int stops() const override { return static_cast<int>(_options.items.size()); }
     Box stop_box(int stop) const override;
@@ -391,6 +394,7 @@ protected:
     Extent measure(int width) override;
     void paint(Painter &p) override;
     int stop_radius(int stop) const override;
+    bool is_drawn(int x, int y) const override;
     Result perform(const std::string &id, const Operation &operation) override;
 
 private:

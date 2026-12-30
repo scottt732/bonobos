@@ -1,7 +1,9 @@
 #include "../qr.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdlib>
+#include <utility>
 
 namespace arx {
 

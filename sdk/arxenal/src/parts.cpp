@@ -36,18 +36,44 @@ void Parted::set_parts(std::vector<ControlPart> parts, std::vector<std::vector<i
 void Parted::mark_parts()
 {
     for (ControlPart &one : _parts) {
-        const DisabledPart *off = this->off(one.name.empty() ? one.ending.substr(LV_MIN(one.ending.size(), static_cast<size_t>(1))) : one.name);
+        const DisabledPart *off = this->off(name_of(one));
         one.off = off, one.why = off ? off->why : std::string();
     }
+}
+
+std::string Parted::name_of(const ControlPart &part) { return part.name.empty() ? part.ending.substr(LV_MIN(part.ending.size(), static_cast<size_t>(1))) : part.name; }
+
+int Parted::named(const std::string &part) const
+{
+    for (int i = 0; i < count(); i++) {
+        if (name_of(piece(i)) == part) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+std::optional<Component::PartMark> Parted::part_mark(const std::string &part) const
+{
+    const int index = named(part), place = index < 0 ? -1 : place_of(index);
+    return place < 0 ? std::nullopt : std::optional<PartMark>(mark_of(place));
 }
 
 void Parted::parts_changed()
 {
     const int held = in_hand();
     mark_parts();
-    if (held >= 0 && !usable(held)) {
-        stage()->let_go();
+    if (held < 0 || usable(held)) {
+        return;
     }
+    const std::vector<int> &place = _places[static_cast<size_t>(stage()->focused_stop())];
+    for (size_t i = 0; i < place.size(); i++) {
+        if (has_finger(place[i]) && usable(place[i])) {
+            _at = static_cast<int>(i), _leaving = 0;    // A finger is for two of them, and goes on with this one
+            return;
+        }
+    }
+    stage()->let_go();
 }
 
 int Parted::first_usable(int from) const
@@ -293,6 +319,14 @@ Result Parted::perform(const std::string &which, const Operation &operation)
     }
     land(index, kept(index, operation.at ? one.way.value(*operation.at) : one.way.taken(operation.value, one.value)));
     return Result::Done;
+}
+
+Component::PartMark line_mark(const Theme &theme, Box field, int x, int y, bool upright)
+{
+    const bool tiny = theme.metrics.tiny;
+    const int room = focus_room(theme, true) + (tiny ? 0 : theme.px(2)), half = tiny ? 2 : theme.px(6);
+    const Box in = field.inset(room);
+    return {upright ? Box{x - half, in.y, 2 * half + 1, in.h} : Box{in.x, y - half, in.w, 2 * half + 1}, half};
 }
 
 int title_height(const Theme &theme, bool there)

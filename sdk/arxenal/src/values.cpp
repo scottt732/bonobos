@@ -842,6 +842,17 @@ bool RangeSlider::touch(const Touch &touch)
     return false;
 }
 
+std::optional<Component::PartMark> RangeSlider::part_mark(const std::string &part) const
+{
+    if (part != "low" && part != "high") {
+        return {};
+    }
+    const Box box = track();
+    const float span = LV_MAX(_options.max - _options.min, 0.0001f), at = part == "high" ? _options.high : _options.low;
+    const int size = theme().metrics.thumb;
+    return PartMark{{box.x + to_whole((at - _options.min) / span * static_cast<float>(box.w)) - size / 2, box.cy() - size / 2, size, size}, LV_RADIUS_CIRCLE};
+}
+
 void RangeSlider::paint(Painter &p)
 {
     if (!_options.label.empty()) {
@@ -907,6 +918,7 @@ Dial::Dial(lv_obj_t *parent, DialOptions options)
              {options.marks, options.scale, options.steps, options.default_value, options.says, options.only_says, options.sprung, options.pickup, options.passing, options.takes_hold, options.value.has_value(), options.must_reach}),
       _options(std::move(options)), _drawn(drawn())
 {
+    let_through(_options.lets_through);
 }
 
 static int arc_width(const Theme &theme, int size)
@@ -1023,6 +1035,13 @@ float Dial::at(int x, int y) const
         angle += 360;
     }
     return LV_CLAMP(0.0f, angle / ARC_SWEEP, 1.0f);
+}
+
+// Its ring, all the way around: the gap below belongs to it, as a finger that goes along it does. An endless one is a knob, and so all of its circle
+bool Dial::is_drawn(int x, int y) const
+{
+    const float middle = static_cast<float>(bounds().w) / 2, dx = static_cast<float>(x) - middle, dy = static_cast<float>(y) - middle;
+    return _options.endless ? dx * dx + dy * dy <= middle * middle : !std::isnan(at(x, y));
 }
 
 // Half of how wide the knob in the ring is. The marks and their words are around it

@@ -1,4 +1,5 @@
 #include "../moves.hpp"
+#include "../parts.hpp"
 #include "../series.hpp"
 #include "../sizes.hpp"
 #include "../units.hpp"
@@ -35,7 +36,11 @@ void Pad::set(float x, float y)
 void Pad::parts_changed()
 {
     if (held() && !can(_second)) {
-        stage()->let_go();
+        if (has_finger(!_second) && can(!_second)) {
+            _second = !_second;                         // It goes on with the other way
+        } else {
+            stage()->let_go();
+        }
     }
 }
 
@@ -102,6 +107,12 @@ Box Pad::stop_box(int) const
     return {(bounds().w - wide) / 2, head(), wide, size};
 }
 
+lv_point_t Pad::puck() const
+{
+    const Box in = stop_box(0).inset(theme().metrics.tiny ? 5 : theme().px(20));
+    return {in.x + to_whole(series::share_of(_options.x, _options.min_x, _options.max_x) * static_cast<float>(in.w)), in.bottom() - to_whole(series::share_of(_options.y, _options.min_y, _options.max_y) * static_cast<float>(in.h))};
+}
+
 void Pad::paint(Painter &p)
 {
     const Theme &t = theme();
@@ -119,7 +130,7 @@ void Pad::paint(Painter &p)
     const uint32_t ground = look.filled ? look.fill : behind(), line = bit ? 0xFFFFFF : readable(colors.outline, ground, 1.5f);
     const int inset = tiny ? 5 : t.px(20), thick = LV_MAX(1, tiny ? 1 : t.px(2));
     const Box in = box.inset(inset);
-    const int x = in.x + to_whole(series::share_of(_options.x, _options.min_x, _options.max_x) * static_cast<float>(in.w)), y = in.bottom() - to_whole(series::share_of(_options.y, _options.min_y, _options.max_y) * static_cast<float>(in.h));
+    const int x = puck().x, y = puck().y;
     if (!tiny) {
         p.rect({in.x, box.cy(), in.w, 1}, 0, line), p.rect({box.cx(), in.y, 1, in.h}, 0, line);
     }
@@ -136,6 +147,17 @@ void Pad::paint(Painter &p)
     p.disc(x, y, tiny ? 4 : t.metrics.thumb / 2 + t.px(3), bit ? 0 : ground);
     const int radius = tiny ? 3 : t.metrics.thumb / 2;
     paint_part(p, can_use(0), {x - radius, y - radius, 2 * radius + 1, 2 * radius + 1}, [&] { p.disc(x, y, radius, strong); });
+}
+
+// Around the line that it goes along: across for x, upright for y
+std::optional<Component::PartMark> Pad::part_mark(const std::string &part) const
+{
+    if (part != "x" && part != "y") {
+        return {};
+    }
+    const Box box = stop_box(0);
+    const lv_point_t at = puck();
+    return line_mark(theme(), box, at.x, at.y, part == "y");
 }
 
 void Pad::go_to(int x, int y)

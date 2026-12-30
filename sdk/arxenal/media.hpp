@@ -18,8 +18,9 @@ struct TransportOptions {
     bool record = false, loop = false, metronome = false;
     std::function<void(bool on)> on_record{}, on_loop{}, on_metronome{};
     Maybe tempo{};                                  // Quarters in a minute
-    float slowest = 20, fastest = 300, tempo_step = 1;
+    float slowest = 20, fastest = 300, tempo_step = 1;      // Not below 1, unless the app has its own words for it
     std::function<void(float tempo)> on_tempo{};    // Without it the tempo only shows
+    std::optional<std::string> tempo_unit{};        // Written and told as it is given, such as "BPM", or nothing for "". Left out: the kit's own word. It is quarters in a minute in any case; for what isn't there are words
     Says tempo_says{};                              // The app's own words for it: {{60, "120.0"}}, or a function. The number is the app's own then: it has no unit, and how long it took to come to the position isn't worked out from it
     Clock clock{};                                  // Milliseconds from wherever it likes. With it there is a button to tap the tempo. Or call tap()
     std::optional<int> position{};                  // In ticks, as the app says: bars, beats and ticks, and the time that takes with this tempo
@@ -28,7 +29,9 @@ struct TransportOptions {
     std::optional<int> loop_from{}, loop_to{};      // In ticks: both, or none. They go from beat to beat
     int length = 0;                                 // In ticks: no loop ends after it. 0: 256 bars
     std::function<void(int from, int to)> on_loop_ends{};       // Without it they only show
-    std::vector<DisabledPart> disabled_parts{};     // "previous", "play", "next", "stop", "record", "loop", "metronome", "tempo", "loop_from", "loop_to"
+    std::vector<DisabledPart> disabled_parts{};     // "previous", "play", "next", "stop", "record", "loop", "metronome", "tempo", "loop-from", "loop-to"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
 };
@@ -49,6 +52,7 @@ public:
     void set_loop_ends(int from, int to);
     void tap(int64_t ms);                           // Somebody tapped the tempo at this moment. From the second tap on it is what comes of them, as if a person set it
     Box stop_box(int stop) const override;
+    bool can_use(int stop) const override;
     std::string reads() const override;             // Where it is and how fast. Nothing if it has only buttons
     const char *id_endings() const override { return _all_endings.c_str(); }
 
@@ -69,6 +73,10 @@ private:
     musical::Signature signature() const { return {_options.beats, _options.beat_unit}; }
     std::string place_text(int ticks, bool all) const;      // "3.2.120"
     bool in_bpm() const { return _options.tempo && !_options.tempo_says.given(); }
+    float slowest() const;
+    std::string tempo_unit() const;                 // None where the app has words, as it is in those
+    float kept_tempo(float tempo) const;
+    Travel tempo_way() const;
     std::string tempo_text() const;                 // Empty if the app has words, and none for this one
     int main_width() const;
     int row_top(int row) const;                     // Of the position, the large buttons, the small ones, the tempo, and the ends of the loop

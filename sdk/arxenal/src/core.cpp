@@ -2,7 +2,7 @@
 #include "../letters.hpp"
 #include "../sizes.hpp"
 
-#include "lvgl_private.h"       // When an input was, which LVGL knows and has no function for
+#include "lvgl_private.h"       // When an input was, and where a finger is that LVGL asks about: it knows both and has no function for them
 #include <algorithm>
 #include <climits>
 #include <map>
@@ -303,11 +303,42 @@ void Component::set_disabled_parts(std::vector<DisabledPart> parts)
     const Busy busy(*this);
     _parts_off = std::move(parts);
     parts_changed();
+    drop_parts();
     invalidate();
     changed();
     if (_made) {
         _stage->changed();              // Which lets go of what is held there
     }
+}
+
+void Component::set_marked_part(std::string part, bool held)
+{
+    held = held && !part.empty();
+    if (part != _marked || held != _marked_held) {
+        _marked = std::move(part), _marked_held = held;
+        if (_obj) {
+            lv_obj_refresh_ext_draw_size(_obj);
+        }
+        invalidate();
+    }
+}
+
+void Component::paint_mark(Painter &p, const PartMark &mark, bool held) const
+{
+    const Box box = mark.box;
+    if (mark.on_light && theme().skin.one_bit()) {
+        const bool tiny = theme().metrics.tiny;
+        const int width = tiny ? 1 : theme().px(held ? 4 : 2);
+        held || !tiny ? p.frame(box.inset(-width - (tiny ? 1 : theme().px(3))), 0, 0, width) : p.rect({box.x, box.y - 2, box.w, 1}, 0, 0);
+        return;
+    }
+    int in = tight(box) ? focus_room(theme(), held) : 0;                // So that it lies on the edge of what has it, where beside that it would be cut off
+    if (in && theme().skin.one_bit()) {                                 // White on a white edge is nothing. So it lies inside of that, on a dark line of its own
+        const int edge = theme().px(2), gap = theme().px(3);
+        p.frame(box.inset(edge), 0, 0, 3 * gap);
+        in += edge + gap;
+    }
+    p.focus(box.inset(in), LV_MAX(0, mark.radius - in), held);
 }
 
 const DisabledPart *Component::off(const std::string &part) const
@@ -525,6 +556,14 @@ void Component::set_touchable(bool touchable)
     }
 }
 
+void Component::let_through(bool lets)
+{
+    _lets_through = lets;
+    if (_obj) {
+        lets ? lv_obj_add_flag(_obj, LV_OBJ_FLAG_ADV_HITTEST) : lv_obj_remove_flag(_obj, LV_OBJ_FLAG_ADV_HITTEST);
+    }
+}
+
 void Component::resize()
 {
     if (!_obj || _measuring) {
@@ -618,6 +657,21 @@ Affordance Component::about(Kind kind) const
         }
     }
     return one;
+}
+
+// A part that can't be changed any more isn't the finger's either: what the app says of it counts from now on. If the finger drags nothing else it is lost, or it would take the part beside that one
+void Component::drop_parts()
+{
+    const std::vector<int> had = _in_finger;
+    for (const int part : had) {
+        if (part_is_off(part)) {
+            hand_gone(part);
+        }
+    }
+    if (had.size() && _in_finger.empty() && _dragging) {
+        const Alive::Late late;
+        lose_touch();
+    }
 }
 
 int Component::focused_stop() const
@@ -842,6 +896,14 @@ void Component::handle(lv_event_t *e)
         _pressed = _dragging = false;
         retire();       // Frees it after this call
         break;
+    case LV_EVENT_HIT_TEST:
+        if (_obj) {
+            auto *asked = static_cast<lv_hit_test_info_t *>(lv_event_get_param(e));
+            lv_area_t area;
+            lv_obj_get_coords(_obj, &area);
+            asked->res = asked->res && takes(asked->point->x - area.x1, asked->point->y - area.y1);
+        }
+        break;
     case LV_EVENT_REFR_EXT_DRAW_SIZE:
         if (_obj) {
             lv_event_set_ext_draw_size(e, reach());
@@ -871,7 +933,8 @@ void Component::handle(lv_event_t *e)
         _height = lv_area_get_height(&area);
         Painter p(lv_event_get_layer(e), theme(), area);
         const bool unseen = _stage->unseen() && !(typed_into() && _stage->focused() == this);
-        const int outer = std::exchange(_stage->_drawing, !unseen ? 1 : _pressed ? 2 : 3);      // While a finger is on it, it may look held
+        const std::optional<PartMark> marked = _marked.empty() ? std::nullopt : part_mark(_marked);
+        const int outer = std::exchange(_stage->_drawing, marked ? 3 : !unseen ? 1 : _pressed ? 2 : 3);     // While a finger is on it, it may look held. With a mark that somebody else gave it, it has no other
         const int stop = focused_stop();
         const States &states = theme().skin.states;
         if (code == LV_EVENT_DRAW_MAIN) {
@@ -887,9 +950,10 @@ void Component::handle(lv_event_t *e)
                 p.veil(bounds());
             }
             if (stop >= 0 && !marks_focus()) {
-                const Box box = stop_box(stop);
-                const int in = tight(box) ? focus_room(theme(), held()) : 0;        // So that it lies on the edge of what has it, where beside that it would be cut off
-                p.focus(box.inset(in), LV_MAX(0, stop_radius(stop) - in), held());
+                paint_mark(p, mark_of(stop), held());
+            }
+            if (marked) {
+                paint_mark(p, *marked, _marked_held);
             }
             paint_form(p);
             if (_learning) {
@@ -1629,7 +1693,7 @@ void Stage::push(bool down, Moment when)
     }
     settle();
     Component *one = focused();
-    if (_root && one && one->held_down() && one->can_be_used() && !_scopes.back().unasked) {
+    if (_root && one && one->held_down() && one->can_be_used() && one->can_use(focused_stop()) && !_scopes.back().unasked) {
         const Busy using_it(*one);
         _shows_focus = true;
         one->invalidate();

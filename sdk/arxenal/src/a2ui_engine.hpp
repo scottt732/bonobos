@@ -240,10 +240,10 @@ private:
     bool _later = false, _settling = false;
     bool _sending = false, _by_person = false, _closed = false;
     bool _touched = false;                      // What is being worked out goes by something that a person typed, or a secret. What is wrong with it then isn't told
+    void fill_room();
     Room _room, _typed_room;                    // The second for patterns that go by what a person typed: else an agent could read by another one that ran out how much there was to do for that
     // What a field was told of its text, until something changes: it asks each time that a part of it is drawn
     std::map<std::string, std::pair<std::string, Verdict>> _verdicts;
-    Room _asked_room;                           // For that
     bool _hushed = false;                       // Whether a component is there at all goes by what a person typed, so nothing is told of it
     Shows _shows;
 };

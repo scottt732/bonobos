@@ -292,7 +292,7 @@ void Envelope::paint(Painter &p)
     const bool tiny = t.metrics.tiny, bit = t.skin.one_bit();
     const Box box = picture();
     const uint32_t color = strong(t, _options.tone, behind()), muted = readable(t.colors().muted, behind());
-    const int stop = focused_stop(), in_hand = this->in_hand(), shown = in_hand >= 0 ? in_hand : first_in(stop);
+    const int stop = focused_stop(), marked = named(marked_part()), in_hand = marked >= 0 ? marks_held() ? marked : -1 : this->in_hand(), shown = marked >= 0 ? marked : in_hand >= 0 ? in_hand : first_in(stop);
     std::string says;
     if (shown >= 0) {
         const Meant &is = _meant[static_cast<size_t>(shown)];
@@ -339,7 +339,7 @@ void Envelope::paint(Painter &p)
     }
     for (int i = 0; i < stops(); i++) {
         const lv_point_t at = grip(stage_at(i));
-        const bool here = held() && stage()->focused_stop() == i;
+        const bool here = in_hand >= 0 && place_of(in_hand) == i;
         const int radius = tiny ? 2 : t.px(11);
         paint_part(p, can_use(i), {at.x - radius, at.y - radius, 2 * radius + 1, 2 * radius + 1}, [&] {
             p.disc(at.x, at.y, radius, color);

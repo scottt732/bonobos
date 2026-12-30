@@ -238,6 +238,8 @@ struct RangeSliderOptions {
     std::function<void(float low, float high)> on_change{};
     Says low_says{}, high_says{};           // The app's own words for either end: {{40, "80 Hz"}}, or a function. With them no number is written for it, also where there are none for the value that it has now
     std::vector<DisabledPart> disabled_parts{};     // "low", "high"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;           // Not sent yet: Component::set_changed()
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -259,6 +261,7 @@ public:
     bool can_use(int) const override { return can(false) || can(true); }
     void turned(int steps) override;
     bool next_part() override;
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     void taken() override { _second = !can(false); }
     void describe(std::vector<Affordance> &to) const override;      // Two ranges: <id>-low and <id>-high
     const char *id_endings() const override { return "-low -high"; }
@@ -270,6 +273,7 @@ protected:
     int stop_radius(int) const override;
     Result perform(const std::string &id, const Operation &operation) override;
     void parts_changed() override;
+    bool part_is_off(int part) const override { return !can(part); }
 
 private:
     Box track() const;
@@ -293,6 +297,7 @@ struct DialOptions {
     Tone tone = Tone::Primary;
     bool shows_label = true;        // Off: the label is only for others
     bool endless = false;       // It has no place of its own on the way: a knob with a ring of light around it, which shows the value
+    bool lets_through = false;  // A finger that comes down beside its ring, in the middle of it or outside, isn't for it, but for what is behind: for who puts it into a scene of its own. The dial and others don't notice
     FillFrom fill = FillFrom::Zero;         // Where what is lit begins
     Maybe fill_from{};              // Or at this value, such as that of a mark
     bool sprung = false;            // It goes back to default_value, or else to 0, when a hand lets go of it: a pitch wheel
@@ -328,6 +333,7 @@ protected:
     bool touch(const Touch &touch) override;
     void tapped(int x, int y) override;
     int stop_radius(int) const override { return LV_RADIUS_CIRCLE; }
+    bool is_drawn(int x, int y) const override;
     void animated(const Tween &tween) override;
 
 private:

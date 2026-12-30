@@ -19,6 +19,8 @@ struct EnvelopeOptions {
     int height = 0;                             // Of the picture. 0: 150 pixels on a 466 pixel screen
     std::function<void(const std::string &stage, const std::string &part, float value)> on_change{};      // "time" in ms, "place" or "level" from 0 to 1, or "curve"
     std::vector<DisabledPart> disabled_parts{};         // "attack", "attack-level", "attack-curve"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;

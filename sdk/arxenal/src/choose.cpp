@@ -1227,12 +1227,13 @@ Radial::Radial(lv_obj_t *parent, RadialOptions options) : Component(parent, opti
 {
     trim();
     set_touchable(true);
+    let_through(_options.lets_through);
 }
 
 void Radial::trim()
 {
-    if (_options.items.size() > 8) {
-        _options.items.resize(8);
+    if (_options.items.size() > static_cast<size_t>(MOST)) {
+        _options.items.resize(static_cast<size_t>(MOST));
     }
     give_ids(_options.items);
 }
@@ -1258,6 +1259,16 @@ Box Radial::stop_box(int stop) const
     const int radius = side / 2 - size / 2 - (t.metrics.tiny ? 1 : _options.size ? focus_reach(t) : LV_MAX(t.px(34), t.metrics.inset_top));
     const float angle = 360.0f * static_cast<float>(stop) / static_cast<float>(count);
     return {circle_x(side / 2, static_cast<float>(radius), angle) - size / 2, circle_y(side / 2, static_cast<float>(radius), angle) - size / 2, size, size};
+}
+
+bool Radial::is_drawn(int x, int y) const
+{
+    for (int i = 0; i < stops(); i++) {
+        if (stop_box(i).contains(x, y)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 int Radial::stop_radius(int stop) const

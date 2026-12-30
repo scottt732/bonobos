@@ -16,6 +16,8 @@ struct PadOptions {
     int width = FILL;
     std::function<void(float x, float y)> on_change{};
     std::vector<DisabledPart> disabled_parts{};         // "x", "y"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -36,6 +38,7 @@ public:
     bool holds() const override { return can_use(0); }
     bool can_use(int) const override { return can(false) || can(true); }
     bool lets_go_by_itself() const override { return false; }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     void taken() override { _second = !can(false); }
     void turned(int steps) override { _second ? nudge(0, steps) : nudge(steps, 0); }
     bool next_part() override;
@@ -51,6 +54,7 @@ protected:
     Result perform(const std::string &id, const Operation &operation) override;
 
     void parts_changed() override;
+    bool part_is_off(int part) const override { return !can(part); }
 
 private:
     bool can(bool second) const { return !off(second ? "y" : "x"); }
@@ -61,6 +65,7 @@ private:
     int head() const;
     PadOptions _options;
     Travel _ways[2];
+    lv_point_t puck() const;
     bool _second = false;
 };
 Ref<Pad> pad(lv_obj_t *parent, PadOptions options);

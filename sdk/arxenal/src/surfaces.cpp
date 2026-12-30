@@ -908,6 +908,12 @@ lv_point_t XyField::puck() const
     return {in.x + to_whole(piece(0).way.place(piece(0).value) * static_cast<float>(in.w)), in.bottom() - to_whole(piece(1).way.place(piece(1).value) * static_cast<float>(in.h))};
 }
 
+std::optional<Component::PartMark> XyField::part_mark(const std::string &part) const
+{
+    const int index = named(part);
+    return index < 0 || index > 1 ? std::nullopt : std::optional<PartMark>(line_mark(theme(), field(), puck().x, puck().y, index == 1));
+}
+
 void XyField::paint(Painter &p)
 {
     const Theme &t = theme();

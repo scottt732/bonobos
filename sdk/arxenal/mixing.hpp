@@ -70,6 +70,7 @@ struct MixerStripOptions {
     TakesHold takes_hold = TakesHold::Pickup;   // From when on a fader in the hand has the level: control_at()
     bool must_reach = false;                    // A jump would do harm: every control has to reach the level first, whatever anybody has chosen for it
     float min = -60, max = 6;                   // dB
+    std::optional<std::string> level_unit{};    // Written and told as it is given, such as "dBFS". Left out: dB. The scale stays that of dB; for what isn't there are `level_steps` and words
     int level_steps = 0;                        // More than 0: the level is no dB, but a place on an even way from `min` to `max` with so many whole steps. Then it has no mark, no unit and nothing to be put back to
     float pan = 0;                              // From -50, all to the left, to 50
     float pan_min = -50, pan_max = 50, pan_step = 1;            // Or between these, and as exact as that is
@@ -84,6 +85,8 @@ struct MixerStripOptions {
     std::function<void(bool on)> on_mute{}, on_solo{}, on_arm{};
     Says level_says{}, pan_says{};              // The app's own words for each: {{-12, "-12.0 dB"}}, or a function. With them no number is written for it, also where there are none for the value that it has now
     std::vector<DisabledPart> disabled_parts{};         // "level", "pan", "mute", "solo", "arm"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool disabled = false, hidden = false, learning = false;
     std::string why_disabled{};
 };
@@ -113,6 +116,7 @@ public:
     void set_level_says(Says says);             // Before or after the value: words are for the one that they name
     void set_pan_says(Says says);
     bool together() const override { return true; }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
     std::string reads() const override;
     const char *id_endings() const override { return "-pan -mute -solo -arm -level -meter"; }
 
@@ -122,10 +126,11 @@ protected:
     void restyled() override;
     void enabled_changed() override;
     void parts_changed() override { enabled_changed(); }
-    int reach() const override { return 0; }
+    int reach() const override { return marked_part().empty() ? 0 : Component::reach(); }        // Its parts draw their own marks, but not the one that somebody else gives
 
 private:
     std::string pan_text(float value) const;
+    std::string level_unit() const { return _options.level_unit.value_or("dB"); }
     Says own_or_kits(const Says &own, bool pan) const;
     MixerStripOptions _options;
     Ref<Fader> _level;

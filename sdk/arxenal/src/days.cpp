@@ -157,6 +157,16 @@ Box Weekdays::stop_box(int stop) const
     return {(left + right - wide) / 2, head + (high - wide) / 2, wide, wide};
 }
 
+std::optional<Component::PartMark> Weekdays::part_mark(const std::string &part) const
+{
+    for (int i = 0; i < 7; i++) {
+        if (part == DAYS[day_at(i)]) {
+            return mark_of(i);
+        }
+    }
+    return {};
+}
+
 int Weekdays::stop_radius(int) const
 {
     return theme().control_radius(stop_box(0).h);

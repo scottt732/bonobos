@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace arx {
 
@@ -560,6 +561,13 @@ void PianoRoll::fit_view()
 
 void PianoRoll::set_view(float zoom, float view, float zoom_notes, int view_notes)
 {
+    if (!waits(1, [this, zoom, view, zoom_notes, view_notes] { set_view(zoom, view, zoom_notes, view_notes); })) {       // A finger that moves it has it, and not the notes
+        look_at(zoom, view, zoom_notes, view_notes);
+    }
+}
+
+void PianoRoll::look_at(float zoom, float view, float zoom_notes, int view_notes)
+{
     _options.zoom = within(1, zoom, CLOSEST, _options.zoom), _options.view = view, _options.zoom_notes = within(1, zoom_notes, CLOSEST, _options.zoom_notes), _low = view_notes;
     fit_view();
     invalidate();
@@ -570,8 +578,9 @@ void PianoRoll::view_from(float zoom, float view, float zoom_notes, int low)
 {
     const PianoRollOptions &o = _options;
     const float before[] = {o.zoom, o.view, o.zoom_notes, static_cast<float>(_low)};
-    set_view(zoom, view, zoom_notes, low);
+    look_at(zoom, view, zoom_notes, low);
     if (before[0] != o.zoom || before[1] != o.view || before[2] != o.zoom_notes || before[3] != static_cast<float>(_low)) {
+        outdated(1);
         call(_options.on_view, _options.zoom, _options.view, _options.zoom_notes, _low);
     }
 }
@@ -1209,6 +1218,7 @@ bool PianoRoll::touch(const Touch &touch)
         if (_options.zoom <= 1 && _options.zoom_notes <= 1) {
             return false;                               // All of it shows: this is for the page
         }
+        finger_has(1);
         view_from(_options.zoom, _view_then - static_cast<float>(touch.dx) / static_cast<float>(LV_MAX(1, box.w)) * shown(), _options.zoom_notes, _low_then + to_whole(static_cast<float>(touch.dy) * static_cast<float>(rows()) / static_cast<float>(LV_MAX(1, box.h))));
         return true;
     }
@@ -1233,7 +1243,7 @@ bool PianoRoll::touch(const Touch &touch)
         _part = _grip == Grip::Body ? 0 : _grip == Grip::Velocity ? 3 : 2;
     }
     const RollNote was = *in(_before, _grabbed);
-    finger_has();
+    finger_has(0);
     const float by = units::rounded(static_cast<float>(touch.dx) / static_cast<float>(LV_MAX(1, box.w)) * shown(), _options.snap);
     Shift to;
     switch (_grip) {

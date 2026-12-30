@@ -479,7 +479,7 @@ public:
             if (n < last) {
                 const Code letter = _text[steps.back ? place - 1 : place];
                 for (const uint16_t at : now) {
-                    _work -= static_cast<int64_t>(steps.all[at].set->size() / 4);       // To look through a class takes longer
+                    _work -= static_cast<int64_t>(steps.all[at].set->size());           // All that it has, whether the letter is among the first or not
                     if (has(*steps.all[at].set, letter)) {
                         next.push_back(steps.all[at].to);
                     }

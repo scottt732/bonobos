@@ -1,5 +1,7 @@
 // What stands for a component of A2UI's basic catalog: catalogue/a2ui/basic.json, and README.md there, "The basic catalog" (156)
 #include <algorithm>
+#include <cstdlib>
+#include <iterator>
 #include "a2ui_engine.hpp"
 #include "a2ui_words.hpp"
 

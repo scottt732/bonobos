@@ -57,6 +57,7 @@ protected:
     void describe_one(std::vector<Affordance> &to, int index, const std::string &id, const std::string &amount_id, const std::string &label) const;
     Result operate_on(int index, const Operation &operation);
     Result operate_amount(int index, const Operation &operation);
+    Box amount_box(Box box) const;                      // The bar for how much, along the lower edge
     void paint_one(Painter &p, Box box, int index, const std::string &label, bool with_amount = true) const;
     bool touch(const Touch &touch) override;
     void tapped(int x, int y) override;
@@ -98,6 +99,8 @@ struct CellOptions {
     std::function<void()> on_press{};                   // One that is momentary was pressed, and its hold wasn't used for anything else
     Says amount_says{};                     // The app's own words for its amount: {{0.5, "-6 dB"}}, or a function. It is drawn as a bar, so they are for who hears it, and for others
     std::vector<DisabledPart> disabled_parts{};         // "on", "amount"
+    std::string marked_part{};      // The same words: Component::set_marked_part()
+    bool marked_part_held = false;
     bool changed = false;
     std::string now{};
     bool disabled = false, hidden = false, learning = false;
@@ -117,7 +120,9 @@ public:
     void reset_amount();                                // To `amount_reset_to`, as if a person did it
     void set_amount_says(Says says);
     int stops() const override { return 1; }
-    bool can_use(int) const override { return !off("on") || (!_options.momentary && !off("amount")); }
+    std::optional<PartMark> part_mark(const std::string &part) const override;
+    bool can_use(int) const override { return !off("on") || (!_options.momentary && !off("amount")); }         // `on` is what a press is for, so without it one that is momentary can't be pressed at all
+    bool part_is_off(int) const override { return off("amount"); }
     void activate(int stop) override;
     bool turns_while_down() const override { return !_options.momentary && !off("amount"); }
     bool together() const override { return !_options.momentary; }
@@ -134,6 +139,7 @@ protected:
     void tell_held(int, bool held) override { call(_options.on_hold, held); }
     std::function<void()> let_go_later(int) const override;
     const Says *amount_says(int) const override { return &_options.amount_says; }
+    void parts_changed() override;
 
 private:
     CellOptions _options;

@@ -1,6 +1,7 @@
 // What a person does on a surface of an agent: what that changes, and what the agent hears of it
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "a2ui_engine.hpp"
 #include "a2ui_words.hpp"
 
@@ -48,9 +49,10 @@ Verdict Engine::validate(const Teller &teller, const std::string &text)
     if (known != _verdicts.end() && known->second.first == text) {
         return known->second.second;
     }
-    const Room room = std::exchange(_room, _asked_room), typed = std::exchange(_typed_room, _asked_room);
+    // Each question has all of it, or what one field is told would go by how much others had asked
+    const Room room = _room, typed = _typed_room;
+    fill_room();
     const Verdict found = look_at(teller, text);
-    _asked_room.work = std::min(_room.work, _typed_room.work);
     _room = room, _typed_room = typed;
     _verdicts[key] = {text, found};
     return found;
@@ -110,6 +112,7 @@ void Engine::tell_one(uint32_t made, const std::string &key, uint32_t said, cons
         return;
     }
     _by_person = true;
+    fill_room();
     const Shown one = found->second;
     const Shows before = std::exchange(_shows, {shows ? made : 0, part.empty() ? key : key + "#" + part, {}, false});
     const Doing doing{on, component->second, one};
