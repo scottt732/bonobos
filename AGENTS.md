@@ -88,6 +88,8 @@ An unexplained freeze looks like a broken device. Before you use it:
   every later firmware can keep offering it.
 - `sdk/` becomes `firmware/build/sdk` in a build. `make_sdk.py` asks the compiler which headers apps need, so there is no
   list to maintain. The firmware build and stores both build apps with `sdk/store.py`.
+- `sdk/arxenal` is a copy: `sdk/take_arxenal.sh` replaces all of it. Change the kit in its own repository. If it then needs a function
+  that isn't offered, the build of `apps/arxenal-gallery` says which. `store.py` links it as a library, or what no app uses would stay in it.
 - `bos_stay` keeps an app running after it is closed and after a restart. `data/<id>/stays` becomes `starting` for the first
   20 seconds after a restart, so an app that crashes isn't started again.
 - `bos_ha_ask` has Home Assistant render a template. Its templates are strict: a missing attribute is an error, so use
@@ -177,7 +179,8 @@ The log begins with the end of what was logged before the last restart ("Before 
 ## Testing
 
 - Message format, Home Assistant and voice logic have tests that run on a computer:
-  `firmware/components/*/test/run.sh`. Prefer those.
+  `firmware/components/*/test/run.sh`. Prefer those. `apps/arxenal-gallery/test/run.sh` runs the app with a stand-in for the device.
+  `tools/sim` has the display, the finger and the clock that tests of screens use.
 - For screens, a temporary `main/uitest.cpp` can press buttons and print `lv_snapshot_take` pictures to
   the log. Remove it before committing, and install the clean build afterwards.
 - Apps may control real things, such as a faucet. Ask before a test does.

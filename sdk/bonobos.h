@@ -16,7 +16,7 @@
 extern "C" {
 #endif
 
-#define BOS_API 13                 /* Raise when anything is added. Never change what is here. */
+#define BOS_API 14                 /* Raise when anything is added. Never change what is here. */
 #define BOS_SCREEN 466             /* The screen is a circle this wide */
 
 /* Any of these may be left out */
@@ -401,6 +401,19 @@ bool bos_xlinx_value_assumed(void);
  * to be scrolled to. Without it nothing comes of a tap on an entry that is read_first. It counts for these words alone, so
  * it ends by itself when others come. NULL: something is cut, or lies over them, such as a notice. */
 void bos_xlinx_shows_all_of(const char *title, const char *text);
+
+/*
+ * Since version 14. Firmware from then on also offers what the component kit takes from the C library and LVGL: arxenal/README.md
+ */
+
+/* How much there still is, to log it or to show it. Quick enough for every page an app makes, but not for every frame. */
+typedef struct {
+    size_t free;                    /* Bytes that malloc() could still give in all, in pieces of any size */
+    size_t free_inside;             /* Those of them that are in the chip itself. The device needs these to go on */
+    size_t stack_never_used;        /* Of the task that LVGL and apps run in, since the start. Too hopeful: a frame may be larger
+                                       than what was written in it. 0: not known */
+} bos_memory_t;
+void bos_memory(bos_memory_t *memory);
 
 #ifdef __cplusplus
 }

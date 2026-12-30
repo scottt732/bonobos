@@ -40,7 +40,7 @@ COMMON = ["-fPIC", "-Os", "-g", "-Wall", "-Wextra", "-Werror", "-fvisibility=hid
 CPP = ["-std=gnu++23", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fuse-cxa-atexit",
        "-fvisibility-inlines-hidden"]
 IMAGE_SIDE = 112
-USES_KIT = re.compile(r'^\s*#\s*include\s*"kit/', re.MULTILINE)
+USES_KIT = re.compile(r'^\s*#\s*include\s*"arxenal/', re.MULTILINE)
 
 
 class StoreError(Exception):
@@ -119,11 +119,11 @@ def build(source, out, tool, sdk, key):
             f"-ffile-prefix-map={source.parent.parent}=.", f"-ffile-prefix-map={SDK}=sdk", "-c", path, "-o", to)
         return to
 
-    # Only what the app uses of the kit stays in it: see --gc-sections
-    kit = sorted((SDK / "kit" / "src").glob("*.cpp")) if any(USES_KIT.search(path.read_text()) for path in (source / "src").rglob("*")
+    # Only what the app uses of the kit stays in it: see --gc-sections. As a library, because what a file makes at the start would stay
+    kit = sorted((SDK / "arxenal" / "src").glob("*.cpp")) if any(USES_KIT.search(path.read_text()) for path in (source / "src").rglob("*")
                                                              if path.suffix in (".cpp", ".hpp", ".h")) else []
     with ThreadPoolExecutor() as pool:
-        compiled = list(pool.map(compile_one, [*code, *kit, SDK / "runtime.cpp"]))
+        compiled, parts = (list(pool.map(compile_one, paths)) for paths in ([*code, SDK / "runtime.cpp"], kit))
     for name in ("app.json", "icon.png"):
         shutil.copyfile(source / name, package / name)
     for name in FOLDERS:
@@ -131,6 +131,9 @@ def build(source, out, tool, sdk, key):
             shutil.copytree(source / name, package / name, ignore=shutil.ignore_patterns(".*"))
 
     tools = str(tool).removesuffix("g++")
+    if parts:
+        run(tools + "ar", "rcs", objects / "kit.a", *parts)
+        compiled.append(objects / "kit.a")
     target = [option for option in options if option.startswith(("-march", "-mabi"))]
     full = out / "app.full.so"              # With names and lines, to look up a crash
     run(tool, *target, "-shared", "-nostdlib", "-nostartfiles", "-Wl,--gc-sections", "-Wl,-e,bos_start", "-Wl,-Bsymbolic",

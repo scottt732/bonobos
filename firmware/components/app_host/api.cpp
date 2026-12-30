@@ -9,8 +9,11 @@
 #include <unistd.h>
 
 #include "app_fonts.hpp"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "flash_files.hpp"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "ha_link.hpp"
 #include "haptic_service.h"
 #include "app_host.hpp"
@@ -125,6 +128,18 @@ void bos_log(bos_self_t *self, const char *format, ...)
     vsnprintf(line, sizeof(line), format, arguments);
     va_end(arguments);
     ESP_LOGI(self->id.c_str(), "%s", line);
+}
+
+void bos_memory(bos_memory_t *memory)
+{
+    // The one that draws, also when the dial's task asks. The LVGL adapter names it so, and keeps it for as long as the device runs
+    static TaskHandle_t s_lvgl;
+    s_lvgl = s_lvgl ? s_lvgl : xTaskGetHandle("lvgl");
+    *memory = {
+        .free = heap_caps_get_free_size(MALLOC_CAP_DEFAULT),
+        .free_inside = heap_caps_get_free_size(MALLOC_CAP_DEFAULT | MALLOC_CAP_INTERNAL),
+        .stack_never_used = s_lvgl ? uxTaskGetStackHighWaterMark(s_lvgl) : 0,
+    };
 }
 
 void bos_buzz(const uint16_t *pattern_ms, size_t count)

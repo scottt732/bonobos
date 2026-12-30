@@ -15,8 +15,21 @@ once it was closed and no longer says it is busy, unless it asked to stay.
 `api` in `app.json` is the version of `bonobos.h` the app needs. Functions are only ever added, and raise it. An app
 that needs newer firmware says so instead of starting.
 
-The SDK also has [a kit of controls](../sdk/kit/README.md) in several skins, which work by touch and with a dial. It is
-compiled into the apps that include it, so it doesn't depend on the firmware's version.
+The SDK also has [Arxenal](../sdk/arxenal/README.md), a kit of components in several skins, which work by touch and with a dial:
+`#include "arxenal/arxenal.hpp"`. What an app uses of it is compiled into the app: 40 KB for an empty page, and 180 KB with a
+fader, a dial, a hand of cards and a reading. The kit's own README says how each component is made. On this device:
+
+- **The app needs API 14.** Older firmware lacks functions that the kit calls, and says "This app needs newer firmware" instead of starting it.
+- `Fonts` are `bos_font(20)`, `bos_font(26)`, `bos_font(34)` and `bos_font(44)`.
+- The dial turns and can't be pressed: set `dial_turns_only` in the `Metrics`, and a tap beside a component is the press.
+- The status bar is over the top 52 pixels: `inset_top = 52`.
+- `turn()` comes from the dial's own task, which has little stack. Note the steps there, and hand them to the stage in `tick()`.
+- `arxenal/a2ui.hpp` shows what an agent describes. An app that doesn't include it has nothing of it. With it, all components are in
+  the app: more than 1 MB.
+
+`apps/arxenal-gallery` shows all components, and is an example of all this. The kit has a repository of its own, and
+`sdk/take_arxenal.sh <its folder>` takes a newer one from there. The kit that was here before, `kit/kit.hpp`, is gone: Arxenal began as it,
+and has the same components in the namespace `arx`.
 
 For sound, an app can buzz (`bos_buzz`), ring the alarm (`bos_chime`) or, since API 5, play up to 16 notes of its own
 (`bos_tones`). Both sounds use the speaker at the device's volume, and neither plays while someone talks to the device.
@@ -31,6 +44,10 @@ Since API 11 it can take a tap or a swipe with two fingers (`bos_two_fingers`). 
 Since API 12 it can show who plays a song, and what a tap does (`bos_xlinx_value_more`).
 Since API 13 it can tell what is only to be read, and what is only believed to be so (`bos_xlinx_entry_more`, `bos_xlinx_value_assumed`),
 and say that a question was there to be read (`bos_xlinx_shows_all_of`).
+Since API 14 it can use Arxenal without bringing functions of its own for it, such as turned letters, triangles and more of the
+C library's mathematics, and ask how much memory there is and how much of LVGL's stack was never used (`bos_memory`).
+
+An app says in `app.json` which API it needs, and one built for 14 runs on no firmware before it. So install the firmware first.
 
 ## Folders
 
