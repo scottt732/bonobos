@@ -12,9 +12,9 @@ static const Identity ID = {"bonobos-a1b2c3", "BonobOS", "AA:BB:CC:A1:B2:C3", "W
 static const std::vector<std::string> ENTITIES = {"binary_sensor.tap", "switch.tap", "switch.tap#level"};
 
 static const std::vector<Sensor> SENSORS = {
-    {.id = "signal", .name = "Signal", .number = true, .unit = "dBm", .device_class = "signal_strength", .step = 5, .value = "-60"},
-    {.id = "network", .name = "Network", .icon = "mdi:wifi", .value = "home"},
-    {.id = "empty", .name = "Empty"},
+    {.id = "signal", .name = "Signal", .icon = "", .number = true, .unit = "dBm", .device_class = "signal_strength", .step = 5, .value = "-60"},
+    {.id = "network", .name = "Network", .icon = "mdi:wifi", .unit = "", .device_class = "", .value = "home"},
+    {.id = "empty", .name = "Empty", .icon = "", .unit = "", .device_class = "", .value = ""},
 };
 
 static std::string frame(uint8_t type, const std::string &body = "")
