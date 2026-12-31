@@ -1,0 +1,11 @@
+{
+  "type": "panel", "title": "Radio", "text": "", "image": null,
+  "entries": [
+    { "id": "room", "label": "Room", "enabled": true, "says": "Hall", "shown_as": { "component": "segmented" },
+      "options": [{ "id": "room:study", "label": "Study" }, { "id": "room:hall", "label": "Hall", "on": true }] },
+    { "id": "band", "label": "Band", "enabled": true, "says": "~DAB", "shown_as": { "component": "tabs" },
+      "options": [{ "id": "band:fm", "label": "FM" }, { "id": "band:dab", "label": "DAB", "on": true }, { "id": "band:web", "label": "Internet" }] },
+    { "id": "place", "label": "Place", "enabled": true, "says": "Home" }
+  ],
+  "selected_index": 1, "ack": null, "app_away": false
+}
