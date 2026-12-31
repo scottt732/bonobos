@@ -32,7 +32,7 @@
 
 namespace {
 
-constexpr const char *KIT = "7026b01";      // The commit in sdk/arxenal/VERSION: ../test/run.sh compares them
+constexpr const char *KIT = "38d9336";      // The commit in sdk/arxenal/VERSION: ../test/run.sh compares them
 constexpr int STATUS_BAR = 52;              // What the device draws at the top
 constexpr int IN_USE = 380;                 // While a page is used it ends here, and what is below belongs to the button that leaves it
 constexpr int MARK = 8;                     // Around what has the dial, and over the end of the page
