@@ -1,6 +1,6 @@
 # Apps
 
-To write one, start from [the marketplace template](https://github.com/scottt732/bonobos-marketplace-template), which
+To write one, start from [the marketplace template](https://github.com/xlinx-net/bonobos-marketplace-template), which
 needs no ESP-IDF. This page is about how apps work.
 
 ## What an app is

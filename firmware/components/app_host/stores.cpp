@@ -23,7 +23,7 @@ static constexpr size_t KEY_SIZE = 64;
 static const Store OFFICIAL = {
     .key = "43d0425547e0869cdcc30ac940dc81ad02d659d6e75c4f2f418cee462138ad00",
     .name = "BonobOS Marketplace",
-    .repository = "scottt732/bonobos-marketplace",
+    .repository = "xlinx-net/bonobos-marketplace",
 };
 
 static std::mutex s_mutex;

@@ -21,8 +21,8 @@ Waveshare's ESP32-P4-WIFI6-POE-ETH is a candidate for the next one. What differs
 | | |
 |---|---|
 | **bonobos** | The system and the kit for building apps |
-| [bonobos-marketplace](https://github.com/scottt732/bonobos-marketplace) | The official apps |
-| [bonobos-marketplace-template](https://github.com/scottt732/bonobos-marketplace-template) | Start here to make your own apps, public or private |
+| [bonobos-marketplace](https://github.com/xlinx-net/bonobos-marketplace) | The official apps |
+| [bonobos-marketplace-template](https://github.com/xlinx-net/bonobos-marketplace-template) | Start here to make your own apps, public or private |
 
 ## Install
 

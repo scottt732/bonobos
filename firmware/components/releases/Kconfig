@@ -1,7 +1,7 @@
 menu "BonobOS updates"
     config BONOBOS_UPDATES
         string "Where Settings > System > Update finds new firmware"
-        default "scottt732/bonobos-marketplace"
+        default "xlinx-net/bonobos-marketplace"
         help
             A repository on GitHub as owner/name, whose branch `firmware` has a folder for each board, or the
             address of a place with the same folders. Empty for no updates from the internet. The device only takes
